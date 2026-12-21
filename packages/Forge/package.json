@@ -8,6 +8,7 @@
     "css/forge-platform-images.css"
   ],
   "dependencies": {
+    "@datagrok-libraries/sci-comp": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
     "cash-dom": "catalog:",

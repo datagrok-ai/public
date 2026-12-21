@@ -1,13 +1,13 @@
 import {Engine} from '../engines/engine';
 import {LoopProgress} from '../engines/engine-calls';
-import {dummyOutOfFold} from '../metrics/dummy';
 import {Curves} from '../metrics/metrics';
-import {ClassBreakdown, classBreakdown, sortedAbsoluteErrors} from '../metrics/search-charts';
+import {ClassBreakdown, classBreakdown, meanModelErrors, sortedAbsoluteErrors} from '../metrics/search-charts';
 import {twoClasses} from '../preparation/class-column';
 import {replayPostprocessing} from '../preparation/pipeline';
 import {FinalistsProgress} from './find-progress';
-import {cautiousScore, cautiousValue, compareCautious, Leader, leaderEngine, SearchRecord, SearchResult,
-  searchedRequest} from './search';
+import {foldMetricsOf, keptValidationOf} from './kept-validation';
+import {compareRanked, foldScores, Leader, leaderEngine, SearchRecord, SearchResult, searchedRequest, standardError}
+  from './search';
 import {TrainingRequest, TrainingResult, trainModel} from './train-model';
 
 /** What a found model's chart shows, computed once at its training: the ROC curve of its validation rows (two
@@ -22,8 +22,8 @@ export interface Finalist {
   result: TrainingResult;
   startedOn: number;
   durationMs: number;
-  /** The cautious value of the search metric: its validation value less the standard error over the folds. */
-  cautious: number | undefined;
+  /** The standard error of the search metric over the folds; undefined without the folds. */
+  se: number | undefined;
   chart: FinalistChart;
 }
 
@@ -36,13 +36,14 @@ export interface Finalists { trained: Finalist[]; failed: {leader: Leader; error
 /** Trains each leader of [search] in its order ({@link isRankedBefore}) as the search's winner is trained (its
  * method and settings on the search rows, the hold out measured as Test), reporting the order and each one's share
  * done to [progress]. A failed training is kept with its error and the others go on; a cancel stops them all
- * (rethrown). Then the found models are ordered by their own cautious value of the search's metric (ties by the
- * method's name), the first is the winner, the record chooses it, and each found model's chart data is computed. */
+ * (rethrown). Then the found models are ordered by their own validation value of the search's metric at three
+ * decimals (ties by the method's name), the first is the winner, the record chooses it, and each found model's chart
+ * data is computed. */
 export async function trainFinalists(search: SearchResult, progress: FinalistsProgress): Promise<Finalists> {
   const {plan, holdOut} = search;
   const {direction, metric} = plan;
-  const leaders = [...search.leaders].sort(compareCautious(direction,
-    (l: Leader) => ({value: cautiousScore(l, direction), method: l.method})));
+  const leaders = [...search.leaders].sort(compareRanked(direction,
+    (l: Leader) => ({value: l.score, method: l.method})));
   const trained: Finalist[] = [];
   const failed: {leader: Leader; error: unknown}[] = [];
   const isBinary = twoClasses(plan.request.prepared.target) !== null;
@@ -57,8 +58,10 @@ export async function trainFinalists(search: SearchResult, progress: FinalistsPr
     const startedOn = Date.now();
     try {
       const result = await trainModel(request, step);
+      const validation = keptValidationOf(result, request);
       trained.push({leader, engine, request, result, startedOn, durationMs: Date.now() - startedOn,
-        cautious: cautiousValue(result.metrics.validation, result.foldMetrics, metric), chart: {}});
+        se: validation === undefined ? undefined : standardError(foldScores(foldMetricsOf(validation), metric)),
+        chart: {}});
     } catch (e) {
       if (progress.canceled)
         throw e;
@@ -66,8 +69,8 @@ export async function trainFinalists(search: SearchResult, progress: FinalistsPr
     }
     progress.step(i, 1);
   }
-  trained.sort(compareCautious(direction,
-    (f: Finalist) => ({value: f.cautious ?? -direction * Infinity, method: f.leader.method})));
+  trained.sort(compareRanked(direction, (f: Finalist) =>
+    ({value: f.result.metrics.validation[metric] ?? -direction * Infinity, method: f.leader.method})));
   const winner = trained[0]?.leader.method;
   const record: SearchRecord = {...search.record,
     leaders: search.record.leaders.map((l) => ({...l, chosen: l.method === winner}))};
@@ -79,8 +82,7 @@ export async function trainFinalists(search: SearchResult, progress: FinalistsPr
   const first = trained[0]?.result;
   const fold = first?.outOfFold.fold;
   const meanErrors = first === undefined || fold === undefined || first.task !== 'regression' ? undefined :
-    sortedAbsoluteErrors(first.actual, dummyOutOfFold('regression', first.actual, fold,
-      plan.request.validation.scheme === 'kfold').prediction);
+    meanModelErrors(first.actual, fold, plan.request.validation.scheme === 'kfold');
   return {trained, failed, record, ...(meanErrors === undefined ? {} : {meanErrors})};
 }
 

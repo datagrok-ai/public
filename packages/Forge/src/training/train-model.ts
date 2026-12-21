@@ -132,9 +132,6 @@ export interface TrainingResult extends TrainingSetup {
   /** The out-of-fold prediction (null for a row of no fold), probabilities and each row's fold (-1 for none), kept to
    * re-cut the labels. */
   outOfFold: {prediction: DG.Column; probabilities?: ClassProbabilities; fold?: Int32Array};
-  /** The metrics of each fold's validation rows (one for a hold out), as the search's trials score them: the standard
-   * error of a cautious score. In memory only. */
-  foldMetrics?: MetricValues[];
   /** The ROC and PR curves of the validation rows, when the request asked for them. */
   validationCurves?: Curves;
   /** The hold out's rows, prediction and probabilities (after a search). */
@@ -482,7 +479,6 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
   const validationCurves = request.keepsValidationCurves === true ? curvesOf(onValidation.report) : undefined;
   const plain: TrainingResult = {...result, metrics: record, probabilities, curves, actual: target,
     outOfFold: {prediction: outOfFold, probabilities: validationProbabilities, fold},
-    foldMetrics: foldMetricsOf(setup.task, target, outOfFold, positiveClass, validationProbabilities, fold),
     ...(validationCurves === undefined ? {} : {validationCurves}), ...(test === undefined ? {} : {test: test.test})};
   const {options} = setup;
   return options.postprocessingInfo.includes(CLASS_PROBABILITIES) ? recutResult(plain, {predictProbability: true,
@@ -534,18 +530,6 @@ function qualityFactsOf(request: TrainingRequest, task: ModelTask, positiveClass
   if (proxy !== undefined)
     facts.proxy = proxy;
   return facts;
-}
-
-/** The metrics of [labels] against [actual] on each fold's rows of [fold] (-1: no fold), as the search's trials score a
- * fold: with [probabilities], the score metrics too. */
-function foldMetricsOf(task: ModelTask, actual: DG.Column, labels: DG.Column, positiveClass: string | undefined,
-  probabilities: ClassProbabilities | undefined, fold: Int32Array): MetricValues[] {
-  const folds = fold.reduce((max, f) => Math.max(max, f), -1) + 1;
-  return Array.from({length: folds}, (_, i) => {
-    const mask = DG.BitSet.create(fold.length, (r) => fold[r] === i);
-    return metricsOf(task, actual.clone(mask), labels.clone(mask), positiveClass, probabilities === undefined ?
-      undefined : {...probabilities, columns: probabilities.columns.map((c) => c.clone(mask))});
-  });
 }
 
 /** The rows of fold [i]'s model: those it fits (the other folds') and those it predicts. */
@@ -677,10 +661,7 @@ export function recutResult(result: TrainingResult,
       train: {...scoreValuesOf(c.train), ...train.get(c.label)},
       validation: {...scoreValuesOf(c.validation), ...validation.get(c.label)}}));
   }
-  const {fold, probabilities} = result.outOfFold;
-  const foldMetrics = fold === undefined ? result.foldMetrics :
-    foldMetricsOf('classification', actual, labels.validation, positiveClass, probabilities, fold);
-  const next = {...result, options, metrics: recut, ...(foldMetrics === undefined ? {} : {foldMetrics})};
+  const next = {...result, options, metrics: recut};
   trainLabels.set(next, labels.train);
   return next;
 }

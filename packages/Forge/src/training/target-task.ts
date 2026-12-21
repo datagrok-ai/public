@@ -35,22 +35,21 @@ export function uniqueShare(col: DG.Column, n: number = distinctValues(col)): nu
 /** The tasks a target allows: an integer target with 2 to {@link MAX_INTEGER_CLASSES} values, not ID-like and not
  * named like a measurement ({@link measureOf}), may be classified or a regression ([isChoosable], the default
  * classification for two values); any other target has one task, its type's, and an integer one the [reason] it cannot
- * be classified. [values] are an integer target's distinct values. */
+ * be classified. */
 export interface TargetTasks {
   isChoosable: boolean;
   task: ModelTask;
-  values: number;
   reason?: string;
 }
 
 export function targetTasksOf(target: DG.Column): TargetTasks {
   const task = taskOf(target);
   if (target.type !== DG.COLUMN_TYPE.INT)
-    return {isChoosable: false, task, values: 0};
+    return {isChoosable: false, task};
   const n = distinctValues(target);
   const reason = classesReason(target, n);
-  return reason !== undefined ? {isChoosable: false, task, values: n, reason} :
-    {isChoosable: true, task: n === 2 ? 'classification' : 'regression', values: n};
+  return reason !== undefined ? {isChoosable: false, task, reason} :
+    {isChoosable: true, task: n === 2 ? 'classification' : 'regression'};
 }
 
 /** The column a model of [task] learns: the class column of a classified integer [target], else [target] itself. */

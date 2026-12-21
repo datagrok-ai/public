@@ -12,6 +12,7 @@ import './tests/catalog-tests';
 import './tests/ui-tests';
 import './tests/search-ui-tests';
 import './tests/model-grid-tests';
+import './tests/comparison-tests';
 import './tests/term-tooltip-tests';
 
 export const _package = new DG.Package();

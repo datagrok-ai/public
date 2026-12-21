@@ -21,7 +21,7 @@ shows only a note and offers no commands.
 | Which methods can learn from my table, which one Forge suggests | `Forge:listMethods` with `table` and `target` |
 | Which models exist, which fit this table, which predict X | `Forge:listModels` (`table`, `target`, `name`, `task`, `method`, `tags`) |
 | Tell me about this model, what does it need, is it any good | `Forge:getModel` (`quality` for the verdict, `findings` for its evidence) |
-| Compare models | `Forge:listModels` (validation metrics per row) or two `Forge:getModel` results |
+| Compare models | `Forge:listModels` (validation metrics per row) or two `Forge:getModel` results; for the models of a Train view session, tell the user to check two rows or more in **Compared models**: the main view then compares them (a chart, a metrics grid with a click on a metric's header to rank by it, and insights with a corrected paired t-test when every model ran k-fold CV with five folds or more on the same rows and folds) |
 | Train a model, predict X from Y | `Forge:trainModel`: without `name` it trains and measures only; with `name` it saves, keeping no training data (`storage` `none`) unless the user asks for a copy |
 | Find the best method / model for my table | `Forge:trainModel` with `method: 'auto'`: tries the methods, each with an equal share of the limit (or, with `search.strategy: 'halving'`, successive halving down to the best three, tuned), trains the best one (`result.method`, `search.leaders`, `search.methods`) |
 | Apply a model to a table | `Forge:applyModel`, after `getModel` (`applicableTo`) or `listModels` with `table` says the model fits; map a feature whose column has a close name in `columnNamesMap` |
@@ -179,8 +179,8 @@ Trains as the Predictive model view does, with its defaults (5-fold cross-valida
   `equal` (the default) gives every method an equal share of the limit, one method after another (the time a method
   leaves unused goes to the ones after it); `halving` runs successive halving (each round the better half by their
   best value so far gets twice as many new trials, never fewer than three kept), the last three or fewer tuned; the
-  method with the best score less its standard error (score plus it for `rmse`, `mae`, `logLoss`, `brier`; a tie by
-  the method name, capitals first) is trained (`search` defaults to `{budgetSeconds: 60}`,
+  method with the best score at three decimals (the lowest for `rmse`, `mae`, `logLoss`, `brier`; a tie by the method
+  name, capitals first) is trained (`search` defaults to `{budgetSeconds: 60}`,
   `missingValues` to `skip`); by default the method the view suggests for the data
 - `hyperparameters`: the method's settings by name, for example `{iterations: 50}`; settings not named keep their
   defaults; not with `auto` (every method starts from its defaults)
@@ -337,8 +337,8 @@ Returns `id`, `name`, `table` (the evaluated table's name), `target`, `rowCount`
 (the rows with a missing feature value, handled as `applyModel` does; 0 for a model trained with the gaps kept),
 `positiveClass` (for two
 classes), `metrics` (`train` and `validation` as saved, `evaluation` on this data), `classes` (a classifier: the
-evaluation's per-class values, each `label`, `rows`, `values`), `insights` (each a `text`, with the numbers behind it
-in `detail` or `items`) and `quality` (the saved model's state, as `getModel` gives it). The insights start with the
+evaluation's per-class values, each `label`, `rows`, `values`), `insights` (each a `text`; an item that names no concept has
+the numbers behind it in `detail` or `items`) and `quality` (the saved model's state, as `getModel` gives it). The insights start with the
 saved model's quality items (`quality.insights`), for example `No better than always answering 'Caucasian'.` (detail
 `Balanced accuracy 0.252 on the validation rows.`, `A naive guess gets 0.250, a perfect model 1.000.`, `Accuracy
 0.900; always answering 'Caucasian' gets 0.900.`) and `This model found no usable signal in these features.`, or

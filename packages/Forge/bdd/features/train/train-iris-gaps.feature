@@ -50,10 +50,6 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And editor of "Missing values" input should be visible
     And editor of "Missing values" input should be valid
     And Train button should be hidden
-    When user hovers over label of "Missing values" input
-    Then tooltip should contain text "Rows with missing values in: Sepal.Width: 2."
-    When user hovers over label of Target input
-    Then tooltip should contain text "Species: 1 row without a value is skipped."
     And no balloon of any colour should have been shown
     And "Performance" results panel should contain text "Rows: 147 used, 3 skipped (missing values)"
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 147 rows"
@@ -159,8 +155,6 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And editor of Features input should have text "(2) Sepal.Length, Petal.Length"
     And the groups of train form should be "Data, Preparation, Model, Validation"
     And "Performance" results panel should contain text "Rows: 148 used, 2 skipped (missing values)"
-    When user hovers over label of "Missing values" input
-    Then tooltip should contain text "Rows with missing values in: Petal.Length: 1."
     When user clicks on editor of Features input
     And user toggles the "Sepal.Width" column in the column list of "Select columns..." dialog
     And user toggles the "Petal.Width" column in the column list of "Select columns..." dialog

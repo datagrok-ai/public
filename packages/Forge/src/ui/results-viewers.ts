@@ -15,10 +15,11 @@ import '../../css/forge.css';
 
 const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
 const MAX_CONFUSION_CLASSES = 10;
-const MIN_PC_COLUMNS = 3;
+const MIN_PC_COLUMNS = 2;
 const MAX_PC_COLUMNS = 20;
 
-type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}`> | 'regressionVsActual' |
+type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}` | 'comparisonChart' |
+  'comparisonMetrics'> | 'regressionVsActual' |
   'classifierVsActual' | 'visualize';
 
 /** Each panel's title (`<name>` is the target's or the method's name) and its term, the title's tooltip. */
@@ -52,7 +53,7 @@ const EVALUATED_ROWS = 'On the evaluated rows';
 export type PanelSource = 'prediction' | 'validation';
 
 /** The line under a panel of [source] saying whose predictions it shows ([rows]); undefined for a panel without a
- * source: **Class balance**, **Features correlation**, a classifier's **Features** and the method's own views. */
+ * source: **Class balance**, **Features correlation**, **Features** and the method's own views. */
 export function sourceLineOf(source: PanelSource | undefined, rows: PredictedRows): string | undefined {
   if (source === undefined)
     return undefined;
@@ -405,6 +406,11 @@ function copyValues(to: DG.Column, from: DG.Column): void {
 export function resultsTitle(key: PanelText, name = '',
   span = ui.span([PANEL_TEXTS[key][0].replace('<name>', () => name)])): HTMLElement {
   bindTerm(span, PANEL_TEXTS[key][1]);
+  return titleDiv(span);
+}
+
+/** The core's widget title (`d4-dialog-header`) of [span], a results panel's title in its look. */
+export function titleDiv(span: HTMLElement): HTMLElement {
   return ui.div([span], 'd4-dialog-header d4-dialog-title forge-results-title');
 }
 
@@ -424,8 +430,43 @@ function addViewer(shown: Shown, title: ViewerTitle, viewer: DG.Viewer,
     viewer.setOptions({descriptionPosition: 'Bottom'});
     shown.sources.set(key, source);
   }
-  shown.panels.set(key, ui.divV([resultsTitle(title, name, span), viewer.root], 'forge-results-panel'));
+  shown.panels.set(key, viewerPanel(title, viewer, name, span));
   shown.viewers.set(key, viewer);
+}
+
+/** The panel of [viewer] titled [title] ([name] in place of `<name>`, [span] the title's text). */
+function viewerPanel(title: ViewerTitle, viewer: DG.Viewer, name = '', span?: HTMLElement): HTMLElement {
+  return ui.divV([resultsTitle(title, name, span), viewer.root], 'forge-results-panel');
+}
+
+/** **Features** (a parallel coordinates plot of the [numerical] features, coloured by [colorName], the target) and
+ * **Features correlation** of [frame]: both for 2 to 20 [numerical] columns, else none. */
+function featureViewers(frame: DG.DataFrame, numerical: string[], colorName: string):
+  {features?: DG.Viewer; correlation?: DG.Viewer} {
+  if (numerical.length < MIN_PC_COLUMNS || numerical.length > MAX_PC_COLUMNS)
+    return {};
+  return {features: DG.Viewer.pcPlot(frame, {columnNames: numerical, colorColumnName: colorName,
+    descriptionPosition: 'Bottom'}),
+  correlation: DG.Viewer.correlationPlot(frame, {xColumnNames: numerical, yColumnNames: numerical})};
+}
+
+/** Why **Features** and **Features correlation** are missing for a model of [count] numerical features; undefined
+ * for {@link MIN_PC_COLUMNS} or more. */
+export function featuresNote(count: number): string | undefined {
+  return count >= MIN_PC_COLUMNS ? undefined : `Features and Features correlation need ${MIN_PC_COLUMNS} or more ` +
+    `numerical features; the model uses ${count}.`;
+}
+
+/** The **Features** panel holding the grey [note] in place of both viewers. */
+function featuresNotePanel(note: string): HTMLElement {
+  return resultsPanel('features', ui.divText(note, 'forge-panel-note'));
+}
+
+/** **Class balance**: [targetName]'s classes over [frame]'s rows, each its own color. */
+function classBalanceViewer(frame: DG.DataFrame, targetName: string): DG.Viewer {
+  return DG.Viewer.barChart(frame, {splitColumnName: targetName, stackColumnName: targetName,
+    valueColumnName: targetName, valueAggrType: DG.AGG.TOTAL_COUNT, showStackSelector: false,
+    showCategorySelector: false, showValueSelector: false});
 }
 
 /** **ROC Curve** and **PR Curve** (two classes; {@link curvePanels}), **Predicted <target> vs Actual** (two numerical
@@ -445,9 +486,7 @@ function classifierPanels(shown: Shown, {summary, threshold}: ResultsData): void
     addViewer(shown, 'confusions', DG.Viewer.confusionMatrix(frame,
       {xColumnName: target.name, yColumnName: prediction.name}), {source: 'prediction'});
   }
-  addViewer(shown, 'classBalance', DG.Viewer.barChart(frame, {splitColumnName: target.name,
-    stackColumnName: target.name, valueColumnName: target.name, valueAggrType: DG.AGG.TOTAL_COUNT,
-    showStackSelector: false, showCategorySelector: false, showValueSelector: false}));
+  addViewer(shown, 'classBalance', classBalanceViewer(frame, target.name));
   if (shown.kind === 'multiclass')
     perClassPanel(shown, summary);
 }
@@ -677,18 +716,21 @@ function regressionPanels(shown: Shown): void {
   {source: 'prediction'});
 }
 
-/** **Features** and **Features correlation**: both for 3 to 20 numerical columns. */
+/** **Features** and **Features correlation**: both for 2 to 20 numerical columns; for fewer, the **Features** panel
+ * holds {@link featuresNote}. */
 function featurePanels(shown: Shown): void {
-  const {frame, columns, target, prediction} = shown;
+  const {frame, columns, target} = shown;
   const numerical = columns.filter((c) => c.matches(NUMERICAL)).map((c) => c.name);
-  if (numerical.length < MIN_PC_COLUMNS || numerical.length > MAX_PC_COLUMNS)
+  const note = featuresNote(numerical.length);
+  if (note !== undefined) {
+    shown.panels.set('features', featuresNotePanel(note));
     return;
-  const extra = target.matches(NUMERICAL) ? [target.name, prediction.name] : [];
-  addViewer(shown, 'features', DG.Viewer.pcPlot(frame,
-    {columnNames: [...numerical, ...extra], colorColumnName: target.name, descriptionPosition: 'Bottom'}),
-  {source: shown.kind === 'regression' ? 'prediction' : undefined});
-  addViewer(shown, 'correlation', DG.Viewer.correlationPlot(frame,
-    {xColumnNames: numerical, yColumnNames: numerical}));
+  }
+  const {features, correlation} = featureViewers(frame, numerical, target.name);
+  if (features === undefined || correlation === undefined)
+    return;
+  addViewer(shown, 'features', features);
+  addViewer(shown, 'correlation', correlation);
 }
 
 /** The built-in tool's distribution values: the target's values then the prediction's (the `targets` column of

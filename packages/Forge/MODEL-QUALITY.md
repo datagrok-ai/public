@@ -1,7 +1,7 @@
 # Model quality
 
 Every trained or saved model gets one of eight states, so a user who is not an ML expert sees at a glance whether a
-model can be trusted. The same state shows everywhere: the heading above the Train view's results (one word in the state's colour), the Compared models grid's Quality column, the short
+model can be trusted. The same state shows everywhere: the heading above the Train view's results (one word in the state's colour), the comparison heading's verdict (the best state of the compared models), the Compared models grid's Quality column, the short
 items in **Insights & Tips** (their numbers in their tooltips), the marked value in the **Performance** grid, the **Find best model** balloon, `quality` of
 `Forge:trainModel`, `Forge:getModel` and `Forge:evaluateModel`, and the **Quality** column of `Forge:listModels` and
 the model comparison. Code: `src/metrics/quality.ts`.

@@ -21,19 +21,21 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
   * **Auto (find best)** finds the best model: it tries the suitable methods (the quick ones unless you check others) and trains
     the best model of each method it found, then shows the best of them; the ⚙ next to Method shows the search options
     (the metric, the time or trial limit and the methods to try). The found models go into **Compared models** (click
-    one to show it; its Model tooltip says `Found by the best model search`), in place of the previous search's; "+"
+    one to show it; its Model tooltip says `Found by the best model search`), in place of the previous search's on the
+    same data; "+"
     keeps one there for good. With two found models or more, the context panel's **Best model search** compares them: ROC
     curves (two classes), REC curves (regression) or per-class values (more classes), and the **Leaderboard**; a
     hover over a model in either of them highlights it in both (a hover over a Leaderboard row shows only that
-    model's curve). A change of the target, the features, the preparation or the validation drops the found models
-    (the ones kept with "+" stay)
+    model's curve). A change of the target, the features, the preparation or the validation hides the found models
+    until that data is back, when they show again and, under Auto (find best), the best of them is shown (the ones kept
+    with "+" stay)
   * **Auto-tune** of one method searches better settings on your data
   * Preparation: one-hot encoding, skipping unique categories, skipping or imputing missing values
   * Validation: k-fold cross-validation or a hold-out split
   * Class probabilities and a threshold for classifiers that give them
   * The context panel shows the shown model's **Method settings**, a classifier's **Wrong predictions** and the
     view's **Training runs** (click one to bring its settings back)
-  * **Compared models**: "+" in the ribbon adds the current model to a table of compared models, ranked by a metric of your choice; a heading above the results shows the current model's method and quality; a model shows again at once when the session kept it, else it trains again
+  * **Compared models**: "+" in the ribbon adds the current model to a table of compared models, ranked by a metric of your choice; check two models or more to compare them on the main view: chart, metrics and insights (Ctrl and Shift clicks check too, the header's box checks all or none; click a metric's header to rank by it, a model to show it alone), and models of one method are named apart by `(found)`, `(tuned)` or their order; a heading above the results shows the current model's method and quality (after a link back to the comparison while models are checked), or, while comparing, whether a good model is among them; a model shows again at once when the session kept it, else it trains again
   * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
     judged against a naive guess on rows the model did not see; its tooltip says what to do next
   * Hovering a machine learning term (a metric, a chart, a setting) shows its name, what it means and how to read it,

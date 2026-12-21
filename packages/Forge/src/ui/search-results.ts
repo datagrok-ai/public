@@ -3,50 +3,40 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {intColumn, textColumn} from '../columns';
 import {METRIC_LABELS} from '../metrics/metrics';
-import {cellLabelOf, ClassCell, recCurves} from '../metrics/search-charts';
+import {cellLabelOf, recCurves} from '../metrics/search-charts';
 import {PreparationSteps} from '../preparation/pipeline';
 import {FinalistChart} from '../training/finalists';
-import {candidateOutcomes, CandidateRecord, cautiousCaption, directionOf, foldScores, Leader,
-  SearchCandidate, SearchOutcome, SearchPlan, standardError} from '../training/search';
+import {ValidationSettings} from '../training/k-fold';
+import {candidateOutcomes, CandidateRecord, Leader, SearchCandidate, SearchOutcome, SearchPlan}
+  from '../training/search';
 import {cssColor, GridTooltips, numberColumn, pickableGrid} from './data-grid';
-import {ModelGrid} from './model-grid';
-import {BASELINE, CURVE_LOOK, FPR, THRESHOLD} from './results-viewers';
+import {AT_TOLERANCE, ChartCurve, CurvesChart, followHover, heatMapFrame, HoverLink, MEAN_MODEL, METHOD, RECALL,
+  narrowHeader, TOLERANCE, WITHIN} from './model-charts';
+import {FPR} from './results-viewers';
 import {SessionRun} from './runs-panel';
 import {TermKey, termTooltip} from './term-tooltip';
 
-const MODEL = 'Model';
-const RECALL = 'Recall';
-const ORDER = 'Order';
-const TOLERANCE = 'Tolerance';
-const WITHIN = 'Rows within, %';
-const AT_TOLERANCE = 'At this tolerance';
-const MEAN_MODEL = 'Mean model';
-const MEAN_SEGMENTS = 40;
-/** The height of the ROC plot, and of the REC plot above its legend. */
-const PLOT_HEIGHT = 300;
-// The share of the X axis where the mean model's label sits, in the plot's left part.
-const MEAN_LABEL_AT = 0.2;
-const METHOD = 'Method';
 const TRIALS = 'Trials';
 const NO_SETTINGS = 'No settings to tune';
-/** The alpha of the models a hover fades. */
-const FADED = 60;
-const HOVER_DELAY_MS = 50;
-/** The grid's own wrapped-header line height and padding (grid_core.dart's multiline column header). */
-const HEADER_LINE_HEIGHT = 18;
-const HEADER_PADDING = 25;
+/** The height of a curves plot in the pane. */
+const PLOT_HEIGHT = 300;
 export const LEADERBOARD = 'Leaderboard';
 
 /** A found model: its recorded run and id, the search's leader of its method, its colour and its chart data, both fixed
  * at Find. */
-export interface FoundModel { run: SessionRun; runId: string; leader: Leader; color: number; chart: FinalistChart }
+export interface FoundModel { run: SessionRun; runId: string; leader: Leader; color: number; chart: FinalistChart;
+  /** The standard error of the search metric over the found model's folds. */
+  se?: number }
 
-/** A Find best model: its plan and outcome, its leaders, the found models best first (the winner first), the leaders
- * whose training failed with their message, the mean model's sorted validation errors of a regression, and the key
- * of the data it searched ({@link TrainView}'s `searchDataKey`). */
+/** What Best model search reads of a Find's plan: its candidates, metric and strategy, and the validation. Not its
+ * request: the kept searches of other data would hold its prepared columns. */
+export type FoundPlan = Pick<SearchPlan, 'candidates' | 'metric' | 'strategy'> & {validation: ValidationSettings};
+
+/** A Find best model: its plan without the request, its outcome, its leaders, the found models best first (the winner
+ * first), the leaders whose training failed with their message, and the mean model's sorted validation errors of a
+ * regression. */
 export interface FoundSearch {
-  dataKey: string;
-  plan: SearchPlan;
+  plan: FoundPlan;
   outcome: SearchOutcome;
   leaders: Leader[];
   models: FoundModel[];
@@ -56,14 +46,6 @@ export interface FoundSearch {
 
 /** A row of the Leaderboard: a found model, a leader whose training failed, or a method without a completed trial. */
 interface BoardRow { method: string; model?: FoundModel; failure?: string; record?: CandidateRecord; trials: number }
-
-/** The curves of a scatter plot chart: its Model column, each label's colour, each found model's label and the
- * frame's rows of its curve (`[start, end)`: a curve's rows are contiguous). */
-interface Curves { model: DG.Column; colors: Map<string, number>; labels: Map<SessionRun, string>;
-  rows: Map<SessionRun, [number, number]> }
-
-/** A curve of a scatter plot chart: its label, its found model and its rows of the frame. */
-interface Curve { label: string; model: FoundModel; rows: [number, number] }
 
 /** The chart of a search: REC curves for a regression, the metric by class as a heat map for more than two classes,
  * else ROC curves. */
@@ -84,16 +66,16 @@ export class SearchResults {
   readonly leaderboardRoot: HTMLElement;
   private readonly boardRows: BoardRow[];
   private readonly heatRows: FoundModel[] = [];
-  private curves: Curves | null = null;
-  /** The chart frame's rows of curves; the rows after them are the REC curves' hidden axis anchors. */
-  private curveRows = Infinity;
-  /** The label whose curve is the only one in its colour; undefined while every curve is. */
-  private fadedFor: string | undefined;
+  private curves: CurvesChart<SessionRun> | null = null;
   private currentRun: SessionRun | undefined;
-  private hoveredRun: SessionRun | undefined;
-  private isHoverInChart = false;
+  private readonly hoverLink = new HoverLink<SessionRun>(() => this.curves, (run) => {
+    const {board, heat} = this.rowsOf(run);
+    const rows: [DG.DataFrame, number][] = [[this.leaderboard.dataFrame, board]];
+    if (this.chart instanceof DG.Grid)
+      rows.push([this.chart.dataFrame, heat]);
+    return rows;
+  });
   private readonly subs: rxjs.Subscription[] = [];
-  private static measureContext: CanvasRenderingContext2D | null = null;
 
   constructor(private readonly search: FoundSearch, current: SessionRun | undefined,
     private readonly onRestore: (run: SessionRun) => void) {
@@ -114,16 +96,7 @@ export class SearchResults {
    * itself), keeps every curve and fades the others; its rows are the grids' mouse-over rows. Undefined, or a run
    * without a curve, shows every curve in its colour and clears the rows. */
   highlight(run: SessionRun | undefined, isInChart = false): void {
-    if (run === this.hoveredRun && isInChart === this.isHoverInChart)
-      return;
-    this.hoveredRun = run;
-    this.isHoverInChart = isInChart;
-    this.fade(isInChart ? run : undefined);
-    this.showOnly(isInChart ? undefined : run);
-    const {board, heat} = this.rowsOf(run);
-    SearchResults.setMouseOver(this.leaderboard.dataFrame, board);
-    if (this.chart instanceof DG.Grid)
-      SearchResults.setMouseOver(this.chart.dataFrame, heat);
+    this.hoverLink.highlight(run, isInChart);
   }
 
   /** Whether the subscriptions are live: false after {@link detach}. */
@@ -137,7 +110,7 @@ export class SearchResults {
     for (const sub of this.subs.splice(0))
       sub.unsubscribe();
     this.leaderboard.detach();
-    this.chart?.detach();
+    (this.curves ?? this.chart)?.detach();
   }
 
   /** Whether [steps] cut a found [run]'s result as it was recorded: the same Predict probability and, for two classes,
@@ -159,72 +132,9 @@ export class SearchResults {
       heat: this.heatRows.findIndex((m) => m.run === run)};
   }
 
-  /** The hovered run of [frame] ([runOf] its mouse-over row, undefined off the models), debounced, is highlighted;
-   * [isChart] for the chart's own frame. */
-  private followHover(frame: DG.DataFrame, runOf: (row: number) => SessionRun | undefined, isChart = false): void {
-    this.subs.push(DG.debounce(frame.onMouseOverRowChanged, HOVER_DELAY_MS).subscribe(() => {
-      const row = frame.mouseOverRowIdx;
-      const run = row < 0 ? undefined : runOf(row);
-      if (run === this.hoveredRun)
-        return;
-      this.highlight(run, isChart);
-    }));
-  }
-
-  /** Keeps the REC curves' plot {@link PLOT_HEIGHT} tall above its bottom legend, which wraps its models into rows by
-   * the pane's width: after a draw, in the next animation frame (never inside the draw the new height starts), the root
-   * is set to the plot's height plus the legend's and its splitter's own heights, and only when that differs. The
-   * legend's own height does not move with the root's, so the fit settles at once. Measured only while every curve
-   * shows, so a grid hover's one-model legend keeps the chart's height. */
-  private fitToLegend(chart: DG.Viewer): void {
-    let isQueued = false;
-    this.subs.push(chart.onAfterDrawScene.subscribe(() => {
-      if (isQueued)
-        return;
-      isQueued = true;
-      requestAnimationFrame(() => {
-        isQueued = false;
-        const legend = chart.root.querySelector<HTMLElement>('.d4-legend');
-        if (legend === null || !chart.root.isConnected || (this.hoveredRun !== undefined && !this.isHoverInChart))
-          return;
-        const splitter = legend.previousElementSibling;
-        const height = PLOT_HEIGHT + legend.offsetHeight +
-          (splitter instanceof HTMLElement ? splitter.offsetHeight : 0);
-        if (Math.abs(chart.root.offsetHeight - height) > 1)
-          chart.root.style.height = `${height}px`;
-      });
-    }));
-  }
-
-  /** The chart frame filtered to [run]'s curve; every curve without one; never the anchor rows. */
-  private showOnly(run: SessionRun | undefined): void {
-    if (this.curves === null)
-      return;
-    const range = run === undefined ? undefined : this.curves.rows.get(run);
-    const filter = this.curves.model.dataFrame.filter;
-    const rows = this.curveRows;
-    if (range !== undefined)
-      filter.init((i) => i >= range[0] && i < range[1]);
-    else if (filter.trueCount !== Math.min(rows, filter.length))
-      filter.init((i) => i < rows);
-  }
-
-  /** The curves of every model but [run] faded; all in their colours without one. */
-  private fade(run: SessionRun | undefined): void {
-    if (this.curves === null)
-      return;
-    const {model, colors, labels} = this.curves;
-    const label = run === undefined ? undefined : labels.get(run);
-    if (label === this.fadedFor)
-      return;
-    this.fadedFor = label;
-    model.meta.colors.setCategorical(Object.fromEntries([...colors].map(([l, c]) =>
-      [l, label === undefined || l === label ? c : DG.Color.setAlpha(c, FADED)])));
-  }
-
-  private static setMouseOver(frame: DG.DataFrame, row: number): void {
-    if (frame.mouseOverRowIdx !== row)
-      frame.mouseOverRowIdx = row;
+  /** The hovered run of [frame] ([runOf] its mouse-over row, undefined off the models), debounced, is highlighted. */
+  private followHover(frame: DG.DataFrame, runOf: (row: number) => SessionRun | undefined): void {
+    this.subs.push(followHover(frame, (row) => this.hoverLink.hover(row < 0 ? undefined : runOf(row), false)));
   }
 
   /** The kind of [search]'s chart: by the found models' chart data. */
@@ -279,19 +189,13 @@ export class SearchResults {
     const {plan} = this.search;
     const {metric, candidates} = plan;
     const rows = this.boardRows;
-    const isHoldOut = plan.request.validation.scheme === 'holdout';
+    const isHoldOut = plan.validation.scheme === 'holdout';
     const score = `${METRIC_LABELS[metric]} (${isHoldOut ? 'hold-out' : 'CV'})`;
-    const cautious = cautiousCaption(metric);
-    const seOf = (r: BoardRow) => {
-      const folds = r.model?.run.foldMetrics;
-      return folds === undefined ? null : standardError(foldScores(folds, metric));
-    };
+    const seOf = (r: BoardRow) => r.model?.se ?? null;
     const frame = DG.DataFrame.fromColumns([
       textColumn(METHOD, rows.map((r) => r.method)),
       numberColumn(score, rows.map((r) => r.model?.run.metrics?.validation[metric] ?? null)),
       numberColumn('SE', rows.map(seOf)),
-      numberColumn(cautious, rows.map((r) => r.model === undefined ? null :
-        ModelGrid.scoreOf(r.model.run, metric) ?? null)),
       intColumn(TRIALS, rows.map((r) => r.trials)),
     ]);
     const candidateOf = (method: string) => candidates.find((c) => c.engine.name === method);
@@ -309,11 +213,10 @@ export class SearchResults {
       (candidateOf(method)?.space ?? []).length === 0 ? NO_SETTINGS : eliminated(method);
     const tooltips: GridTooltips = {
       headers: {
-        [METHOD]: `The method, ranked by ${cautious}, and, in the cell's tooltip, its found settings and the space ` +
+        [METHOD]: `The method, ranked by ${score}, and, in the cell's tooltip, its found settings and the space ` +
           'searched.',
         [score]: () => termTooltip(metric),
         'SE': () => termTooltip('standardError'),
-        [cautious]: () => termTooltip('cautiousEstimate'),
         [TRIALS]: () => termTooltip('trial'),
       },
       cells: {
@@ -357,240 +260,80 @@ export class SearchResults {
       this.search.models.some((m) => m.chart.roc !== undefined) ? this.rocChart() : null;
   }
 
-  /** `<Method> (<metric> <value>)`, the value to three decimals, `—` without one: a curve's label. */
-  private static curveLabel(model: FoundModel, metric: string, value: number | undefined): string {
-    return `${model.leader.method} (${metric} ${value === undefined ? '—' : value.toFixed(3)})`;
-  }
-
   /** One ROC curve per found model with one, labelled `<Method> (AUC <x>)` (the run's) by AUC descending, each in its
    * colour, with the dashed diagonal, the legend in the plot's bottom-right corner. */
   private rocChart(): DG.Viewer {
     const curves = this.search.models.flatMap((m) => m.chart.roc === undefined ? [] : [{model: m, roc: m.chart.roc,
       auc: m.run.metrics?.validation.auc}]);
     curves.sort((a, b) => (b.auc ?? -Infinity) - (a.auc ?? -Infinity));
-    const labels = curves.map((c) => SearchResults.curveLabel(c.model, 'AUC', c.auc));
-    const [rowLabels, fpr, tpr, thresholds, order]: [string[], number[], number[], number[], number[]] =
-      [[], [], [], [], []];
-    const shown: Curve[] = [];
+    const labels = curves.map((c) => CurvesChart.curveLabel(c.model.leader.method, 'AUC', c.auc));
+    const [rowLabels, fpr, tpr, thresholds]: [string[], number[], number[], number[]] = [[], [], [], []];
+    const shown: ChartCurve<SessionRun>[] = [];
     for (const [k, c] of curves.entries()) {
-      const start = order.length;
+      const start = rowLabels.length;
       for (let i = 0; i < c.roc.fpr.length; i++) {
         rowLabels.push(labels[k]);
         fpr.push(c.roc.fpr[i]);
         tpr.push(c.roc.tpr[i]);
         thresholds.push(c.roc.threshold[i]);
-        order.push(order.length);
       }
-      shown.push({label: labels[k], model: c.model, rows: [start, order.length]});
+      shown.push({key: c.model.run, label: labels[k], color: c.model.color, rows: [start, rowLabels.length]});
     }
-    const model = textColumn(MODEL, rowLabels);
-    this.setCurves(model, shown);
-    const frame = DG.DataFrame.fromColumns([model, numberColumn(FPR, fpr), numberColumn(RECALL, tpr),
-      numberColumn(THRESHOLD, thresholds), intColumn(ORDER, order)]);
-    frame.meta.formulaLines.addLine({title: BASELINE, formula: `\${${RECALL}} = \${${FPR}}`, width: 1,
-      style: 'dashed', min: 0, max: 1});
-    return this.curvesPlot(frame, FPR, RECALL, 'RightBottom');
-  }
-
-  /** [model]'s categories in the order of [curves], each in its model's colour, kept for {@link highlight}. */
-  private setCurves(model: DG.Column, curves: Curve[]): void {
-    const colors = new Map(curves.map((c) => [c.label, c.model.color]));
-    model.setCategoryOrder(curves.map((c) => c.label));
-    model.meta.colors.setCategorical(Object.fromEntries(colors));
-    this.curves = {model, colors, labels: new Map(curves.map((c) => [c.model.run, c.label])),
-      rows: new Map(curves.map((c) => [c.model.run, c.rows]))};
+    return this.curvesPlot(CurvesChart.rocFrame(rowLabels, fpr, tpr, thresholds), FPR, RECALL, shown).viewer;
   }
 
   /** One REC curve per found model, labelled `<Method> (MAE <x>)` (the run's) by MAE ascending, each in its colour,
-   * and the mean model's in dashed grey segments; a row's tooltip lists every model's share at its tolerance,
-   * `<Method> (<x>%)`. */
+   * and the mean model's in dashed grey segments, the legend in the plot's bottom-right corner; a row's tooltip lists
+   * every model's share at its tolerance, `<Method> (<x>%)`. */
   private recChart(): DG.Viewer {
     const found = this.search.models.flatMap((m) => m.chart.errors === undefined ? [] :
       [{model: m, errors: m.chart.errors, mae: m.run.metrics?.validation.mae}]);
     found.sort((a, b) => (a.mae ?? Infinity) - (b.mae ?? Infinity));
     const mean = this.search.meanErrors ?? new Float64Array(0);
     const {tolerances, shares, mean: meanShares} = recCurves(found.map((f) => f.errors), mean);
-    const labels = found.map((f) => SearchResults.curveLabel(f.model, METRIC_LABELS.mae, f.mae));
+    const labels = found.map((f) => CurvesChart.curveLabel(f.model.leader.method, METRIC_LABELS.mae, f.mae));
     const percent = (share: number) => (100 * share).toFixed(1);
     const atTolerance = Array.from(tolerances, (t, j) => `Within ${t.toFixed(3)}: ` + [
       ...found.map((f, k) => `${f.model.leader.method} (${percent(shares[k][j])}%)`),
       ...(mean.length === 0 ? [] : [`${MEAN_MODEL} (${percent(meanShares[j])}%)`])].join(', '));
     const n = tolerances.length;
-    const curveRows = found.length * n;
-    // Two anchor rows, (0, 0) and (the axis end, 100), make the columns' ranges, and so the axes, 0-100 without a
-    // custom range; filtered out for good, they are never drawn or hovered and add no legend entry (the first label).
-    const model = textColumn(MODEL, [...labels.flatMap((l) => Array<string>(n).fill(l)), labels[0], labels[0]]);
-    this.setCurves(model, found.map((f, k) => ({label: labels[k], model: f.model, rows: [k * n, (k + 1) * n]})));
-    const frame = DG.DataFrame.fromColumns([model,
-      numberColumn(TOLERANCE, [...found.flatMap(() => Array.from(tolerances)), 0, tolerances[n - 1] ?? 0]),
-      numberColumn(WITHIN, [...shares.flatMap((s) => Array.from(s, (v) => 100 * v)), 0, 100]),
-      textColumn(AT_TOLERANCE, [...found.flatMap(() => atTolerance), '', '']),
-      intColumn(ORDER, Array.from({length: curveRows + 2}, (_, i) => i)),
-    ]);
-    this.curveRows = curveRows;
-    frame.filter.init((i) => i < curveRows);
-    this.subs.push(frame.onRowsFiltering.subscribe(() => {
-      for (let i = curveRows; i < frame.rowCount; i++)
-        frame.filter.set(i, false, false);
-    }));
-    if (mean.length > 0)
-      SearchResults.addMeanModel(frame, tolerances, meanShares);
-    const viewer = this.curvesPlot(frame, TOLERANCE, WITHIN, 'Bottom');
-    this.fitToLegend(viewer);
-    viewer.setOptions({showTooltip: 'show custom tooltip', rowTooltip: AT_TOLERANCE, dataValues: 'Do not add'});
-    return viewer;
+    const frame = CurvesChart.recFrame(labels, tolerances, shares, mean.length > 0 ? meanShares : undefined,
+      atTolerance);
+    const chart = this.curvesPlot(frame, TOLERANCE, WITHIN, found.map((f, k) =>
+      ({key: f.model.run, label: labels[k], color: f.model.color, rows: [k * n, (k + 1) * n]})));
+    chart.viewer.setOptions({showTooltip: 'show custom tooltip', rowTooltip: AT_TOLERANCE, dataValues: 'Do not add'});
+    return chart.viewer;
   }
 
-  /** The mean model's REC curve as dashed grey formula-line segments over about {@link MEAN_SEGMENTS} of the shared
-   * tolerances; only the segment at {@link MEAN_LABEL_AT} of the X range carries the `Mean model` label (a blank title
-   * draws none). */
-  static addMeanModel(frame: DG.DataFrame, tolerances: Float64Array, shares: Float64Array): void {
-    const last = tolerances.length - 1;
-    const color = DG.Color.toHtml(DG.Color.gray);
-    const steps = Math.min(MEAN_SEGMENTS, last);
-    const labelX = tolerances[0] + MEAN_LABEL_AT * (tolerances[last] - tolerances[0]);
-    let isLabelled = false;
-    for (let s = 0; s < steps; s++) {
-      const [a, b] = [Math.round(s * last / steps), Math.round((s + 1) * last / steps)];
-      const [x0, x1, y0, y1] = [tolerances[a], tolerances[b], 100 * shares[a], 100 * shares[b]];
-      if (x1 <= x0)
-        continue;
-      const slope = (y1 - y0) / (x1 - x0);
-      const isLabel: boolean = !isLabelled && x1 >= labelX;
-      isLabelled ||= isLabel;
-      frame.meta.formulaLines.addLine({title: isLabel ? MEAN_MODEL : ' ', color, width: 1, style: 'dashed',
-        min: x0, max: x1, showOnTooltip: false,
-        formula: `\${${WITHIN}} = ${y0.toFixed(6)} + ${slope.toFixed(9)} * (\${${TOLERANCE}} - ${x0.toFixed(9)})`});
-    }
+  /** The {@link CurvesChart} of [frame]'s [curves], [x] against [y], its hover followed ({@link highlight}); the
+   * search's winner (the Leaderboard's first row) emphasized, as in a comparison. */
+  private curvesPlot(frame: DG.DataFrame, x: string, y: string, curves: ChartCurve<SessionRun>[]):
+    CurvesChart<SessionRun> {
+    const chart = new CurvesChart(frame, x, y, curves, (run) => this.hoverLink.hover(run, true),
+      this.search.models[0]?.run);
+    chart.viewer.root.classList.add('forge-search-results-plot');
+    chart.viewer.root.style.height = `${PLOT_HEIGHT}px`;
+    this.curves = chart;
+    return chart;
   }
 
-  /** A scatter plot of [frame]'s curves ({@link setCurves}), [x] against [y] in the look of the Results' ROC Curve
-   * ({@link CURVE_LOOK}, one-pixel dots), one line per model in the order of its points, the legend of the models
-   * at [legendPosition], and its hover followed ({@link highlight}). The axes span the columns' ranges, so a filter
-   * of the frame hides curves without moving them. */
-  private curvesPlot(frame: DG.DataFrame, x: string, y: string,
-    legendPosition: 'Bottom' | 'RightBottom'): DG.Viewer {
-    const viewer = DG.Viewer.scatterPlot(frame, {xColumnName: x, yColumnName: y, colorColumnName: MODEL,
-      linesOrderColumnName: ORDER, ...CURVE_LOOK, markerType: DG.MARKER_TYPE.DOT, legendVisibility: 'Always',
-      legendPosition, zoomAndFilter: 'no action'});
-    viewer.root.classList.add('forge-search-results-plot');
-    viewer.root.style.height = `${PLOT_HEIGHT}px`;
-    const model = frame.getCol(MODEL);
-    const runOf = new Map([...this.curves?.labels ?? []].map(([run, label]) => [label, run]));
-    this.followHover(frame, (row) => {
-      const label = model.get(row);
-      return typeof label === 'string' ? runOf.get(label) : undefined;
-    }, true);
-    return viewer;
-  }
-
-  /** The platform's blue-white-red linear scheme (the correlation plot's and the grid's default), red the best. */
-  private static schemeOf(isLowerBetter: boolean): number[] {
-    const scheme = [DG.Color.blue, DG.Color.white, DG.Color.red];
-    return isLowerBetter ? scheme.reverse() : scheme;
-  }
-
-  /** `Colours: <min> (blue) - <max> (red), red is better.`, the ends swapped for a lower-is-better metric. */
-  private static scaleNote(min: number, max: number, isLowerBetter: boolean): string {
-    const [low, high] = isLowerBetter ? ['red', 'blue'] : ['blue', 'red'];
-    return `Colours: ${min.toFixed(3)} (${low}) - ${max.toFixed(3)} (${high}), red is better.`;
-  }
-
-  /** The heat map of the search metric split by class: a row per found model in the Leaderboard's order (Method, the
-   * metric), a column per class by rows, most first, of the cell metric on one shared scale ({@link schemeOf}). The
-   * header tooltips say the rows the values come from and the scale. */
+  /** The heat map of the search metric split by class ({@link heatMapFrame}): a row per found model in the
+   * Leaderboard's order (Method, the metric), a column per class. The header tooltips say the scale. */
   private heatMap(): DG.Viewer {
-    const {plan} = this.search;
-    const {metric} = plan;
+    const {metric} = this.search.plan;
     const split = this.search.models.flatMap((m) => m.chart.breakdown === undefined ? [] :
       [{model: m, breakdown: m.chart.breakdown}]);
     const models = split.map((s) => s.model);
-    const breakdowns = split.map((s) => s.breakdown);
     this.heatRows.push(...models);
-    const seen = new Set<string>();
-    const classes: {label: string; rows: number}[] = [];
-    for (const b of breakdowns) {
-      for (const c of b.cells) {
-        if (seen.has(c.label))
-          continue;
-        seen.add(c.label);
-        classes.push({label: c.label, rows: c.rows});
-      }
-    }
-    classes.sort((a, b) => b.rows - a.rows);
-    const cellMetric = breakdowns[0]?.cellMetric ?? 'sensitivity';
-    const isLowerBetter = directionOf(cellMetric) === -1;
-    const cellMaps = breakdowns.map((b) => {
-      const cells = new Map<string, ClassCell>();
-      for (const c of b.cells) {
-        if (!cells.has(c.label))
-          cells.set(c.label, c);
-      }
-      return cells;
-    });
-    const cellOf = (row: number, label: string) => cellMaps[row]?.get(label);
-    const values = breakdowns.flatMap((b) => b.cells.map((c) => c.value)).filter((v): v is number => v !== undefined);
-    const [min, max] = values.length === 0 ? [0, 1] : [Math.min(...values), Math.max(...values)];
     const main = METRIC_LABELS[metric];
-    const columnName = (label: string) => label === main || label === METHOD ? `${label} ` : label;
-    const classColumns = classes.map(({label}) => {
-      const col = numberColumn(columnName(label), models.map((_, i) => cellOf(i, label)?.value ?? null));
-      col.meta.colors.setLinear(SearchResults.schemeOf(isLowerBetter), {min, max});
-      return col;
-    });
-    const frame = DG.DataFrame.fromColumns([textColumn(METHOD, models.map((m) => m.leader.method)),
-      numberColumn(main, models.map((m) => m.run.metrics?.validation[metric] ?? null)), ...classColumns]);
-    const cellLabel = cellLabelOf(cellMetric);
-    const validation = plan.request.validation;
-    const total = classes.reduce((n, c) => n + c.rows, 0);
-    const source = validation.scheme === 'holdout' ? `On the hold out (${total} rows)` :
-      `On the validation rows: out-of-fold predictions of ${validation.folds}-fold CV`;
-    const headers: {[column: string]: string | (() => HTMLElement)} = {[METHOD]: 'The found model\'s method.',
-      [main]: () => termTooltip(metric, [`${source}.`])};
-    const scale = SearchResults.scaleNote(min, max, isLowerBetter);
-    const cells: GridTooltips['cells'] = {};
-    for (const {label, rows} of classes) {
-      headers[columnName(label)] = `${cellLabel} of ${label} (n = ${rows}). ${scale}`;
-      cells[columnName(label)] = (row) => {
-        const cell = cellOf(row, label);
-        if (cell?.value === undefined)
-          return `${label}: no value`;
-        const confused = cell.confusedWith === undefined ? '' :
-          `; most often confused with ${cell.confusedWith.label} (${cell.confusedWith.rows})`;
-        return `${cellLabel} ${cell.value.toFixed(3)}: ${cell.correct} of ${cell.rows} correct${confused}`;
-      };
-    }
-    const grid = this.modelsGrid(frame, {headers, cells}, (row) => models[row], () => false);
+    const {frame, tooltips} = heatMapFrame(split.map((s) => ({label: s.model.leader.method,
+      breakdown: s.breakdown})), {name: main, values: models.map((m) => m.run.metrics?.validation[metric] ?? null)});
+    const headers = {...tooltips.headers, [METHOD]: 'The found model\'s method.',
+      [main]: () => termTooltip(metric)};
+    const grid = this.modelsGrid(frame, {headers, cells: tooltips.cells}, (row) => models[row], () => false);
     grid.props.frozenColumns = 2;
-    SearchResults.narrowHeader(grid, main);
+    narrowHeader(grid, main);
     return grid;
-  }
-
-  /** [grid]'s column [name] as wide as its header's words, split over two lines when that narrows it, or its values,
-   * whichever is wider, plus the platform's header padding; a two-line header makes the header row two lines tall. */
-  private static narrowHeader(grid: DG.Grid, name: string): void {
-    const column = grid.columns.byName(name);
-    SearchResults.measureContext ??= ui.canvas().getContext('2d');
-    const context = SearchResults.measureContext;
-    if (column === null || context === null)
-      return;
-    const widthOf = (text: string, font: string) => {
-      context.font = font;
-      return context.measureText(text).width;
-    };
-    const headerWidth = (text: string) => widthOf(text, grid.props.colHeaderFont);
-    const words = name.split(' ');
-    const twoLines = Math.min(...words.slice(1).map((_, k) => Math.max(headerWidth(words.slice(0, k + 1).join(' ')),
-      headerWidth(words.slice(k + 1).join(' ')))));
-    const oneLine = headerWidth(name);
-    const isTwoLines = twoLines < oneLine;
-    const col = grid.dataFrame.getCol(name);
-    const raw = col.getRawData();
-    const values = Math.max(...Array.from({length: col.length}, (_, i) =>
-      widthOf(col.isNone(i) ? '' : raw[i].toFixed(3), grid.props.defaultCellFont)));
-    column.width = Math.ceil(Math.max(isTwoLines ? twoLines : oneLine, values) + HEADER_PADDING);
-    if (isTwoLines)
-      grid.props.colHeaderHeight = 2 * HEADER_LINE_HEIGHT;
   }
 
   /** Why a method has no leader: its first error, or the budget that abandoned or never started its trials. */

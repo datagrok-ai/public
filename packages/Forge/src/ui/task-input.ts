@@ -8,14 +8,13 @@ import {TuneSettings} from './tune-settings';
 
 const CLASSIFICATION = 'Classification';
 const REGRESSION = 'Regression';
-const NO_TARGET: TargetTasks = {isChoosable: false, task: 'regression', values: 0};
+const NO_TARGET: TargetTasks = {isChoosable: false, task: 'regression'};
 
 /** The **Task** radio (Classification / Regression), shown only for a target that allows both
  * ({@link targetTasksOf}): an integer target with 2 to 20 values. */
 export class TaskInput {
   readonly input: DG.InputBase<string | null>;
   private tasks: TargetTasks = NO_TARGET;
-  private targetName = '';
 
   constructor(onChanged: () => void) {
     this.input = ui.input.radio('Task', {items: [CLASSIFICATION, REGRESSION], value: REGRESSION, nullable: false,
@@ -36,7 +35,6 @@ export class TaskInput {
    * owner. */
   update(target: DG.Column | null): void {
     this.tasks = target === null ? NO_TARGET : targetTasksOf(target);
-    this.targetName = target?.name ?? '';
     this.restore(this.tasks.task);
     this.refresh();
   }
@@ -48,10 +46,8 @@ export class TaskInput {
       TuneSettings.silently(this.input, () => this.input.value = value);
   }
 
-  /** The visibility and the caption's tooltip with the target's count of values. */
+  /** The visibility. */
   private refresh(): void {
     ui.setDisplay(this.input.root, this.tasks.isChoosable);
-    this.input.setTooltip(termHtml('task',
-      this.tasks.isChoosable ? [`'${this.targetName}' has ${this.tasks.values} different values.`] : []));
   }
 }

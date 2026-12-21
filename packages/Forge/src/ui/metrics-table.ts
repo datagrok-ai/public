@@ -8,7 +8,7 @@ import {MeasuredSplit, MetricFinding, Quality, qualityFindings} from '../metrics
 import {CLASS_PROBABILITIES, preparationOptionsOf} from '../preparation/preparation-options';
 import {featuresHadGaps} from '../storage/dataset-fingerprint';
 import {heldOutCount} from '../training/k-fold';
-import {cautiousCaption, directionOf, limitCaption, SEARCH_CAPTIONS, SearchRecord, searchRecordOf}
+import {directionOf, limitCaption, SEARCH_CAPTIONS, SearchRecord, searchRecordOf}
   from '../training/search';
 import {storedQualityOf} from '../training/stored-quality';
 import {MetricsRecord, metricsRecordOf, Splitting, splittingOf} from '../training/train-model';
@@ -197,8 +197,8 @@ export class MetricsTable {
     if (search !== undefined) {
       const methods = `${search.leaders.length} ${search.leaders.length === 1 ? 'method' : 'methods'}`;
       const label = METRIC_LABELS[search.metric];
-      const rule = search.mode === 'best' ? `the ${directionOf(search.metric) === 1 ? 'highest' : 'lowest'} ` +
-        cautiousCaption(search.metric) : 'the one-standard-error rule';
+      const rule = search.mode === 'best' ? `the ${directionOf(search.metric) === 1 ? 'highest' : 'lowest'} ${label}` :
+        'the one-standard-error rule';
       const chosen = search.leaders.find((l) => l.chosen)?.method;
       const choice = search.mode === 'best' && method !== undefined && chosen !== undefined && chosen !== method ?
         `the best settings of ${method} (the search chose ${chosen})` : `chosen by ${rule}`;

@@ -22,6 +22,7 @@ import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
 import {ButtonGate} from '../ui/button-gate';
+import {readOnlyGrid} from '../ui/data-grid';
 import {EvaluationView} from '../ui/evaluation-view';
 import {FIND_KEY, FindSettings, MethodEntry} from '../ui/find-settings';
 import {ForgeApp} from '../ui/forge-app';
@@ -32,9 +33,9 @@ import {RunInfo} from '../ui/run-info';
 import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from '../ui/runs-panel';
 import {ForgeModelHandler} from '../ui/model-handler';
 import {PreparationInputs} from '../ui/preparation-inputs';
-import {PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
+import {comparisonHeights, comparisonLayout, PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
 import {ResultsPane} from '../ui/results-pane';
-import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
+import {buildShown, featuresNote, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
   WrongPredictionsState} from '../ui/results-viewers';
 import {TaskInput} from '../ui/task-input';
 import {TrainPanes} from '../ui/train-panes';
@@ -45,9 +46,9 @@ import {awaitTrained, balloonWith, cancelAtGate, cancelOnceShown, changeTable, c
   closeTrainView, columnsOf, comparedRows, deferred, demoDemog, emptyEngine, EngineGate, expectHeader, expectReleased,
   expectSettings, findBest, framesSharing, isDisabled, isSettled, isShown, keptStatus, insertModelRow, instantEngine,
   intColumn, NO_PREPARATION_STEPS, openDemoTable, openIris, openSolubility, openTrainView, resultsState, runsOf,
-  saveIrisModel, searchBest, sessionRun, slowEngine, stuckEngine, svm, taskBarEntries, taskBarEntry, TIMEOUT, Training,
-  trainState, twoClassTable, unbalancedIris, useTestGalleryStorage, valuesOf, WAIT_MS, withEngine, withKeptModels,
-  xgboost} from './test-data';
+  saveIrisModel, searchBest, sessionRun, setTargetBack, slowEngine, stuckEngine, svm, taskBarEntries, taskBarEntry,
+  TIMEOUT, Training, trainState, twoClassTable, unbalancedIris, useTestGalleryStorage, valuesOf, WAIT_MS, withEngine,
+  withKeptModels, xgboost} from './test-data';
 
 const STUCK = 'forge-test-stuck';
 
@@ -969,12 +970,51 @@ category('UI: Results', () => {
       [['insights', 'metrics']]);
   });
 
-  test('ResultsPane: a lone insight without a bullet, two or more as bullets', async () => {
+  test('comparisonLayout: the chart and the insights in row 1, the metrics grid alone in row 2', async () => {
+    const rows = comparisonLayout();
+    expectJson(rows.map((r) => r.panels), [['comparisonChart', 'insights'], ['comparisonMetrics']]);
+    expectArray(rows.map((r) => r.height), [400, 300]);
+    expectJson(rows.map((r) => r.weights), [[3, 1], [1]]);
+  });
+
+  test('comparisonHeights: the metrics row fits its content, the chart row the rest (at least 400 px) or, given, its ' +
+    'own content', async () => {
+    expectArray(comparisonHeights(1000, 300.4), [695, 301]);
+    expectArray(comparisonHeights(600, 300), [400, 300]);
+    expectArray(comparisonHeights(1200, 500), [696, 500]);
+    expectArray(comparisonHeights(1000, 300.4, 150.2), [151, 301]);
+    expectArray(comparisonHeights(600, 300, 800), [800, 300]);
+  });
+
+  test('buildShown: Features and Features correlation for two numerical features; one gives a line in their place',
+    async () => {
+      expectArray([0, 1, 2, 20].map((n) => featuresNote(n) !== undefined), [true, true, false, false]);
+      const numbers = labelTable();
+      const y = numbers.getCol('d');
+      const summary: MetricsSummary = {metrics: {train: {rmse: 0.1}, validation: {rmse: 0.2}},
+        rowCount: numbers.rowCount, skippedRows: 0};
+      const shownOf = (features: string[]) => buildShown({...resultsDataOf(numbers, y, summary),
+        columns: columnsOf(numbers, features),
+        prediction: DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'prediction', y.toList())}, 'regression');
+      for (const [features, hasViewers] of [[['a', 'b'], true], [['a'], false]] as const) {
+        const shown = shownOf([...features]);
+        try {
+          expect(`${shown.viewers.has('features')} ${shown.viewers.has('correlation')}`,
+            `${hasViewers} ${hasViewers}`, features.join());
+          expect(`${shown.panels.has('features')} ${shown.panels.has('correlation')}`, `true ${hasViewers}`,
+            features.join());
+        } finally {
+          releaseShown(shown);
+        }
+      }
+    });
+
+  test('ResultsPane: insights as bullets, a lone one too', async () => {
     const pane = new ResultsPane();
     const body = () => pane.root.querySelector('.forge-insights-body');
     pane.setDataInsights([{text: 'a'}]);
     expectArray(insightTexts(pane.root), ['a']);
-    expect(body()?.querySelector('ul') === null, true, 'A bullet list for one insight');
+    expect(body()?.querySelectorAll(':scope > ul > li').length, 1, 'No bullet for one insight');
     pane.setDataInsights([{text: 'a'}, {text: 'b', detail: 'c'}]);
     expectArray(insightTexts(pane.root), ['a', 'b']);
     expect(body()?.querySelectorAll(':scope > ul').length, 1);
@@ -1149,6 +1189,28 @@ category('UI: Results', () => {
       }
     }, {wrongPredictionsAside: true}));
 
+  test('ResultsPane: one model after a comparison gets its rows at their initial heights, a drag before it not kept; ' +
+    'the comparison no longer fits them', async () => withHostedPane(async (pane) => {
+    const table = labelTable();
+    const data = shownDataOf(table, ['a', 'b', 'c', 'd'], []);
+    const results = {resultsPane: pane};
+    const heights = () => rowsOf(results).map((row) => row.style.height);
+    await pane.show(data);
+    const initial = heights();
+    const [first] = rowsOf(results);
+    first.style.height = '500px';
+    const grid = readOnlyGrid(DG.DataFrame.fromColumns([DG.Column.fromStrings('Model', ['A', 'B'])]));
+    pane.showComparison({chart: ui.divV([ui.divText('Chart'), ui.div([])], 'forge-results-panel'),
+      metrics: ui.divV([ui.divText('Metrics'), grid.root], 'forge-results-panel'), metricsGrid: grid.root,
+      insights: []});
+    expect(rowsOf(results).length, 2, 'The comparison is not two rows');
+    await pane.show(data);
+    grid.root.style.height = `${parseFloat(grid.root.style.height) + 40}px`;
+    // The observer's records are delivered in a microtask queued at the write, before this await resumes.
+    await Promise.resolve();
+    expectArray(heights(), initial);
+  }));
+
   test('buildShown: ROC Curve and PR Curve over frames of their own; markCurves moves only their circles; a refill ' +
     'gives them new frames', async () => {
     const table = twoClassTable(20);
@@ -1256,8 +1318,8 @@ category('UI: Results', () => {
     const evaluated = 'On the evaluated rows';
     const predicting: PanelKey[] = ['predictedVsActual', 'confusions', 'rocCurve', 'prCurve', 'residuals',
       'distributions', 'statistics', 'wrongPredictions'];
-    const sourceOf = (key: PanelKey, kind: ResultKind): PanelSource | undefined => key === 'perClass' ? 'validation' :
-      predicting.includes(key) || (key === 'features' && kind === 'regression') ? 'prediction' : undefined;
+    const sourceOf = (key: PanelKey): PanelSource | undefined => key === 'perClass' ? 'validation' :
+      predicting.includes(key) ? 'prediction' : undefined;
     const lines: [PanelSource | undefined, string | undefined, string | undefined][] = [
       ['prediction', training, evaluated], ['validation', 'On the validation rows', evaluated],
       [undefined, undefined, undefined]];
@@ -1275,15 +1337,27 @@ category('UI: Results', () => {
       .map((label) => ({label, rows: 10, train: {}, validation: {precision: 0.9}}))}, rowCount: rows, skippedRows: 0};
     const binary = twoClassTable(20);
     const binarySummary: MetricsSummary = {metrics: {train: {auc: 0.8}, validation: {}}, rowCount: 20, skippedRows: 0};
+    const numbers = labelTable();
+    const y = numbers.getCol('d');
+    const regressionSummary: MetricsSummary = {metrics: {train: {rmse: 0.1}, validation: {rmse: 0.2}},
+      rowCount: numbers.rowCount, skippedRows: 0};
+    const regression: ResultsData = {...resultsDataOf(numbers, y, regressionSummary),
+      columns: columnsOf(numbers, ['a', 'b', 'c']),
+      prediction: DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'prediction', y.toList())};
     const built: [ResultKind, ResultsData][] = [
       ['binary', resultsDataOf(binary, binary.getCol('label'), binarySummary, curvesOf(0), 0.4)],
-      ['multiclass', resultsDataOf(threeClasses, threeClasses.getCol('label'), perClassSummary)]];
+      ['multiclass', resultsDataOf(threeClasses, threeClasses.getCol('label'), perClassSummary)],
+      ['regression', regression]];
     for (const [kind, data] of built) {
       const shown = buildShown(data, kind);
       try {
         for (const key of shown.viewers.keys())
-          expect(String(shown.sources.get(key)), String(sourceOf(key, kind)), `${key} ${kind}`);
+          expect(String(shown.sources.get(key)), String(sourceOf(key)), `${key} ${kind}`);
         expect(shown.viewers.has('perClass'), kind === 'multiclass', `Per-class ${kind}`);
+        if (kind === 'regression') {
+          const axes = shown.viewers.get('features')?.props.columnNames ?? [];
+          expectArray(axes, ['a', 'b', 'c']);
+        }
       } finally {
         releaseShown(shown);
       }
@@ -1882,7 +1956,7 @@ category('UI: Search', () => {
     const halving = textOf({...searchRecord(), mode: 'best', budgetSeconds: undefined, maxTrials: 100,
       strategy: 'halving'});
     expect(halving.includes('Search: Find best model by Accuracy, limit 100 trials, Focus on leaders: 1 method, ' +
-      'chosen by the highest Accuracy − SE'), true, halving);
+      'chosen by the highest Accuracy'), true, halving);
     const continued = textOf({...searchRecord(), maxTrials: 50});
     expect(continued.includes('Search: Tune by Accuracy, limit 1 min + 50 trials: 12 trials of 1 method'), true,
       continued);
@@ -1996,6 +2070,31 @@ category('UI: Compared models', () => {
     }
   });
 
+  test('TrainView keeps the validation of the current model and of each listed row only, over live retrains',
+    async () => {
+      const table = twoClassTable(100);
+      await withKeptModels({}, async () => {
+        const view = await openTrainView(table, [instantEngine()]);
+        try {
+          const first = view.modelCards.current;
+          if (first === undefined)
+            throw new Error('No current model');
+          expect(view.validationOf(first) !== undefined, true, 'The current model keeps no validation');
+          view.modelCards.pin(first);
+          for (const names of [['a'], ['a', 'b'], ['b']]) {
+            await retrain(view, () => view.featuresInput.value = names.map((n) => table.getCol(n)));
+            const listed = new Set([view.modelCards.current, ...view.modelCards.pinned]);
+            expect(view.validatedRuns.every((run) => listed.has(run)), true, `${names}: an unlisted run kept`);
+            expect(view.validatedRuns.length <= listed.size, true, `${names}: ${view.validatedRuns.length} kept`);
+          }
+          const current = view.modelCards.current;
+          expect(current !== undefined && view.validationOf(current) !== undefined, true, 'The current lost it');
+        } finally {
+          await closeTrainView(view, [table]);
+        }
+      });
+    }, {timeout: TIMEOUT});
+
   test('ModelCards: a run loses its kept model when it is neither current nor compared; the current and Best are ' +
     'protected', async () => {
     const run = (number: number, accuracy: number) =>
@@ -2099,7 +2198,7 @@ category('UI: Compared models', () => {
       expect(isDisabled(cards.addButton), true, '"+" is enabled while the model cannot be added');
       cards.update(key, true);
 
-      cards.clickRow(1);
+      cards.click(1, 'Model');
       expect(restored.length === 1 && restored[0] === r2, true, 'a row click did not restore its run');
       expect(cards.grid.dataFrame.currentRowIdx, -1);
       cards.removeRow(0);
@@ -2117,7 +2216,7 @@ category('UI: Compared models', () => {
       expectArray(lower.rows.map((r) => r.run.number), [7, 6]);
       expectArray(lower.rows.map((r) => r.isBest), [true, false]);
       expectArray(Array.from(lower.grid.getRowOrder()), [0, 1]);
-      expectArray(lower.grid.dataFrame.columns.names(), ['Model', 'Quality', 'Score']);
+      expectArray(lower.grid.dataFrame.columns.names(), ['Compare', 'Model', 'Quality', 'Score']);
       lower.removeRow(1);
       expectArray(lower.rows.map((r) => r.run.number), [7]);
       expectArray([lower.rows[0].isBest, lower.isProtected(r6), isDisabled(lower.addButton)], [false, true, false]);
@@ -2542,8 +2641,9 @@ category('UI: Find best', () => {
     }
   }, {timeout: TIMEOUT * 2});
 
-  test('Under Auto the heading and the hint say a Find already ran on the table, target and features, after a method ' +
-    'switch, a change undone and a Table change and back; other data reads Not searched yet', async () => {
+  test('Under Auto the heading and the hint say a Find already ran on the data searched, after a method switch; a ' +
+    'data change back shows the winner; other data, another seed and a Table change and back read Not searched yet',
+  async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
     const other = grok.shell.addTable(twoClassTable(200));
@@ -2560,6 +2660,9 @@ category('UI: Find best', () => {
         `${resultsText(view).includes('Click Find to get')}`, 'true true true', `before a Find: ${heading()}`);
       await searchBest(view, ['XGBoost']);
       expect(view.modelCards.notTrained === null, true, 'the winner is not shown');
+      const winner = view.foundSearch?.models[0]?.run;
+      const restored = (what: string) => waitUntil(() => isSettled(view) && view.lastTraining?.run === winner,
+        () => `${what}: the winner is not shown, ${trainState(view)}`, WAIT_MS);
 
       await chooseAuto(view);
       expect(`${heading().includes('Best method')} ${heading().includes(searched)}`, 'true true',
@@ -2577,20 +2680,33 @@ category('UI: Find best', () => {
       expect(resultsText(view).includes('Click Find to get'), true, resultsText(view));
 
       view.featuresInput.value = [...features].reverse();
-      await waitHeading(searched, 'the features back');
-      expect(`${resultsText(view).includes(inCompared)} ${resultsText(view).includes(again)}`, 'false true',
-        `the found rows are gone: ${resultsText(view)}`);
+      await restored('the features back');
+      expect(heading().includes('XGBoost'), true, `the features back: ${heading()}`);
+      expectArray(comparedRows(view), ['XGBoost (found)']);
+      await chooseAuto(view);
+      expect(heading().includes(searched), true, `Auto again: ${heading()}`);
+      expect(resultsText(view).includes(`${inCompared} ${again}`), true, resultsText(view));
+
+      const seed = view.validationInputs.seed.value;
+      view.validationInputs.seed.value = 7;
+      await waitHeading('Not searched yet', 'another seed');
+      view.validationInputs.seed.value = seed;
+      await restored('the seed back');
+      await chooseAuto(view);
 
       view.targetInput.value = iris.getCol('Petal.Width');
       await waitHeading('Not searched yet', 'other target');
-      view.targetInput.value = iris.getCol('Species');
-      view.featuresInput.value = features;
-      await waitHeading(searched, 'the target back');
+      setTargetBack(view, iris.getCol('Species'), features);
+      await restored('the target back');
+      await chooseAuto(view);
+      await waitHeading(searched, 'Auto on the target back');
 
       await changeTable(view, other);
       await waitHeading('Not searched yet', 'the other table');
       await changeTable(view, iris);
-      await waitHeading(searched, 'iris again');
+      await waitHeading('Not searched yet', 'iris again');
+      await waitUntil(() => resultsText(view).includes('Click Find to get'),
+        () => `iris again: ${resultsText(view)}`, WAIT_MS);
     } finally {
       await closeTrainView(view, [iris, other]);
       grok.shell.closeTable(other);
@@ -2639,19 +2755,19 @@ category('UI: Find best', () => {
         });
         const count = view.runs.length;
         await retrain(view, () => view.restoreRun(winner));
-        expect(view.runs.length, count + 1);
-        const again = view.runs[0];
-        expectJson([again.search, again.rowCount, again.metrics?.validation, again.metrics?.test],
-          [winner.search, winner.rowCount, winner.metrics?.validation, winner.metrics?.test]);
-        expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === again, true,
-          'the row does not show the new training');
-        expect(keptStatus(again), 'kept');
+        expect(view.runs.length, count, 'the winner trained again was recorded');
+        const metrics = view.lastTraining?.result.metrics;
+        expectJson([view.lastTraining?.run === winner, metrics?.validation, metrics?.test],
+          [true, winner.metrics?.validation, winner.metrics?.test]);
+        expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === winner, true,
+          'the row does not stay on the winner');
+        expect(keptStatus(winner), 'kept');
 
         await retrain(view, () => {
           view.featuresInput.value = [table.getCol('a')];
         });
         const [trained, shown] = [view.runs.length, view.lastTraining];
-        view.restoreRun(again);
+        view.restoreRun(winner);
         await waitUntil(() => isSettled(view) && view.lastTraining !== shown,
           () => `The kept winner is not shown: ${trainState(view)}`, WAIT_MS);
         expect(view.runs.length, trained, 'the kept winner trained');

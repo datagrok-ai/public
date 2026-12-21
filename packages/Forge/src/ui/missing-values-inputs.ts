@@ -63,12 +63,9 @@ export class MissingValuesInputs {
     this.updateVisibility();
   }
 
-  /** Shows the inputs when some columns have missing values ([missing], from `missingColumnsOf`); the tooltip lists
-   * them with their counts. */
+  /** Shows the inputs when some columns have missing values ([missing], from `missingColumnsOf`). */
   update(missing: MissingColumn[]): void {
     this.hasGaps = missing.length > 0;
-    this.choice.setTooltip(termHtml('missingValues',
-      [`Rows with missing values in: ${missing.map((m) => `${m.name}: ${m.count}`).join(', ')}.`]));
     this.updateVisibility();
   }
 

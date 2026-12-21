@@ -19,11 +19,19 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   Strategy, always an equal split), `limit-inputs.ts`: both blocks' Limit
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
   stored-limit migration, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
-  `validation-inputs.ts`: the Validation group, `model-grid.ts`: the ranked model grid of Compared models,
-  `run-info.ts`: a run's settings, kind, metrics and quality as the grid, the heading and the panes show them,
-  `model-cards.ts`: the Compared models group (the "+" rows and the last Find's found rows), the ribbon's "+" and the
-  current model's heading above the results, `search-results.ts`: the
-  context panel's Best model search (the chart and the Leaderboard)), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
+  `validation-inputs.ts`: the Validation group, `model-grid.ts`: the ranked model grid of Compared models (the
+  Compare checks, their header checkbox, Ctrl and Shift clicks), `run-info.ts`: a run's settings, kind, origin,
+  metrics and quality as the grid, the heading and the panes show them, `model-cards.ts`: the Compared models group
+  (the "+" rows and each Find's found rows, shown on the data it searched, their checks and labels), the ribbon's "+" and
+  the current model's heading above the results (`Comparing <N> models` with its verdict; for a shown model the breadcrumb `Comparing <N> models` back to the comparison),
+  `search-results.ts`: the
+  context panel's Best model search (the chart and the Leaderboard), `model-charts.ts`: the charts of several models
+  it is built on (`CurvesChart`: ROC and REC curves with hover, fade, filter and a leader's emphasis; `HoverLink`: one
+  model's highlight over a chart and grids, shared with the comparison; the frames `CurvesChart.rocFrame` and
+  `recFrame`; `heatMapFrame`; `narrowHeader`),
+  `comparison-pane.ts`: the comparison of the checked Compared models on the main area (chart, metrics grid, data,
+  insights)),
+  `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
   view at `/models`: the catalog gallery), `gallery.ts` (search, list/cards/table, sort and count over a frame),
   `train-launcher.ts` (the empty catalog's **Train a model...**), `apply-model-dialog.ts`, `model-*.ts`; their
   readiness attributes: ARCHITECTURE.md, "Automation surface".
@@ -34,7 +42,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   Tune and Find best model (equal split or successive halving) searches, their record and continuation (`canContinue`,
   `continueSearch`);
   `browser-search.ts`: its trials; `finalists.ts`: the found models of a Find best model and their chart data
-  (`metrics/search-charts.ts`); `find-progress.ts`: Find's one task-bar progress over both phases; `evaluation.ts`: records
+  (`metrics/search-charts.ts`); `kept-validation.ts` and `comparison.ts`: a run's kept validation and the comparison's
+  paired test and insights; `find-progress.ts`: Find's one task-bar progress over both phases; `evaluation.ts`: records
   nothing, `storedTrainingTable` is the data Run Evaluation and `evaluateModel` default to), `src/apply/`, `src/preparation/` (`pipeline.ts`: steps and their replay; `Eda:knnImpute`), `src/catalog/`.
 - `databases/forge/schema.json` — the EMS schema; `src/generated/db.ts` is its generated typed client `forgeDb`.
 - `agents/` — Datagrok AI (Grokky) knowledge, published with the package: `package-knowledge.yaml` and the
@@ -122,8 +131,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   for a hover); no inline term texts. A Train view input without a term uses `INPUT_TEXTS` with `inputHtml` /
   `inputTooltip`; a method setting in the Train view's form `describeSetting` / `bindSetting` (its description is never
   a term); its grey line is at most 8 words: a longer rest gets a note in `SETTING_NOTES` (by the `train` function's
-  `nqName` and the setting's name), never an edit of the method's package. Its `values` carry only data
-  of the table, model, run or state (numbers, names, counts, reasons), never a fixed explanation. A new term goes into
+  `nqName` and the setting's name), never an edit of the method's package. Nothing follows a term's lines: data a place has to say
+  is a tooltip of its own without a term. A new term goes into
   `TERMS` and the core feature folder's `tooltip-glossary.md` together. A grid header tooltip that is an element is given as a function
   (`() => termTooltip(...)`, `GridTooltips.headers` in `ui/data-grid.ts`) that builds it on each hover, so no
   element is shared between grids.
@@ -153,9 +162,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   engine: `this.engine` stays the suggested method, and `Forge:trainModel` takes `method: 'auto'`; tests pick it with
   `AUTO`; the winner's engine must reach both the selection and the request.
   Choosing it, or the user choosing Auto-tune, drops `lastTraining` (`requestCheck()`): the heading shows `Best method`
-  Not searched yet (`Already searched` once a Find of the view completed on the form's table, target and features:
-  `searchedData`, compared by `TuneSettings.isSameContext`, the Auto-tuned rule; the hint follows through `idleText`,
-  its Compared models line only while found rows are listed) or the method Not tuned yet (read the state from `data-forge-quality="not-trained"`), Save
+  Not searched yet (`Already searched` while a Find's results are kept for the form's data: `foundSearches` by
+  `searchDataKey`; the hint follows through `idleText`, its Compared models line only while found rows are listed) or the method Not tuned yet (read the state from `data-forge-quality="not-trained"`), Save
   and "+" are disabled until the search's winner is shown. A programmatic switch to Manual
   (`restoreRun`, a winner) goes through `TuneSettings.setManual`, which requests no check.
 - Platform inputs (`BoolInput`, `RadioInput`, `ChoiceInput`, number inputs) fire `onChanged` when set to the value they
@@ -166,6 +174,19 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   sets the form under `isRestoring` (no input requests a check), then `requestCheck(true)`; `applyCheck` trains nothing
   while `lastTraining` is set, and trains `pendingRestore` at once. A test that needs kept models replaces
   `TrainView.keptModels` and puts it back (a fresh store isolates it from the tab's; `maxEntryBytes: 0` keeps nothing).
+- Each run's validation for a comparison (`KeptValidation`, `training/kept-validation.ts`: out-of-fold predictions,
+  folds, table rows) is kept in the view's own `TrainView.validations`, outside the `KeptModels` budget, only for the
+  current run and the listed rows: filled in `completeRun` and on the restore of a kept model without one
+  (`restoreRun` → `keepValidation`, e.g. a found model's), deleted with a dropped row, pruned after Find, cleared in
+  `detach`. Per-fold metrics are not stored; `foldMetricsOf` computes them from it (a test reads `validatedRuns`).
+- The comparison of checked Compared models rows (`ui/comparison-pane.ts`, `ComparisonPane`; its logic in
+  `training/comparison.ts`) mounts through `ResultsPane.showComparison`, in place of the one-model rows: it releases
+  the shown result's frames (Wrong predictions shows none), and leaving rebuilds the one-model viewers. It leaves first
+  in `showResults`, `showHint` and `showTraining` (`TrainView.leaveComparison`, which `detach`es the pane), so any
+  restore or training ends it. Its clicks restore and rank in a microtask: the rebuild detaches the grid or plot whose
+  event is running. A test reads `TrainView.comparison` and `data-forge-comparing`, and checks rows through
+  `ModelCards.click` (the user's path that fires `checksChanged`, in a microtask: await one), never `setChecked`;
+  removing a checked row only changes an open comparison.
 - The view continues a search only through its kept `SearchState` (`searches`, per mode, Tune per method) while
   `searchInputs` match; a repeated `startSearch` in a test continues the earlier one (the limit adds up). It starts
   nothing while Tune's or Find's problem holds (an invalid limit included), whatever `choice` it is given.
@@ -178,14 +199,16 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   A Find without a found model (no leader, or every found model failed) shows its error and, like a cancel, keeps the
   last search's rows and Best model search.
 - A completed Find lists its found models in Compared models (`ModelCards.showFound`), in place of the previous Find's
-  found rows; the rows added with "+" stay, and "+" on a found row makes it one of them (`pin`). A found row differs
-  only by its Model tooltip's `Found by the best model search`. `ModelCards` is the one `KeptOwner` of the view in
-  `keptModels`: the winner keeps its model with `keep`, the other found models with `keep(..., {evicts: false})`, all
-  uncounted (`ModelCards.isCounted`: outside `maxCount`, inside the byte budget) and protected while they are found
-  rows; a new Find, a change
-  of the data searched (`TrainView.searchDataKey`: target, features, preparation, validation, seed — not the
-  method, its settings or the cut; checked in `requestCheck`) or a Table change drops the found rows: the current
-  model counts again (`KeptModels.refit`), the rest released. A cancelled Find changes no row.
+  found rows on the same data; the rows added with "+" stay, and "+" on a found row makes it one of them (`pin`). A
+  found row differs only by its Model tooltip's `Found by the best model search`. `ModelCards` is the one `KeptOwner`
+  of the view in `keptModels`: the winner keeps its model with `keep`, the other found models with `keep(...,
+  {evicts: false})`, all uncounted (`ModelCards.isCounted`: outside `maxCount`, inside the byte budget) and protected
+  while they are shown found rows; a new Find on the same data drops its found rows (the current model counts again,
+  `KeptModels.refit`, the rest released); a change of the data searched (`TrainView.searchDataKey`: target, the set
+  of features, preparation, validation, seed — not the method, its settings or the cut) hides the found rows
+  (counted in the kept models from then on) until the data is back, when they show again and, under Auto, the
+  winner is restored (`followSearchedData`, from `requestCheck`; a restore in a microtask); a Table change drops them.
+  A cancelled Find changes no row.
   `ui.css` `div.ui-div > div.ui-box` is 400 x 300 px and accordion.css gives a `.ui-box` in the context panel's
   accordion `min-width: 250px` (a viewer root narrows to it): a fill rule must be more specific
   (`.grok-prop-panel .d4-accordion div.ui-div.forge-search-results > .ui-box.forge-search-results-plot`), and the

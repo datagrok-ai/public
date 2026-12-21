@@ -398,8 +398,8 @@ export function modelTipLine(view: TrainView, run: SessionRun): string {
   const row = view.modelCards.rows.find((r) => r.run === run);
   if (row === undefined)
     throw new Error(`${run.engine.name} has no row`);
-  const tip = ModelGrid.modelTooltip(row.run, row.isBest, row.isFound);
-  return tip.querySelector('.forge-tooltip-minor')?.textContent ?? '';
+  const tip = ModelGrid.modelTooltip(row.run, view.modelCards.labelOf(row.run), row.isFound);
+  return tip.children[1]?.textContent ?? '';
 }
 
 /** Waits until [gate] holds a call of [work] (or [work] ends first), runs [cancel], opens the gate and returns [work]'s
@@ -536,6 +536,13 @@ export function columnNamed(columns: DG.Column[], name: string): DG.Column {
 
 export function names(columns: DG.Column[]): string[] {
   return columns.map((c) => c.name);
+}
+
+/** Sets Target of [view] to [target], then Features to [features] when the target change left other features. */
+export function setTargetBack(view: TrainView, target: DG.Column, features: DG.Column[]): void {
+  view.targetInput.value = target;
+  if (names(view.featuresInput.value).join() !== names(features).join())
+    view.featuresInput.value = features;
 }
 
 /** A selection of the columns themselves, as the Train view makes it. */

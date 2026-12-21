@@ -4,7 +4,7 @@ import {BEST_THRESHOLD_METRICS, BestThresholdMetric, METRIC_LABELS, metricOfLabe
 import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, PreparationSteps, thresholdProblem}
   from '../preparation/pipeline';
 import {CollapsibleGroup} from './collapsible-group';
-import {describeOptions, termHtml} from './term-tooltip';
+import {describeOptions, inputHtml, termHtml} from './term-tooltip';
 import {CUSTOMIZED, TuneSettings} from './tune-settings';
 
 /** The **Output** group of the Train view; the threshold follows the chosen metric's best until edited by hand. */
@@ -126,7 +126,7 @@ export class OutputInputs {
     this.updateVisibility();
   }
 
-  /** Disables and unchecks Predict probability with [reason] as its tooltip; null enables it. */
+  /** Disables and unchecks Predict probability with its caption and [reason] as its tooltip; null enables it. */
   setProbabilityReason(reason: string | null): void {
     this.probabilityReason = reason;
     if (reason !== null && this.predictProbability.value)
@@ -150,7 +150,8 @@ export class OutputInputs {
 
   private updateProbabilityTooltip(): void {
     const reason = this.probabilityReason;
-    this.predictProbability.setTooltip(termHtml('predictProbability', reason === null ? [] : [reason]));
+    this.predictProbability.setTooltip(reason === null ? termHtml('predictProbability') :
+      inputHtml({title: this.predictProbability.caption, what: reason}));
   }
 
   /** `Best for <metric>`: the chosen one's while the threshold is its [best], else the one it was set to the best of;

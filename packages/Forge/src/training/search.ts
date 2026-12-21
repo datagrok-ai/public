@@ -5,7 +5,7 @@ import {defaultHyperparameters, enabledRules, EnabledRules, Engine, givesProbabi
 import {LoopProgress} from '../engines/engine-calls';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelTask} from '../generated/db';
-import {METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, MINIMIZED_METRICS, taskOf} from '../metrics/metrics';
+import {METRIC_IDS, MetricId, MetricValues, MINIMIZED_METRICS, roundTo3, taskOf} from '../metrics/metrics';
 import {isScoreMetric} from '../metrics/report';
 import {isRecord} from '../preparation/preparation-options';
 import {datasetFingerprint, fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
@@ -166,12 +166,6 @@ export function defaultMetric(task: ModelTask): MetricId {
 /** The task-bar title of a search: `Tuning <method>` for Tune, `Finding best model` for Find best model. */
 export function searchTitle(mode: SearchMode, method: string): string {
   return mode === 'tune' ? `Tuning ${method}` : FIND_TITLE;
-}
-
-/** The caption of the cautious score of [metric] ({@link cautiousScore}): `<Metric> − SE`, or `<Metric> + SE` for a
- * minimized one. */
-export function cautiousCaption(metric: MetricId): string {
-  return `${METRIC_LABELS[metric]} ${directionOf(metric) === 1 ? '−' : '+'} SE`;
 }
 
 /** Whether a method gives class probabilities: always, through a train input, which Forge always turns on (its
@@ -560,50 +554,32 @@ export function standardError(scores: number[]): number {
   return Math.sqrt(variance / n);
 }
 
-/** The cautious score of [leader]: its score less its standard error, plus it for a metric minimized ([direction]
- * -1). */
-export function cautiousScore(leader: Pick<Leader, 'score' | 'se'>, direction: 1 | -1): number {
-  return leader.score - direction * leader.se;
-}
-
-/** Whether [a] comes before [b] in the leaderboard's order: the better cautious score as a frame stores it (32-bit),
- * a tie by the method's name in code-unit order (capitals first). */
+/** Whether [a] comes before [b] in the leaderboard's order: the better score at three decimals, a tie by the method's
+ * name in code-unit order (capitals first). */
 export function isRankedBefore(a: Leader, b: Leader, direction: 1 | -1): boolean {
-  return isCautiousBefore({value: cautiousScore(a, direction), method: a.method},
-    {value: cautiousScore(b, direction), method: b.method}, direction);
+  return isKeyBefore({value: a.score, method: a.method}, {value: b.score, method: b.method}, direction);
 }
 
-/** A cautious value and the method it belongs to, as {@link isCautiousBefore} orders them. */
-export interface CautiousKey { value: number; method: string }
+/** A value and the method it belongs to, as {@link isKeyBefore} orders them. */
+export interface RankKey { value: number; method: string }
 
-/** Whether the cautious value of [a] comes before [b]'s ({@link isRankedBefore}'s rule). */
-export function isCautiousBefore(a: CautiousKey, b: CautiousKey, direction: 1 | -1): boolean {
-  const [x, y] = [a, b].map((e) => direction * Math.fround(e.value));
+/** Whether the value of [a] comes before [b]'s ({@link isRankedBefore}'s rule). */
+export function isKeyBefore(a: RankKey, b: RankKey, direction: 1 | -1): boolean {
+  const [x, y] = [a, b].map((e) => direction * roundTo3(e.value));
   return x !== y ? x > y : a.method < b.method;
 }
 
-/** A sort comparator of items by their [keyOf] in {@link isCautiousBefore}'s order, the best first. */
-export function compareCautious<T>(direction: 1 | -1, keyOf: (item: T) => CautiousKey): (a: T, b: T) => number {
+/** A sort comparator of items by their [keyOf] in {@link isKeyBefore}'s order, the best first. */
+export function compareRanked<T>(direction: 1 | -1, keyOf: (item: T) => RankKey): (a: T, b: T) => number {
   return (a, b) => {
     const [x, y] = [keyOf(a), keyOf(b)];
-    return isCautiousBefore(x, y, direction) ? -1 : isCautiousBefore(y, x, direction) ? 1 : 0;
+    return isKeyBefore(x, y, direction) ? -1 : isKeyBefore(y, x, direction) ? 1 : 0;
   };
 }
 
 /** The values of [metric] in [foldMetrics] that are there. */
 export function foldScores(foldMetrics: MetricValues[], metric: MetricId): number[] {
   return foldMetrics.map((m) => m[metric]).filter((s): s is number => s !== undefined);
-}
-
-/** A trained model's cautious value of [metric]: its validation value ([metrics]) less the standard error over its
- * [foldMetrics], plus it for a minimized metric; the plain value without fold metrics (one fold: SE 0); undefined
- * without the value. */
-export function cautiousValue(metrics: MetricValues, foldMetrics: MetricValues[] | undefined, metric: MetricId):
-  number | undefined {
-  const score = metrics[metric];
-  if (score === undefined)
-    return undefined;
-  return cautiousScore({score, se: standardError(foldScores(foldMetrics ?? [], metric))}, directionOf(metric));
 }
 
 /** The engine of [leader] among [plan]'s candidates. */
@@ -622,7 +598,7 @@ export function searchedRequest(request: TrainingRequest, engine: Engine, hyperp
 }
 
 /** The choice across the methods' leaders (Tune's one leader is the one-standard-error rule's within its method): the
- * first in the Search chart's order ({@link isRankedBefore}); marks it `chosen`. */
+ * better score at three decimals, a tie by the method's name ({@link isRankedBefore}); marks it `chosen`. */
 export function chooseLeader(plan: SearchPlan, leaders: Leader[]): Leader | undefined {
   let chosen: Leader | undefined;
   for (const leader of leaders) {
@@ -674,7 +650,7 @@ export function searchRecordFrom(plan: SearchPlan, outcome: SearchOutcome, leade
  * note) when none did and one failed, abandoned when its trials were abandoned only, unstarted without a trial; a
  * malformed-space note is kept when there is no error; the round of successive halving it was eliminated in, if it
  * was. */
-export function candidateOutcomes(plan: SearchPlan, outcome: SearchOutcome): CandidateRecord[] {
+export function candidateOutcomes(plan: Pick<SearchPlan, 'candidates'>, outcome: SearchOutcome): CandidateRecord[] {
   const eliminated = outcome.resume?.halving?.eliminated ?? [];
   return plan.candidates.map((candidate, k) => {
     const own = outcome.trials.filter((t) => t.candidate === k);

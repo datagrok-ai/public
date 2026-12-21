@@ -5,7 +5,8 @@ import {onFrame} from '../preparation/shared-frame';
 import {evaluatedLine, Insight, qualityInsights, resultInsights} from '../training/insights';
 import {MetricsSummary, MetricsTable} from './metrics-table';
 import {reportError} from './report-error';
-import {PanelKey, resultKindOf, ResultsRow, resultsLayout} from './results-layout';
+import {comparisonHeights, comparisonLayout, INSIGHTS_MIN_WIDTH, PanelKey, resultKindOf, ResultsRow, resultsLayout}
+  from './results-layout';
 import {buildShown, markCurves, Mismatches, PANEL_TEXTS, refillShown, releaseLinkedFrame, releaseShown, ResultsData,
   resultsPanel, resultsTitle, Shown, sourceLineOf, updateWrongPredictions, WrongPredictionsState}
   from './results-viewers';
@@ -16,6 +17,14 @@ import '../../css/forge.css';
 /** A slot's preset width per unit of its weight: the splitter derives the slots' growth from the widths it finds once
  * the row is in the DOM, so it keeps the ratio of the weights. */
 const SLOT_WIDTH = 100;
+
+/** A comparison's panels: the chart and the metrics, the root of the metrics grid in it, the heat map's grid in the
+ * chart when the chart is the heat map, and its insights. */
+export interface ComparisonContent { chart: HTMLElement; metrics: HTMLElement; metricsGrid: HTMLElement;
+  chartGrid?: HTMLElement; insights: Insight[] }
+
+/** A grid in its panel, fitted to the grid's own height. */
+interface FittedGrid { panel: HTMLElement; grid: HTMLElement }
 
 /** A mounted row: [root] is the `ui.splitH` element, [slots] its panel boxes with their [weights], [height] its inline
  * height the last time it was shown. */
@@ -59,10 +68,20 @@ export class ResultsPane {
    * (`js-api/ui.ts:1947-1959`) lacks the `document.contains` guard of `splitH`'s, so a hidden view collapses every
    * row to 0 px; remove it once js-api has the guard. */
   private readonly sizeKeeper = new MutationObserver(() => this.keepSizes());
+  /** The shown comparison's fitted grids: the metrics one and, for the heat map, the chart's; the rows refit when a
+   * grid's own height, the results area's size or, with the heat map, the insights' width changes, never on the rows'
+   * heights, which they write. */
+  private comparisonFit: {metrics: FittedGrid; chart?: FittedGrid} | undefined;
+  private readonly gridWatcher = new MutationObserver(() => this.fitComparison());
+  private readonly areaWatcher = new ResizeObserver(() => this.fitComparison());
+  /** The inputs the comparison rows were last fitted to. */
+  private comparisonFitted = '';
   private metricsTable: MetricsTable | undefined;
   private dataInsights: Insight[] = [];
   /** The shown result's quality items ({@link resultLines}) and its {@link resultInsights}, computed once. */
   private shownResult: {lines: Insight[]; insights: Insight[]} | undefined;
+  /** The insights of the shown comparison, in place of the others; undefined while none is shown. */
+  private comparisonInsights: Insight[] | undefined;
   private shown: Shown | undefined;
   /** Counts the shows and hints: a show that a newer call outdated while `visualize` ran mounts nothing. */
   private version = 0;
@@ -153,6 +172,8 @@ export class ResultsPane {
    * hint outdated it while the method's views were built (nothing mounted), else true. */
   async show(data: ResultsData): Promise<boolean> {
     const version = ++this.version;
+    this.stopFitting();
+    this.comparisonInsights = undefined;
     const {summary, target, prediction, positiveClass} = data;
     if (this.metricsTable === undefined || !this.metricsTable.update(summary)) {
       this.dropMetricsTable();
@@ -200,6 +221,91 @@ export class ResultsPane {
     return true;
   }
 
+  /** A comparison of models in place of the result: the one-model rows and their frames released, then the rows of
+   * {@link comparisonLayout} (the chart and **Insights & Tips** in row 1, the metrics grid in row 2) with [content]'s
+   * panels and its [insights] alone in **Insights & Tips**; no **Performance**. A later show or hint builds the
+   * one-model rows again. The rows are fitted ({@link fitComparison}): the heat map's row to its content, a curves row
+   * to the results area. */
+  showComparison({chart, metrics, metricsGrid, chartGrid, insights}: ComparisonContent): void {
+    this.version++;
+    this.unmount();
+    this.metricsPanel.remove();
+    this.shownResult = undefined;
+    this.comparisonInsights = insights;
+    const panels = new Map<PanelKey, HTMLElement>([['comparisonChart', chart], ['comparisonMetrics', metrics],
+      ['insights', this.insightsPanel]]);
+    this.mountRows(comparisonLayout(), panels);
+    this.fillInsights();
+    const slot = this.insightsPanel.parentElement;
+    if (slot !== null)
+      slot.style.minWidth = `${INSIGHTS_MIN_WIDTH}px`;
+    this.comparisonFit = {metrics: {panel: metrics, grid: metricsGrid},
+      ...(chartGrid === undefined ? {} : {chart: {panel: chart, grid: chartGrid}})};
+    this.comparisonFitted = '';
+    for (const grid of [metricsGrid, ...(chartGrid === undefined ? [] : [chartGrid])])
+      this.gridWatcher.observe(grid, {attributes: true, attributeFilter: ['style']});
+    if (chartGrid !== undefined)
+      this.areaWatcher.observe(this.insightsBody);
+    const area = this.root.parentElement;
+    if (area !== null)
+      this.areaWatcher.observe(area);
+    this.fitComparison();
+  }
+
+  /** The comparison's rows at {@link comparisonHeights}: the metrics row as tall as the panel's title and the grid's
+   * own height (its header and rows, up to its cap); with the heat map the chart row as tall as the taller of the heat
+   * map's panel (likewise) and **Insights & Tips** with every item, else the rest of the results area's visible height
+   * under the heading. Runs again only when an input changed (the available height, a grid's own height, with the heat
+   * map the insights' width), so a splitter drag stays until then. The inputs do not depend on the rows' heights: the
+   * area (the pane's parent) scrolls, the grids fit themselves to their rows, the insights wrap by their width. */
+  private fitComparison(): void {
+    const fit = this.comparisonFit;
+    const area = this.root.parentElement;
+    const [top, bottom] = this.rows;
+    if (fit === undefined || area === null || top === undefined || bottom === undefined ||
+      this.rowsHost.getClientRects().length === 0)
+      return;
+    const grids = [fit.metrics, ...(fit.chart === undefined ? [] : [fit.chart])];
+    if (!grids.every(({grid}) => parseFloat(grid.style.height) > 0))
+      return;
+    const metricsHeight = ResultsPane.fittedHeight(fit.metrics);
+    const chartHeight = fit.chart === undefined ? undefined : ResultsPane.fittedHeight(fit.chart);
+    const rowsTop = this.rowsHost.getBoundingClientRect().top - area.getBoundingClientRect().top + area.scrollTop;
+    const available = area.clientHeight - rowsTop - parseFloat(getComputedStyle(area).paddingBottom || '0');
+    const insightsWidth = chartHeight === undefined ? 0 : this.insightsBody.offsetWidth;
+    const key = `${available} ${metricsHeight} ${chartHeight} ${insightsWidth}`;
+    if (key === this.comparisonFitted)
+      return;
+    this.comparisonFitted = key;
+    const heights = comparisonHeights(available, metricsHeight,
+      chartHeight === undefined ? undefined : Math.max(chartHeight, this.insightsHeight()));
+    for (const [i, row] of [top, bottom].entries()) {
+      const height = `${heights[i]}px`;
+      if (row.root.style.height !== height)
+        row.root.style.height = height;
+    }
+  }
+
+  /** The height [panel] needs to show [grid] at the grid's own inline height: the panel's other content plus it. */
+  private static fittedHeight({panel, grid}: FittedGrid): number {
+    return panel.offsetHeight - grid.offsetHeight + parseFloat(grid.style.height);
+  }
+
+  /** The height **Insights & Tips** needs to show every item without a scroll bar: the panel's title and margins plus
+   * the list. */
+  private insightsHeight(): number {
+    const list = this.insightsBody.firstElementChild;
+    return this.insightsPanel.offsetHeight - this.insightsBody.offsetHeight +
+      (list instanceof HTMLElement ? list.offsetHeight : 0);
+  }
+
+  /** The comparison's rows no longer refit: the observers disconnected, the fitted parts dropped. */
+  private stopFitting(): void {
+    this.gridWatcher.disconnect();
+    this.areaWatcher.disconnect();
+    this.comparisonFit = undefined;
+  }
+
   /** Everything out: the rows, their frames and subscriptions, the grid, the insights. */
   clear(): void {
     this.dataInsights = [];
@@ -207,27 +313,26 @@ export class ResultsPane {
     this.dropMetricsTable();
   }
 
-  /** The insights, the quality's first, each with a tooltip of its numbers and, last and in grey, a pointer to the
-   * mounted panel it is about; a lone one is plain text, more are bullets. A viewer panel's insights also become the
-   * viewer's description. The panel shows only with a result. */
+  /** The insights, the quality's first, each with a tooltip: its term when it names one, else its numbers and, last
+   * and in grey, a pointer to the mounted panel it is about, as bullets (a lone one too). A viewer panel's insights
+   * also become the viewer's description. The panel shows only with a result. */
   private fillInsights(): void {
     ui.empty(this.insightsBody);
     const texts = new Set<string>();
-    const shown = [...(this.shownResult?.lines ?? []), ...this.dataInsights, ...(this.shownResult?.insights ?? [])]
-      .filter(({text}) => !texts.has(text) && texts.add(text));
+    const shown = (this.comparisonInsights ?? [...(this.shownResult?.lines ?? []), ...this.dataInsights,
+      ...(this.shownResult?.insights ?? [])]).filter(({text}) => !texts.has(text) && texts.add(text));
     const elements = shown.map(({text, detail, items, panel, term}) => {
       const element = ui.divText(text, 'forge-insight');
       const pointer = panel !== undefined && this.mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [];
       if (term !== undefined || detail !== undefined || items !== undefined || pointer.length > 0) {
-        ui.tooltip.bind(element, () => {
-          const values = [...(detail ?? '').split('\n').filter((line) => line !== '').map((line) => ui.divText(line)),
-            ...ResultsPane.listOf(items ?? []), ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))];
-          return term === undefined ? ui.divV(values) : termTooltip(term, values);
-        });
+        ui.tooltip.bind(element, () => term !== undefined ? termTooltip(term) :
+          ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '').map((line) => ui.divText(line)),
+            ...ResultsPane.listOf(items ?? []), ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
       }
       return element;
     });
-    this.insightsBody.append(...ResultsPane.listOf(elements));
+    if (elements.length > 0)
+      this.insightsBody.append(bulletList(elements.map((element) => [element])));
     ui.setDisplay(this.insightsPanel, this.mounted.has('insights'));
     const result = this.shown;
     for (const [key, viewer] of result?.viewers ?? []) {
@@ -275,11 +380,13 @@ export class ResultsPane {
    * observed, the frames given back. */
   private unmount(): void {
     this.hintHost.append(this.metricsPanel, this.insightsPanel);
+    this.stopFitting();
     for (const row of this.rows)
       ui.empty(row.root);
     this.rows = [];
     this.layout();
     this.mounted = new Set();
+    this.comparisonInsights = undefined;
     if (this.shown !== undefined)
       releaseShown(this.shown);
     this.shown = undefined;

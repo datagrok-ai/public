@@ -38,6 +38,11 @@ export function probabilityOf(probabilities: ClassProbabilities, cls: string): D
   return k < 0 ? undefined : probabilities.columns[k];
 }
 
+/** [probabilities] of the [mask]ed rows. */
+export function maskedProbabilities(probabilities: ClassProbabilities, mask: DG.BitSet): ClassProbabilities {
+  return {...probabilities, columns: probabilities.columns.map((c) => c.clone(mask))};
+}
+
 export const METRIC_LABELS: Record<MetricId, string> = {
   mse: 'MSE',
   rmse: 'RMSE',

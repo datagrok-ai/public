@@ -503,13 +503,23 @@ table.forge-settings-table td:first-child {
    negative bottom margin taken back by the margins of .forge-results-rows and .forge-results-hint). */
 .forge-model-heading {
   align-items: baseline;
-  gap: 20px;
   margin: -2px 0 -10px;
   padding: 0 0 7px 8px;
   border-bottom: 1px solid var(--grey-2);
 }
 
-.forge-model-heading > h2 {
+/* The heading stays at the top while the results scroll: sticky at its resting place in the panel's content box (12 px
+   padding, the -2px margin); the white shadow hides what scrolls through the padding above it. */
+.forge-train-results > .forge-model-heading {
+  position: sticky;
+  top: -2px;
+  z-index: 10;
+  background-color: var(--white);
+  box-shadow: 0 -10px 0 var(--white);
+}
+
+.forge-model-heading > h2,
+.forge-heading-crumb > h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 500;
@@ -519,7 +529,35 @@ table.forge-settings-table td:first-child {
 
 .forge-model-heading > .forge-card-status {
   align-items: baseline;
+  margin-left: 20px;
   font-size: 15px;
+}
+
+.forge-heading-crumb {
+  align-items: baseline;
+  gap: 12px;
+  margin-right: 12px;
+}
+
+.forge-heading-crumb > .forge-compare-link {
+  color: var(--blue-1);
+  cursor: pointer;
+}
+
+.forge-heading-crumb > .forge-compare-link:hover {
+  text-decoration: underline;
+}
+
+.forge-heading-crumb > .forge-heading-separator {
+  font-size: 10px;
+  font-weight: bold;
+  color: var(--grey-3);
+  cursor: default;
+}
+
+.forge-panel-note {
+  margin: 4px 8px 0;
+  color: var(--text-color-light);
 }
 
 .forge-cards-tip-head {
@@ -527,19 +565,8 @@ table.forge-settings-table td:first-child {
   gap: 8px;
 }
 
-.forge-cards-tip-head > .forge-card-best {
-  margin-left: auto;
-}
-
 .forge-cards-tip > .forge-settings-table {
   margin-top: 4px;
-}
-
-.forge-card-best {
-  flex: none;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--green-3);
 }
 
 .forge-card-status,
@@ -634,11 +661,6 @@ table.forge-settings-table td:first-child {
   margin: 0;
 }
 
-/* A lone insight's text at the titles' text (their headers' 8 px padding). */
-.forge-insights-body > .forge-insight {
-  padding: 0 8px;
-}
-
 /* A viewer or a grid fills its panel under the title, whatever size it was given (the platform gives a box in a div
    400 x 300 px, ui.css div.ui-div > div.ui-box); a grid's own height is overridden so it scrolls inside the slot. The
    Performance and Insights panels keep their content's height and scroll. */
@@ -647,6 +669,18 @@ div.ui-div.forge-results-panel:not(.forge-results-metrics):not(.forge-insights) 
   min-height: 0;
   width: 100%;
   height: auto;
+}
+
+/* The comparison's chart fills its panel under the title, the grey lines under it. */
+div.ui-div.forge-results-panel > .forge-comparison-chart {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  height: auto;
+}
+
+div.ui-div.forge-results-panel:not(.forge-results-metrics):not(.forge-insights) > .forge-panel-note:last-child {
+  flex: 0 0 auto;
 }
 
 /* In a row the title stays where it is and the content under it scrolls (ui.css div.ui-box > div.ui-div scrolls the
@@ -794,10 +828,4 @@ span.d4-entity-markup-row > div.forge-model-line {
 
 .forge-tooltip :not(.forge-tooltip-minor):not(.forge-tooltip-title):not(.forge-cards-tip-head):not(.forge-quality-tip-state) + .forge-tooltip-minor {
   margin-top: 4px;
-}
-
-.forge-term-values {
-  border-top: 1px solid var(--grey-2);
-  margin-top: 4px;
-  padding-top: 4px;
 }

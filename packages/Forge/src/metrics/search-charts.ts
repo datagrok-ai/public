@@ -1,4 +1,5 @@
 import * as DG from 'datagrok-api/dg';
+import {dummyOutOfFold} from './dummy';
 import {aucOf, classIndexesOf, classLabelMetrics, ClassMetrics, ClassProbabilities, columnsWithGaps, METRIC_LABELS,
   MetricId, MISSING_CLASS, numbersOf, probabilityOf, rowBrier, rowLogLoss} from './metrics';
 
@@ -16,6 +17,15 @@ export function sortedAbsoluteErrors(actual: DG.Column, prediction: DG.Column): 
       errors[n++] = Math.abs(actual.getNumber(i) - prediction.getNumber(i));
   }
   return errors.subarray(0, n).sort();
+}
+
+/** The {@link sortedAbsoluteErrors} of the out-of-fold mean model of [actual] by [fold] ({@link dummyOutOfFold}), on
+ * the [mask]ed rows when given. */
+export function meanModelErrors(actual: DG.Column, fold: Int32Array, isKFold: boolean, mask?: DG.BitSet):
+  Float64Array {
+  const prediction = dummyOutOfFold('regression', actual, fold, isKFold).prediction;
+  return mask === undefined ? sortedAbsoluteErrors(actual, prediction) :
+    sortedAbsoluteErrors(actual.clone(mask), prediction.clone(mask));
 }
 
 /** A reader of [col]'s values as text: a text column's by its category indexes. */
@@ -60,6 +70,62 @@ export function recCurves(models: Float64Array[], mean: Float64Array): RecCurves
   const tolerances = Float64Array.from({length: REC_POINTS}, (_, j) => max * j / (REC_POINTS - 1));
   const sharesOf = (errors: Float64Array) => tolerances.map((t) => shareWithin(errors, t));
   return {tolerances, shares: models.map(sharesOf), mean: sharesOf(mean)};
+}
+
+/** A ROC curve: one vertex per distinct score, highest first, from (0, 0) at threshold +Infinity; a row is positive
+ * when its score is at least the threshold. */
+export interface RocCurve { fpr: Float64Array; tpr: Float64Array; threshold: Float64Array }
+
+/** The ROC curve of [score] for [positiveClass] of [actual] on [rows] where both have a value; the rates are 0 for a
+ * class without rows. */
+export function rocCurve(actual: DG.Column, score: DG.Column, positiveClass: string, rows: Int32Array): RocCurve {
+  const [actualOf, values] = [labelReader(actual), numbersOf(score)];
+  const paired = Array.from(rows).filter((i) => !actual.isNone(i) && !score.isNone(i))
+    .sort((a, b) => values[b] - values[a]);
+  const isPositive = paired.map((i) => actualOf(i) === positiveClass);
+  const positives = isPositive.filter((p) => p).length;
+  const negatives = paired.length - positives;
+  const [fpr, tpr, threshold] = [[0], [0], [Infinity]];
+  let [tp, fp] = [0, 0];
+  for (let k = 0; k < paired.length;) {
+    const t = values[paired[k]];
+    for (; k < paired.length && values[paired[k]] === t; k++) {
+      if (isPositive[k])
+        tp++;
+      else
+        fp++;
+    }
+    fpr.push(negatives === 0 ? 0 : fp / negatives);
+    tpr.push(positives === 0 ? 0 : tp / positives);
+    threshold.push(t);
+  }
+  return {fpr: Float64Array.from(fpr), tpr: Float64Array.from(tpr), threshold: Float64Array.from(threshold)};
+}
+
+/** A model's working point: the rates of its [labels] against [actual] for [positiveClass] on [rows] where both have
+ * a value. */
+export interface WorkingPoint { fpr: number; tpr: number; sensitivity: number; specificity: number }
+
+export function workingPoint(actual: DG.Column, labels: DG.Column, positiveClass: string, rows: Int32Array):
+  WorkingPoint {
+  const [actualOf, labelOf] = [labelReader(actual), labelReader(labels)];
+  let [tp, fp, fn, tn] = [0, 0, 0, 0];
+  for (const i of rows) {
+    if (actual.isNone(i) || labels.isNone(i))
+      continue;
+    const [isActual, isPredicted] = [actualOf(i) === positiveClass, labelOf(i) === positiveClass];
+    if (isActual && isPredicted)
+      tp++;
+    else if (isActual)
+      fn++;
+    else if (isPredicted)
+      fp++;
+    else
+      tn++;
+  }
+  const sensitivity = tp + fn === 0 ? 0 : tp / (tp + fn);
+  const specificity = tn + fp === 0 ? 0 : tn / (tn + fp);
+  return {fpr: 1 - specificity, tpr: sensitivity, sensitivity, specificity};
 }
 
 /** One class of a model's validation rows: its rows, the correct ones, the class it is most often confused with, and

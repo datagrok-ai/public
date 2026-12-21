@@ -48,23 +48,19 @@ category('UI: Terms', () => {
       expect(term in TERMS, true, `${title} has no term`);
   });
 
-  test('the term tooltip has the lines and the values', async () => {
+  test('the term tooltip has the lines and nothing under them', async () => {
     const tooltip = termTooltip('auc');
     expect(`${tooltip.classList.contains('forge-term')} ${tooltip.childElementCount} ` +
       `${tooltip.firstElementChild?.classList.contains('forge-tooltip-title')}`, 'true 3 true');
-    const withValues = termTooltip('auc', ['x']);
-    expect(`${withValues.childElementCount} ${withValues.lastElementChild?.classList.contains('forge-term-values')}`,
-      '4 true');
     const target = termTooltip('target');
     expect(`${target.childElementCount} ${target.querySelector('.forge-tooltip-minor') === null}`, '2 true');
   });
 
-  test('termHtml escapes the term and the values', async () => {
+  test('termHtml escapes the term', async () => {
     const host = ui.div();
-    host.innerHTML = termHtml('target', ['<i>x</i> & y']);
-    const values = host.querySelectorAll('.forge-term-values');
-    expect(`${host.querySelector('i') === null} ${values.length} ` +
-      `${host.querySelectorAll('.forge-tooltip-title').length} ${values[0]?.textContent}`, 'true 1 1 <i>x</i> & y');
+    host.innerHTML = termHtml('target');
+    expect(`${host.querySelectorAll('.forge-tooltip-title').length} ` +
+      `${host.querySelectorAll('.forge-term-values').length}`, '1 0');
     expect(host.querySelectorAll('.forge-tooltip-minor').length, 0);
   });
 
@@ -75,13 +71,13 @@ category('UI: Terms', () => {
 
   test('the builders never throw', async () => {
     for (const key of TERM_KEYS) {
-      termTooltip(key, ['x']);
-      termHtml(key, ['x']);
+      termTooltip(key);
+      termHtml(key);
       termText(key);
     }
     for (const text of Object.values(INPUT_TEXTS)) {
-      inputTooltip(text, ['x']);
-      inputHtml(text, ['x']);
+      inputTooltip(text);
+      inputHtml(text);
     }
   });
 
@@ -102,13 +98,10 @@ category('UI: Terms', () => {
     expect(`${count(html, '.forge-tooltip')} ${count(html, '.forge-term')} ${count(html, '.forge-tooltip-title')} ` +
       `${count(html, '.forge-tooltip-minor')}`, '1 0 1 1');
     expect(count(inputHtml(plain), '.forge-tooltip-minor'), 0);
-    const withValues = inputHtml(plain, ['<i>x</i>']);
-    expect(`${count(withValues, '.forge-term-values')} ${count(withValues, 'i')}`, '1 0');
 
     const element = inputTooltip(withGrey);
     expect(`${element.childElementCount} ${element.classList.contains('forge-term')}`, '3 false');
     expect(inputTooltip(plain).childElementCount, 2);
-    expect(inputTooltip(withGrey, ['x']).childElementCount, 4);
     expect(termTooltip('auc').classList.contains('forge-term'), true);
   });
 

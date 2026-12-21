@@ -200,8 +200,6 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     When user expands "Columns" group
     And user hovers over label of "Sepal.Width" input in "Apply predictive model" dialog
     Then tooltip should contain text "'Sepal.Width' has 2 missing values."
-    When user hovers over label of "Missing values" input in "Apply predictive model" dialog
-    Then tooltip should contain text "Rows with missing values in: Sepal.Width: 2."
     When user clicks on OK button in "Apply predictive model" dialog
     Then the "Apply predictive model" dialog should close
     And the task bar entry that showed "Predicting Species" should have ended

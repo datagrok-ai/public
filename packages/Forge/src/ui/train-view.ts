@@ -25,6 +25,7 @@ import {defaultFeatures} from '../training/default-features';
 import {FindProgress} from '../training/find-progress';
 import {Finalist, Finalists, trainFinalists} from '../training/finalists';
 import {isMemoryError, keptLimits, KeptModels, requestColumns, trainingBytes} from '../training/kept-models';
+import {KeptValidation, keptValidationOf} from '../training/kept-validation';
 import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, holdOutSplit, leaderEngine,
   requestFingerprint, runPlanned, SearchChoice, SearchMode, searchableEngines, searchedRequest, SearchRecord,
   SearchResult, SearchState, searchTitle, tuneSearchPlan} from '../training/search';
@@ -38,6 +39,7 @@ import {TrainingQueue} from '../training/training-queue';
 import {openApplyDialog} from './apply-model-dialog';
 import {ButtonGate} from './button-gate';
 import {CollapsibleGroup} from './collapsible-group';
+import {ComparisonPane} from './comparison-pane';
 import {FindSettings} from './find-settings';
 import {ForgeApp} from './forge-app';
 import {MissingValuesInputs} from './missing-values-inputs';
@@ -67,8 +69,8 @@ const TUNE_TOOLTIP = 'Find the best settings';
 const FIND_TOOLTIP = 'Find the best model';
 /** The first **Method** item: Find best model. A UI caption only: the API's method is `auto`. */
 export const AUTO = 'Auto (find best)';
-/** The heading under {@link AUTO} before the search: `Best method`, not searched yet or already searched on the form's
- * data. */
+/** The heading under {@link AUTO} before the search: `Best method`, not searched yet or already searched on data whose
+ * Find results are kept. */
 const BEST_METHOD = 'Best method';
 const NOT_SEARCHED = 'Not searched yet';
 const SEARCHED = 'Already searched';
@@ -90,6 +92,8 @@ const MEMORY_RELEASED = 'The browser ran low on memory: the kept models were rel
   'its row is clicked.';
 /** The id of the `training_run` row whose result the results show; absent while they show a hint. */
 export const SHOWN_RUN = 'data-forge-run-id';
+/** The number of models the results compare; absent while they show one model or a hint. */
+export const COMPARING = 'data-forge-comparing';
 
 interface TrainForm {
   table: DG.DataFrame;
@@ -168,15 +172,35 @@ export class TrainView extends DG.ViewBase {
    * mounted (not outdated, not failed), so a failed show keeps the model before. */
   private shownModel: {method: string; run: SessionRun | undefined} | undefined;
   /** The **Compared models** group under the form, the grid of the models added to the comparison and of the found
-   * models of the last Find best model (same data only), the ribbon's "+" and the current model's heading above the
+   * models of the Find best model of the form's data, the ribbon's "+" and the current model's heading above the
    * results. */
   readonly modelCards = new ModelCards((run) => this.restoreRun(run),
-    (...runs) => TrainView.keptModels.release(...runs),
+    (...runs) => {
+      TrainView.keptModels.release(...runs);
+      for (const run of runs)
+        this.validations.delete(run);
+    },
     () => TrainView.keptModels.refit(),
-    () => this.refreshIdleHint());
-  /** The last completed Find best model; its found models are rows of **Compared models** until the next Find or a
-   * change of the data searched. */
-  foundSearch: FoundSearch | undefined;
+    () => {
+      this.refreshIdleHint();
+      this.syncComparison();
+    },
+    {checksChanged: (isCheck) => this.syncComparison(isCheck), compare: () => this.showComparison(),
+      rankChanged: () => {
+        if (this.comparing !== undefined)
+          this.showComparison();
+      }});
+  /** The comparison the results show in place of the current model; undefined while they show it. */
+  private comparing: ComparisonPane | undefined;
+  /** The validation of the current model and of each **Compared models** row, kept apart from the kept models (which
+   * the budget evicts): a comparison never trains. */
+  private readonly validations = new Map<SessionRun, KeptValidation>();
+  /** Each completed Find of this form by the data it searched ({@link searchDataKey}); its found rows show in Compared
+   * models and its results in Best model search while the form is on that data. */
+  private readonly foundSearches = new Map<string, FoundSearch>();
+  /** The {@link searchDataKey} of the form's selection at the last {@link requestCheck}; tracked while a search is
+   * kept. */
+  private dataKey: string | undefined;
   /** The found model the results show at its recorded cut; undefined when they show none. */
   foundShown: SessionRun | undefined;
   lastTraining: Training | undefined;
@@ -198,9 +222,6 @@ export class TrainView extends DG.ViewBase {
   /** The values the last tune of each method set, the data it ran on and whether Find best model set them, kept as
    * {@link hyperparameterValues}: they read Auto-tuned on that data. */
   private readonly lastTuned = new Map<string, {values: Hyperparameters; context: TuneContext; isFound: boolean}>();
-  /** The data (table, target, features) each completed Find best model of this view ran on: under Auto the heading and
-   * the hint say it was searched. */
-  private readonly searchedData: TuneContext[] = [];
   /** The last search of each mode on this table (Tune's per method, {@link searchKey}) with the inputs it ran on
    * ({@link searchInputs}): **Tune** or **Find** continues it while they stay. In memory only: its plan holds the
    * columns. */
@@ -313,14 +334,21 @@ export class TrainView extends DG.ViewBase {
     // A late check answer must not train in a closed view.
     this.checkNumber++;
     this.queue.supersede();
+    this.leaveComparison();
     this.unsubscribeForm();
     this.unsubscribeMethod();
     this.resultsPane.clear();
     this.runsPanel.update([]);
     this.modelCards.clear();
-    this.clearFound();
+    this.forgetFound();
     TrainView.keptModels.releaseOwner(this.modelCards);
+    this.validations.clear();
     super.detach();
+  }
+
+  /** The completed Find best model of the form's data; its found models are rows of **Compared models**. */
+  get foundSearch(): FoundSearch | undefined {
+    return this.dataKey === undefined ? undefined : this.foundSearches.get(this.dataKey);
   }
 
   get tableInput(): DG.InputBase<DG.DataFrame | null> {
@@ -482,8 +510,7 @@ export class TrainView extends DG.ViewBase {
     });
     task.update(target);
     const targetInput = ui.input.column('Target', {table, value: target, nullable: false,
-      tooltipText: TrainView.targetTooltip(target), onValueChanged: (t, input) => {
-        input.setTooltip(TrainView.targetTooltip(t));
+      tooltipText: termHtml('target'), onValueChanged: (t) => {
         preparation.update(featuresInput.value);
         task.update(t);
         this.applyTask();
@@ -531,7 +558,7 @@ export class TrainView extends DG.ViewBase {
       // The platform's column inputs keep a removed column until their dialog is opened again.
       table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput))];
     this.modelCards.clear();
-    this.clearFound();
+    this.forgetFound();
     ui.empty(this.formPane);
     // One form, so the labels of every group line up.
     const formRoot = ui.form([]);
@@ -737,18 +764,13 @@ export class TrainView extends DG.ViewBase {
     return result === undefined ? undefined : bestThresholdOf(result, metric);
   }
 
-  /** Every change: the found models go once the data they were searched on changed ({@link searchDataKey}), the
+  /** Every change: the found rows and Best model search follow the data searched ({@link followSearchedData}), the
    * training of the old selection stops, its result goes unless [keepsResult] (a restore that shows a kept model),
    * and the selection is checked again [CHECK_DELAY_MS] after the last change. */
   private requestCheck(keepsResult = false): void {
     if (this.isRestoring)
       return;
-    const found = this.foundSearch;
-    if (found !== undefined) {
-      const selection = this.selection();
-      if (selection === null || TrainView.searchDataKey(selection) !== found.dataKey)
-        this.clearFound();
-    }
+    this.followSearchedData();
     this.pendingRestore = undefined;
     this.checkNumber++;
     this.isCheckRequested = true;
@@ -1148,7 +1170,7 @@ export class TrainView extends DG.ViewBase {
       if (queued.outcome === 'completed') {
         const {result, sourceVersions} = queued.result;
         const {runId, run: added} = await this.completeRun(selection, run.record, result, durationMs, settingsStatus,
-          runs);
+          runs, run.request);
         if (isCurrent() && run.fingerprint !== undefined && run.request !== undefined) {
           const training: Training = {result, request: run.request, runId, engine, table,
             columns: [...features, target], datasetName, fingerprint: run.fingerprint, isSaved: false, run: added,
@@ -1196,26 +1218,56 @@ export class TrainView extends DG.ViewBase {
 
   /** Records the completed training of [selection] that gave [result] in [durationMs] ([record] built before it
    * trained; nothing recorded without one) and adds it to **Training runs** while [runs] is still the list, at the
-   * threshold the result was cut at; [makeCurrent] makes it the current model. Returns the record's id ('' without a
-   * record) and the run added. */
+   * threshold the result was cut at; [makeCurrent] makes it the current model. The run keeps the validation of
+   * [request] ({@link validationOf}). Returns the record's id ('' without a record) and the run added. */
   private async completeRun(selection: TrainingSelection, record: TrainingRunRecord | undefined,
-    result: TrainingResult, durationMs: number, settingsStatus: TuneStatus, runs: SessionRun[], makeCurrent = true):
-    Promise<{runId: string; run: SessionRun | undefined}> {
+    result: TrainingResult, durationMs: number, settingsStatus: TuneStatus, runs: SessionRun[],
+    request: TrainingRequest | undefined, makeCurrent = true): Promise<{runId: string; run: SessionRun | undefined}> {
     const runId = record === undefined ? '' : await recordTrainingRun({...record, options: result.options,
       status: 'completed', metrics: result.metrics, duration_ms: durationMs});
     const {binaryClassificationThreshold, thresholdMetric} = result.options;
     const steps = {...selection.steps, threshold: binaryClassificationThreshold ?? selection.steps.threshold,
       thresholdMetric};
     const run = runs !== this.runs ? undefined : this.addRun({...selection, steps}, record, 'completed',
-      {metrics: result.metrics, foldMetrics: result.foldMetrics}, settingsStatus, makeCurrent);
+      {metrics: result.metrics}, settingsStatus, makeCurrent);
+    if (run !== undefined && request !== undefined)
+      this.keepValidation(run, result, request);
     return {runId, run};
+  }
+
+  /** The validation [run] keeps for a comparison while it is current or listed in **Compared models**; undefined for a
+   * run without one. */
+  validationOf(run: SessionRun): KeptValidation | undefined {
+    return this.validations.get(run);
+  }
+
+  /** The runs whose validation is kept; for tests. */
+  get validatedRuns(): SessionRun[] {
+    return [...this.validations.keys()];
+  }
+
+  private keepValidation(run: SessionRun, result: TrainingResult, request: TrainingRequest): void {
+    const validation = keptValidationOf(result, request);
+    if (validation !== undefined)
+      this.validations.set(run, validation);
+  }
+
+  /** Forgets the validations of runs neither current nor a row, hidden rows included: found models a row already had,
+   * or a Find whose result came too late. */
+  private pruneValidations(): void {
+    const current = this.modelCards.current;
+    const listed = new Set([...this.modelCards.rowRuns, ...(current === undefined ? [] : [current])]);
+    for (const run of [...this.validations.keys()]) {
+      if (!listed.has(run))
+        this.validations.delete(run);
+    }
   }
 
   /** Puts the training of [selection] whose outcome was recorded as [record] (undefined when nothing was) first in
    * **Training runs**, numbered after the runs before it, and returns it; a completed one becomes the current model
    * when [makeCurrent]. */
   private addRun(selection: TrainingSelection, record: TrainingRunRecord | undefined, status: TrainingRunStatus,
-    outcome: Pick<SessionRun, 'metrics' | 'foldMetrics' | 'error'>, settingsStatus: TuneStatus,
+    outcome: Pick<SessionRun, 'metrics' | 'error'>, settingsStatus: TuneStatus,
     makeCurrent = true): SessionRun {
     const run: SessionRun = {number: this.runs.length + 1, status, ...TrainView.runInputsOf(selection),
       featureGaps: missingColumnsOf(selection.features).length > 0, rowCount: record?.row_count ?? 0,
@@ -1291,6 +1343,8 @@ export class TrainView extends DG.ViewBase {
     this.lastTraining = kept;
     this.isTrained = true;
     this.isFailed = false;
+    if (!this.validations.has(run))
+      this.keepValidation(run, kept.result, kept.request);
     this.requestCheck(true);
     this.modelCards.setCurrent(run);
     this.runsPanel.setCurrent(run);
@@ -1565,9 +1619,9 @@ export class TrainView extends DG.ViewBase {
   /** Records each found model of [finalists] as a completed run of [selection] (Auto-tuned), the winner last so it is
    * the newest **Training runs** row and the current model; sets the form to the winner's method, settings and the
    * missing values the search ran on, each found method's settings reading Auto-tuned; keeps the winner's model and
-   * the others' that fit; lists them in **Compared models** in place of the last search's rows, and with two found
-   * models or more in **Best model search**; then shows the winner with a balloon of its value and marks the data
-   * searched ({@link searchedData}). No found model: the first failure is reported and the last search's rows and
+   * the others' that fit; lists them in **Compared models** in place of the rows of the last Find on the same data,
+   * and with two found models or more in **Best model search**, and keeps the search for that data; then shows the
+   * winner with a balloon of its value. No found model: the first failure is reported and the last search's rows and
    * results stay, as after a cancel. */
   private async showFinalists(selection: TrainingSelection, search: SearchResult, finalists: Finalists,
     {fingerprint, sourceVersions, runs, checkNumber}: {fingerprint: DatasetFingerprint; sourceVersions: number[];
@@ -1589,14 +1643,16 @@ export class TrainView extends DG.ViewBase {
       const record = trainingRunOf({request: finalist.request, datasetName, fingerprint, status: 'completed',
         source: 'ui', startedOn: new Date(finalist.startedOn).toISOString(), durationMs: 0});
       const {runId, run} = await this.completeRun(chosen, record, finalist.result, finalist.durationMs, 'Auto-tuned',
-        runs, false);
+        runs, finalist.request, false);
       if (run !== undefined)
         recorded.unshift({finalist, run, runId});
     }
     const [winner] = recorded;
-    if (winner === undefined || checkNumber !== this.checkNumber)
+    if (winner === undefined || checkNumber !== this.checkNumber) {
+      this.pruneValidations();
       return;
-    this.clearFound();
+    }
+    this.modelCards.clearFound();
     this.setWinner(winner.finalist.engine, winner.finalist.leader.hyperparameters);
     this.form.preparation.restoreMissingValues(selectedMissingValues(selection));
     const context = TrainView.tuneContextOf(this.form.table, selection);
@@ -1608,13 +1664,19 @@ export class TrainView extends DG.ViewBase {
       request: finalist.request, runId, engine: finalist.engine, table, columns: [...selection.features,
         selection.target], datasetName, fingerprint, isSaved: false, run, sourceVersions});
     const training = trainingOf(winner);
-    this.foundSearch = {dataKey: TrainView.searchDataKey(selection), plan, outcome, leaders,
+    const dataKey = TrainView.searchDataKey(selection);
+    this.dataKey = dataKey;
+    this.foundSearches.set(dataKey, {
+      plan: {candidates: plan.candidates, metric: plan.metric, validation: plan.request.validation,
+        ...(plan.strategy === undefined ? {} : {strategy: plan.strategy})},
+      outcome, leaders,
       failed: failed.map((f) => ({method: f.leader.method, message: errorMessage(f.error)})),
       meanErrors: finalists.meanErrors,
       models: recorded.map(({finalist, run, runId}, i) => ({run, runId, leader: finalist.leader,
-        color: DG.Color.getCategoricalColor(i), chart: finalist.chart}))};
+        color: DG.Color.getCategoricalColor(i), chart: finalist.chart,
+        ...(finalist.se === undefined ? {} : {se: finalist.se})}))});
     this.foundShown = winner.run;
-    this.modelCards.showFound(recorded.map((r) => r.run));
+    this.modelCards.showFound(recorded.map((r) => r.run), dataKey);
     this.keepTraining(winner.run, training, winner.finalist.durationMs);
     const shared = requestColumns(winner.finalist.request);
     for (const other of recorded.slice(1)) {
@@ -1622,18 +1684,68 @@ export class TrainView extends DG.ViewBase {
         {evicts: false, sharedColumns: shared});
     }
     this.modelCards.setCurrent(winner.run);
+    this.pruneValidations();
     this.runsPanel.setCurrent(winner.run);
     this.lastTraining = training;
     this.isTrained = true;
     this.isFailed = false;
     this.recut();
-    if (!this.isSearched(context))
-      this.searchedData.push(context);
     const value = winner.run.metrics?.validation[plan.metric];
     const quality = RunInfo.qualityOfRun(winner.run);
     grok.shell.info(`Best model: ${winner.finalist.engine.name}` +
       `${value === undefined ? '' : ` (${METRIC_LABELS[plan.metric]} ${value.toFixed(3)})`}` +
       `${quality === undefined ? '' : `: ${QUALITY_LABELS[quality.state]}`}.`);
+  }
+
+  /** The comparison follows the checks of **Compared models**: with two shown rows checked or more it is built again
+   * while shown, or, after the user's own change ([isUserChange]), shown; with fewer it leaves for the current model
+   * ({@link showBefore}). */
+  private syncComparison(isUserChange = false): void {
+    if (this.modelCards.checked.length < 2) {
+      if (this.leaveComparison())
+        this.showBefore();
+    } else if (isUserChange || this.comparing !== undefined)
+      this.showComparison();
+  }
+
+  /** The checked rows of **Compared models** compared on the main area, in their order, by Rank by: the chart, the
+   * metrics grid and the insights, from their runs and kept validations; nothing with fewer than two. */
+  private showComparison(): void {
+    const runs = this.modelCards.checked;
+    const metric = this.modelCards.rankMetric;
+    if (runs.length < 2 || metric === undefined)
+      return;
+    this.comparing?.detach();
+    const labels = this.modelCards.labels;
+    const pane = new ComparisonPane(runs.map((run) => ({run, label: labels.get(run) ?? run.engine.name,
+      isFound: this.modelCards.isFound(run), validation: this.validations.get(run)})), metric,
+    (run) => this.restoreRun(run), (m) => this.modelCards.setRankBy(m));
+    this.comparing = pane;
+    this.modelCards.setComparing({count: runs.length, verdict: pane.verdict()});
+    this.shownModel = undefined;
+    this.foundShown = undefined;
+    this.resultsPane.showComparison(pane.content);
+    this.results.removeAttribute(SHOWN_RUN);
+    this.results.setAttribute(COMPARING, String(runs.length));
+    this.panes.refresh();
+  }
+
+  /** The comparison shown, for tests; undefined while the results show one model. */
+  get comparison(): ComparisonPane | undefined {
+    return this.comparing;
+  }
+
+  /** Ends the comparison, when one is shown: its frames and subscriptions released, the heading back to the current
+   * model; whether one was. The caller shows what comes next. */
+  private leaveComparison(): boolean {
+    const pane = this.comparing;
+    if (pane === undefined)
+      return false;
+    this.comparing = undefined;
+    pane.detach();
+    this.modelCards.setComparing(null);
+    this.results.removeAttribute(COMPARING);
+    return true;
   }
 
   /** After a cancelled Find: the last training again, at the form's cut, or the hint. */
@@ -1644,16 +1756,39 @@ export class TrainView extends DG.ViewBase {
       this.recut();
   }
 
-  /** Forgets the last Find best model: its rows of **Compared models** go (those added with "+" stay), their kept
-   * models released, the current model's counted. */
-  private clearFound(): void {
-    this.foundSearch = undefined;
+  /** Forgets every Find of the form: a Table change or the view's close (their rows went with `modelCards.clear()`). */
+  private forgetFound(): void {
+    this.foundSearches.clear();
+    this.dataKey = undefined;
     this.foundShown = undefined;
-    this.modelCards.clearFound();
+    this.modelCards.setSearchKey(undefined);
     this.panes.refresh();
   }
 
-  /** The found model of [run] in the last Find best model; undefined for another run. */
+  /** On a change of the form's data the found rows and Best model search follow it; back on data with a kept search
+   * under Auto, its winner is restored while it still has a row. */
+  private followSearchedData(): void {
+    if (this.foundSearches.size === 0)
+      return;
+    const selection = this.selection();
+    const key = selection === null ? undefined : TrainView.searchDataKey(selection);
+    if (key === this.dataKey)
+      return;
+    this.dataKey = key;
+    this.foundShown = undefined;
+    this.modelCards.setSearchKey(key);
+    this.panes.refresh();
+    const winner = this.foundSearch?.models[0]?.run;
+    if (winner === undefined || !this.isAutoMethod || !this.modelCards.rowRuns.includes(winner))
+      return;
+    // After the input's change event: setting an input while it fires throws on the platform.
+    queueMicrotask(() => {
+      if (this.dataKey === key && this.isAutoMethod && this.locked === null)
+        this.restoreRun(winner);
+    });
+  }
+
+  /** The found model of [run] in the Find of the form's data; undefined for another run. */
   private foundModelOf(run: SessionRun): FoundModel | undefined {
     return this.foundSearch?.models.find((m) => m.run === run);
   }
@@ -1724,11 +1859,11 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** The data a Find best model of [selection] searches, which its found models stay relevant to: the target, the
-   * features, the preparation but the cut (Predict probability and the threshold re-cut a model), the missing values
-   * as Find takes them, the validation and its seed; not the method or its settings. */
+   * set of features, the preparation but the cut (Predict probability and the threshold re-cut a model), the missing
+   * values as Find takes them, the validation and its seed; not the method or its settings. */
   private static searchDataKey(selection: TrainingSelection): string {
     const {target, features, steps, validation, seed} = selection;
-    return JSON.stringify([target.name, selectedTask(selection), features.map((c) => c.name),
+    return JSON.stringify([target.name, selectedTask(selection), features.map((c) => c.name).sort(),
       {...steps, predictProbability: undefined, threshold: undefined, thresholdMetric: undefined},
       TrainView.searchMissingValues(selection), validation, seed]);
   }
@@ -1816,7 +1951,7 @@ export class TrainView extends DG.ViewBase {
     return true;
   }
 
-  /** Click Find under Auto, or, when a Find already ran on the form's data, `SEARCH_AGAIN`, after `SEARCHED_FOUND`
+  /** Click Find under Auto, or, on data whose Find results are kept, `SEARCH_AGAIN`, after `SEARCHED_FOUND`
    * while Compared models lists found rows; Click Tune in Auto-tune, Click Train for a method known not to retrain
    * live (the {@link action}), else the choice of the target and the features. */
   private idleText(): string {
@@ -1827,13 +1962,13 @@ export class TrainView extends DG.ViewBase {
       action === 'train' ? this.notInteractiveHint() : RESULTS_HINT;
   }
 
-  /** A Find best model of this view completed on [context], by default the form's data ({@link searchedData}). */
-  private isSearched(context = TrainView.contextOf(this.form)): boolean {
-    return this.searchedData.some((d) => TuneSettings.isSameContext(d, context));
+  /** A Find's results are kept for the form's data ({@link foundSearches}). */
+  private isSearched(): boolean {
+    return this.dataKey !== undefined && this.foundSearches.has(this.dataKey);
   }
 
-  /** Shows in the heading what is not trained yet: under Auto `Best method` not searched, or searched when a Find
-   * already ran on the form's data, in Auto-tune the method not tuned, else the method not trained; the same while a
+  /** Shows in the heading what is not trained yet: under Auto `Best method` not searched, or searched on data whose
+   * Find results are kept, in Auto-tune the method not tuned, else the method not trained; the same while a
    * training runs, and while a search and its winner's training run, whatever the winner set in the form. */
   private showNotTrained(): void {
     const mode = this.searchMode ?? this.action();
@@ -1857,6 +1992,7 @@ export class TrainView extends DG.ViewBase {
   }
 
   private showHint(text: string): void {
+    this.leaveComparison();
     this.idleHintText = null;
     this.shownKey = undefined;
     this.showNotTrained();
@@ -1869,9 +2005,10 @@ export class TrainView extends DG.ViewBase {
   /** The loader next to the Performance header, or alone under the heading; the previous results stay for a live
    * training. */
   private showTraining(isLive: boolean): void {
+    const wasComparing = this.leaveComparison();
     ui.empty(this.resultsStatus);
     this.resultsStatus.append(ui.loader());
-    if (!isLive)
+    if (!isLive || wasComparing)
       this.showHint('');
   }
 
@@ -1897,7 +2034,7 @@ export class TrainView extends DG.ViewBase {
       SearchResults.isRecordedCut(run, steps) ? run : undefined;
     // A found model trained again shows the numbers Find recorded, whatever the method gives the second time.
     if (found?.metrics !== undefined)
-      training.result = {...training.result, metrics: found.metrics, foldMetrics: found.foldMetrics};
+      training.result = {...training.result, metrics: found.metrics};
     this.foundShown = found;
     this.updateControls();
     this.showResults(training);
@@ -1906,6 +2043,7 @@ export class TrainView extends DG.ViewBase {
   /** Shows [training] in **Results**: its metrics (in the grid it already holds while the metric rows stay), the
    * insights and the viewers over the rows it was trained on. */
   private showResults({result, request, engine, table, runId, fingerprint, run}: Training): void {
+    this.leaveComparison();
     this.idleHintText = null;
     this.shownKey = this.formKey();
     this.modelCards.setNotTrained(null);
@@ -1999,14 +2137,6 @@ export class TrainView extends DG.ViewBase {
     const shortened = features.length > NAME_FEATURES_LENGTH ? `${features.substring(0, NAME_FEATURES_LENGTH)}...` :
       features;
     return `Predict ${result.target.name} by ${shortened}`;
-  }
-
-  private static targetTooltip(target: DG.Column | null): string {
-    const count = target?.stats.missingValueCount ?? 0;
-    if (target === null || count === 0)
-      return termHtml('target');
-    const skipped = count === 1 ? '1 row without a value is skipped' : `${count} rows without a value are skipped`;
-    return termHtml('target', [`${target.name}: ${skipped}.`]);
   }
 
   /** The check's own problems: the data and the method, not the settings the user can fix in an input. */

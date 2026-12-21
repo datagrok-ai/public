@@ -11,15 +11,16 @@ import {cellLabelOf, cellMetricOf, classBreakdown, REC_POINTS, recAxis, recCurve
   sortedAbsoluteErrors} from '../metrics/search-charts';
 import {replayPostprocessing} from '../preparation/pipeline';
 import {browserSearch} from '../training/browser-search';
-import {trainFinalists} from '../training/finalists';
+import {Finalist, trainFinalists} from '../training/finalists';
 import {FindProgress, NO_FINALISTS_PROGRESS} from '../training/find-progress';
 import {DEFAULT_VALIDATION, mulberry32, ValidationSettings, validationFolds} from '../training/k-fold';
 import {KeptModels} from '../training/kept-models';
+import {foldMetricsOf, keptValidationOf} from '../training/kept-validation';
 import {fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
 import {defaultFeatures} from '../training/default-features';
-import {bestCandidates, bestSearch, bestSearchPlan, canContinue, cautiousValue, chooseLeader, COMBINED_LIMITS,
-  continueSearch, COST_RANK, costRankOf, drawnPoints, failedSearchMessage,
-  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isCautiousBefore, isInsideSpace, isUncheckedByDefault, Leader, leadersOf,
+import {bestCandidates, bestSearch, bestSearchPlan, canContinue, chooseLeader, COMBINED_LIMITS, compareRanked,
+  continueSearch, COST_RANK, costRankOf, drawnPoints, failedSearchMessage, foldScores,
+  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isInsideSpace, isKeyBefore, isUncheckedByDefault, Leader, leadersOf,
   MAX_FAILED_WITHOUT_COMPLETE, NO_PROGRESS, PARALLEL_FITS, rangeProblem, requestFingerprint, runPlanned, runSearch,
   SearchCandidate, SearchChoice, searchableEngines, searchHoldOutRows, SearchPlan, searchPlanOf, SearchRecord,
   searchRecordFrom, searchRecordOf, SearchResult, SearchSpace, searchSpaceOf, SearchState, SearchStrategy,
@@ -28,7 +29,7 @@ import {bestCandidates, bestSearch, bestSearchPlan, canContinue, cautiousValue, 
 import {TrainingRequest, trainModel} from '../training/train-model';
 import {cancelAtGate, columnsOf, edaEngine, EngineGate, failingEngine, gatedFits, IRIS, MEASUREMENTS,
   NO_PREPARATION_STEPS, PREDICT_PROBABILITY, requestOf, svm, twoSpeciesIris, xgboost} from './test-data';
-import {SearchResults} from '../ui/search-results';
+import {CurvesChart} from '../ui/model-charts';
 
 const TIMEOUT = 120000;
 const XGBOOST_SPACE = ['iterations int 10 100', 'eta float 0.03 0.5', 'maxDepth int 1 10', 'lambda float 0.1 10',
@@ -487,6 +488,16 @@ category('Search', () => {
     expect(alone[0].hyperparameters.maxDepth, 8);
   });
 
+  test('chooseLeader: the better plain score whatever its standard error; a tie at 3 decimals by the method\'s name',
+    async () => {
+      const plan = await irisPlan('accuracy', 1, undefined, xgboost());
+      const leader = (method: string, score: number, se: number): Leader =>
+        ({method, hyperparameters: {}, score, se, foldScores: [], trials: 1, chosen: false});
+      expect(chooseLeader(plan, [leader('A', 0.88, 0), leader('Z', 0.9, 0.06)])?.method, 'Z');
+      expect(chooseLeader(plan, [leader('Z', 0.8804, 0), leader('Y', 0.8801, 0)])?.method, 'Y');
+      expect(chooseLeader(plan, [leader('Y', 0.8801, 0), leader('Z', 0.8804, 0)])?.method, 'Y');
+    });
+
   test('enabledRules reads meta.mlenabled; isEnabled holds when any condition does', async () => {
     const rulesOf = (mlenabled?: string) => enabledRules(withSpace(xgboost(), '{}', mlenabled));
     expect(JSON.stringify(rulesOf('')), '{}');
@@ -739,14 +750,10 @@ category('Search', () => {
       'A malformed list kept or the record lost');
   });
 
-  test('chooseLeader picks the best score less SE, a tie by the name as the chart sorts', async () => {
+  test('chooseLeader: a name tie as the chart sorts, the chosen flag, none, a minimized metric', async () => {
     const plan = await bestPlan('iris', ['LDA', 'XGBoost'], 'accuracy', 1, 8);
     const leader = (method: string, score: number, se: number): Leader => ({method, hyperparameters: {}, score, se,
       foldScores: [], trials: 1, chosen: false});
-    // LDA is within one SE of XGBoost, which the one-standard-error rule would choose, but 0.93 beats 0.925.
-    expect(chooseLeader(plan, [leader('XGBoost', 0.95, 0.02), leader('LDA', 0.94, 0.015)])?.method, 'XGBoost');
-    expect(chooseLeader(plan, [leader('XGBoost', 0.95, 0.03), leader('LDA', 0.94, 0.01)])?.method, 'LDA');
-    expect(chooseLeader(plan, [leader('XGBoost', 0.95, 0.02), leader('LDA', 0.94, 0.01)])?.method, 'LDA', 'A tie');
     // Capitals first, as the bar chart's code-unit order.
     expect(chooseLeader(plan, [leader('Softmax', 0.95, 0.02), leader('SVM', 0.95, 0.02),
       leader('Neural Network', 0.95, 0.02)])?.method, 'Neural Network');
@@ -756,10 +763,10 @@ category('Search', () => {
     expect(chooseLeader(plan, []) === undefined, true, 'A leader chosen from none');
     const rmse = await bestPlan('cars', ['Linear Regression', 'XGBoost'], 'rmse', 1, 8);
     expect(rmse.direction, -1);
-    expect(chooseLeader(rmse, [leader('XGBoost', 1, 0.1), leader('Linear Regression', 1.05, 0.02)])?.method,
-      'Linear Regression');
-    expect(chooseLeader(rmse, [leader('XGBoost', 1, 0.01), leader('Linear Regression', 1.05, 0.02)])?.method,
+    expect(chooseLeader(rmse, [leader('XGBoost', 1, 0.3), leader('Linear Regression', 1.05, 0.02)])?.method,
       'XGBoost');
+    expect(chooseLeader(rmse, [leader('XGBoost', 1.05, 0.01), leader('Linear Regression', 1, 0.3)])?.method,
+      'Linear Regression');
   });
 
   test('The progress shows the search and what is left of the limit', async () => {
@@ -1024,7 +1031,7 @@ const valueOf = (values: MetricValues | undefined, metric: MetricId) => values?.
 
 // eslint-disable-next-line max-lines-per-function
 category('Best model search', () => {
-  test('trainFinalists: a found model per leader, ranked by its own cautious value, the winner chosen; its fold ' +
+  test('trainFinalists: a found model per leader, ranked by its own validation value, the winner chosen; its fold ' +
     'metrics give the trials\' standard error and its value the trial\'s', async () => {
     const search = await irisSearch();
     const order: string[] = [];
@@ -1035,18 +1042,20 @@ category('Best model search', () => {
     const metric = search.plan.metric;
     expect(`${trained.length} ${failed.length}`, `${search.leaders.length} 0`);
     for (const f of trained) {
-      const folds = f.result.foldMetrics ?? [];
+      const validation = keptValidationOf(f.result, f.request);
+      const folds = validation === undefined ? [] : foldMetricsOf(validation);
       expect(folds.length, validationFolds(search.plan.request.validation), f.leader.method);
       expectFloat(standardError(folds.map((m) => valueOf(m, metric))), f.leader.se, 1e-9, `${f.leader.method} SE`);
       expectFloat(valueOf(f.result.metrics.validation, metric), f.leader.score, 1e-9, `${f.leader.method} value`);
-      expectFloat(f.cautious ?? NaN, cautiousValue(f.result.metrics.validation, folds, metric) ?? NaN, 1e-12);
+      expectFloat(f.se ?? NaN, standardError(foldScores(folds, metric)), 1e-12, `${f.leader.method} found SE`);
       expectFloat(f.chart.breakdown?.main ?? NaN, valueOf(f.result.metrics.validation, metric), 1e-9,
         `${f.leader.method} heat map main`);
       expect(f.result.search === record && f.request.search === record, true, 'a found model lacks the record');
     }
     for (let i = 1; i < trained.length; i++) {
-      const key = (k: number) => ({value: trained[k].cautious ?? -Infinity, method: trained[k].leader.method});
-      expect(isCautiousBefore(key(i), key(i - 1), 1), false, 'the found models are not ranked');
+      const key = (k: number) => ({value: valueOf(trained[k].result.metrics.validation, metric),
+        method: trained[k].leader.method});
+      expect(isKeyBefore(key(i), key(i - 1), 1), false, 'the found models are not ranked');
     }
     expectArray(record.leaders.filter((l) => l.chosen).map((l) => l.method), [trained[0].leader.method]);
     expect(order.length, search.leaders.length, 'start did not list the leaders');
@@ -1087,8 +1096,9 @@ category('Best model search', () => {
       const scores = search.leaders.map((l) => l.score).reverse();
       const reversed: SearchResult = {...search, leaders: search.leaders.map((l, i) => ({...l, score: scores[i] + i}))};
       const {trained, record} = await trainFinalists(reversed, NO_FINALISTS_PROGRESS);
-      const best = [...trained].sort((a, b) => (b.cautious ?? -Infinity) - (a.cautious ?? -Infinity) ||
-        (a.leader.method < b.leader.method ? -1 : 1))[0];
+      const metric = search.plan.metric;
+      const best = [...trained].sort(compareRanked(1, (f: Finalist) =>
+        ({value: f.result.metrics.validation[metric] ?? -Infinity, method: f.leader.method})))[0];
       expect(trained[0].leader.method, best.leader.method);
       expectArray(record.leaders.filter((l) => l.chosen).map((l) => l.method), [best.leader.method]);
     }, {timeout: TIMEOUT});
@@ -1160,7 +1170,7 @@ category('Best model search', () => {
     expectFloat(mean[REC_POINTS - 1], 19 / 40, 1e-12);
     expectFloat(shareWithin(errors, 4.5), 0.25, 1e-12);
     const frame = DG.DataFrame.create(0);
-    SearchResults.addMeanModel(frame, tolerances, mean);
+    CurvesChart.addMeanModel(frame, tolerances, mean);
     const titled = frame.meta.formulaLines.items.filter((line) => line.title === 'Mean model');
     const at = 0.2 * tolerances[REC_POINTS - 1];
     expect(titled.length === 1 && (titled[0].min ?? NaN) <= at && at <= (titled[0].max ?? NaN), true,

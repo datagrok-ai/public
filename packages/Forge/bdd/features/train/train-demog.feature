@@ -135,8 +135,6 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And "Performance" results panel should contain text "Rows: 5097 used, 753 skipped (missing values)"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
-    When user hovers over label of "Missing values" input
-    Then tooltip should contain text "Rows with missing values in: HEIGHT: 751, WEIGHT: 1."
     When user clicks on editor of Features input
     And user types "SEX" into column search in "Select columns..." dialog
     And user toggles the "SEX" column in the column list of "Select columns..." dialog

@@ -4,7 +4,7 @@ import {classesOf} from '../metrics/metrics';
 export type ResultKind = 'binary' | 'multiclass' | 'regression';
 export type PanelKey = 'predictedVsActual' | 'rocCurve' | 'prCurve' | 'perClass' | 'metrics' | 'confusions' |
   'residuals' | 'distributions' | 'insights' | 'wrongPredictions' | 'statistics' | 'features' | 'correlation' |
-  'classBalance' | `visualize:${number}`;
+  'classBalance' | `visualize:${number}` | 'comparisonChart' | 'comparisonMetrics';
 
 export interface ResultsRow {
   height: number;
@@ -38,6 +38,30 @@ const TEMPLATES: {[kind in ResultKind]: Template[]} = {
     [['insights', 1], ['metrics', 1.5], ['statistics', 1.5]],
     [['features', 1], ['correlation', 1]]],
 };
+
+/** The comparison's rows: the chart and the insights at 3 : 1; the metrics grid alone. */
+const COMPARISON: Template[] = [[['comparisonChart', 3], ['insights', 1]], [['comparisonMetrics', 1]]];
+/** The rows' heights until {@link comparisonHeights} measures them. */
+const COMPARISON_HEIGHTS = [400, 300] as const;
+const MIN_CHART_ROW_HEIGHT = 400;
+/** The vertical splitter's divider between the rows (`ui.splitV`). */
+const DIVIDER_HEIGHT = 4;
+export const INSIGHTS_MIN_WIDTH = 280;
+
+/** The rows of panels of a comparison: {@link COMPARISON} at {@link COMPARISON_HEIGHTS}. */
+export function comparisonLayout(): ResultsRow[] {
+  return COMPARISON.map((template, i) => ({height: COMPARISON_HEIGHTS[i], panels: template.map(([key]) => key),
+    weights: template.map(([, w]) => w)}));
+}
+
+/** The comparison's row heights: the metrics row as tall as its panel's content ([metrics]); the chart row as tall as
+ * its own content ([content], given for the heat map) or else the rest of the [available] height under the heading, at
+ * least {@link MIN_CHART_ROW_HEIGHT}. */
+export function comparisonHeights(available: number, metrics: number, content?: number): [number, number] {
+  const bottom = Math.ceil(metrics);
+  return [content === undefined ? Math.max(MIN_CHART_ROW_HEIGHT, Math.floor(available - bottom - DIVIDER_HEIGHT)) :
+    Math.ceil(content), bottom];
+}
 
 /** The rows of panels for [kind]: its template rows filtered to [available] (`metrics` and `insights` are always
  * available), an empty row dropped, then the [visualizeCount] method panels in rows of at most

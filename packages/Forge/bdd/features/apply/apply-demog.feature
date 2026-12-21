@@ -60,8 +60,6 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
     And "Neighbors" input in "Apply predictive model" dialog should be hidden
     And "Distance" input in "Apply predictive model" dialog should be hidden
     And OK button in "Apply predictive model" dialog should be enabled
-    When user hovers over label of "Missing values" input in "Apply predictive model" dialog
-    Then tooltip should contain text "Rows with missing values in: HEIGHT: 751, WEIGHT: 1."
     When user expands "Columns" group
     Then editor of "HEIGHT" input in "Apply predictive model" dialog should have text "HEIGHT"
     And editor of "WEIGHT" input in "Apply predictive model" dialog should have text "WEIGHT"

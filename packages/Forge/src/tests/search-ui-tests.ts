@@ -6,7 +6,7 @@ import {FoundSearch} from '../ui/search-results';
 import {TrainView} from '../ui/train-view';
 import {balloonWith, cancelAtGate, cancelOnceShown, changeTable, chooseAuto, closeTrainView, columnsOf, comparedRows,
   deleteRunsOf, edaEngine, EngineGate, failingFits, findBest, gatedFits, isDisabled, isSettled, isShown, keptStatus,
-  MEASUREMENTS, modelTipLine, openIris, openTrainView, searchBest, taskBarEntries, taskBarEntry, TIMEOUT, trainState,
+  modelTipLine, openIris, openTrainView, searchBest, setTargetBack, taskBarEntries, taskBarEntry, TIMEOUT, trainState,
   twoClassTable, WAIT_MS, withEngine, withKeptModels} from './test-data';
 
 const FOUND_METHODS = ['Decision Tree', 'LDA'];
@@ -100,34 +100,97 @@ category('UI: Best model search', () => {
       }
     }), {timeout: TIMEOUT * 3});
 
-  test('A Features or Target change drops the search\'s rows of Compared models, Best model search and their kept ' +
-    'models, but the rows added with "+"', async () => withKeptModels({}, async () => {
+  test('A Features or Target change hides the search\'s rows of Compared models and Best model search and lets their ' +
+    'kept models count; the change undone shows them again; the "+" rows stay', async () =>
+    withKeptModels({}, async () => {
+      const iris = await openIris();
+      const view = await openTrainView(iris);
+      try {
+        for (const change of ['Features', 'Target']) {
+          await findBest(view, FOUND_METHODS);
+          const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
+          const features = view.featuresInput.value;
+          view.modelCards.addButton.click();
+          expect(view.modelCards.pinned.includes(winner), true, `${change}: "+" did not add the winner`);
+          if (change === 'Features')
+            view.featuresInput.value = columnsOf(iris, ['Sepal.Length', 'Sepal.Width', 'Petal.Width']);
+          else
+            view.targetInput.value = iris.getCol('Petal.Length');
+          await waitUntil(() => view.foundSearch === undefined, `${change}: the search stays`, WAIT_MS);
+          expect(`${view.modelCards.found.length} ${view.modelCards.pinned.includes(winner)}`, '0 true',
+            `${change}: the search's rows stay or the "+" one went`);
+          view.panes.render();
+          expect(view.panes.hasSearchPane, false, `${change}: Best model search shown`);
+          expect(`${keptStatus(other)} ${view.modelCards.isCounted(other)}`, 'kept true',
+            `${change}: the hidden row's kept model`);
+          if (change === 'Features')
+            view.featuresInput.value = features;
+          else
+            setTargetBack(view, iris.getCol('Species'), features);
+          await waitUntil(() => view.foundSearch !== undefined && isSettled(view),
+            () => `${change} undone: no search, ${trainState(view)}`, WAIT_MS);
+          expect(view.modelCards.found.includes(other), true, `${change} undone: the search's rows stay hidden`);
+          view.panes.render();
+          expect(view.panes.hasSearchPane, true, `${change} undone: no Best model search`);
+          view.modelCards.unpin(winner);
+        }
+      } finally {
+        await closeTrainView(view, [iris]);
+      }
+    }), {timeout: TIMEOUT * 4});
+
+  test('Under Auto, a Target change and back shows the search\'s winner with its found rows and Best model search, ' +
+    'nothing recorded; a released winner trains again; Auto on the same data keeps Already searched; a new Find ' +
+    'replaces the data\'s results', async () => withKeptModels({}, async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
+    const heading = () => view.modelCards.heading.textContent ?? '';
+    const results = () => view.root.querySelector('.forge-results-body')?.textContent ?? '';
     try {
-      for (const change of ['Features', 'Target']) {
-        await findBest(view, FOUND_METHODS);
-        const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
-        view.modelCards.addButton.click();
-        expect(view.modelCards.pinned.includes(winner), true, `${change}: "+" did not add the winner`);
-        if (change === 'Features')
-          view.featuresInput.value = columnsOf(iris, ['Sepal.Length', 'Sepal.Width', 'Petal.Width']);
-        else
-          view.targetInput.value = iris.getCol('Petal.Length');
-        await waitUntil(() => view.foundSearch === undefined, `${change}: the search stays`, WAIT_MS);
-        expect(`${view.modelCards.found.length} ${view.modelCards.pinned.includes(winner)}`, '0 true',
-          `${change}: the search's rows stay or the "+" one went`);
-        view.panes.render();
-        expect(view.panes.hasSearchPane, false, `${change}: Best model search shown`);
-        expect(`${keptStatus(winner)} ${keptStatus(other)}`, 'kept undefined', `${change}: kept models`);
-        view.modelCards.unpin(winner);
-        if (change === 'Features')
-          view.featuresInput.value = columnsOf(iris, MEASUREMENTS);
-      }
+      await findBest(view, FOUND_METHODS);
+      const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
+      const labels = comparedRows(view);
+      const count = view.runs.length;
+      const features = view.featuresInput.value;
+      const species = iris.getCol('Species');
+      const toPetalWidth = () => setTargetBack(view, iris.getCol('Petal.Width'),
+        columnsOf(iris, ['Sepal.Length', 'Sepal.Width', 'Petal.Length']));
+      const restored = (what: string) => waitUntil(() => isSettled(view) && view.lastTraining?.run === winner,
+        () => `${what}: the winner is not shown, ${trainState(view)}`, WAIT_MS);
+
+      toPetalWidth();
+      await chooseAuto(view);
+      expect(`${heading().includes('Not searched yet')} ${view.foundSearch === undefined} ` +
+        `${view.modelCards.found.length}`, 'true true 0', `other data: ${heading()}`);
+
+      setTargetBack(view, species, features);
+      await restored('the target back');
+      expect(`${view.methodInput.value} ${view.modelCards.current === winner} ${view.modelCards.notTrained === null}`,
+        `${winner.engine.name} true true`, 'the restored winner');
+      expectArray(comparedRows(view), labels);
+      view.panes.render();
+      expect(`${view.panes.hasSearchPane} ${view.runs.length}`, `true ${count}`, 'Best model search or a record');
+
+      await chooseAuto(view);
+      expect(`${heading().includes('Already searched')} ${view.lastTraining === undefined}`, 'true true',
+        `Auto on the same data: ${heading()}`);
+      expect(results().startsWith('The best model is in the Compared models list.'), true, results());
+
+      toPetalWidth();
+      TrainView.keptModels.release(winner);
+      setTargetBack(view, species, features);
+      await restored('a released winner');
+      expect(`${view.runs.length} ${keptStatus(winner)}`, `${count} kept`, 'the released winner');
+
+      await chooseAuto(view);
+      await searchBest(view, FOUND_METHODS);
+      expect(view.runs.length, count + 2, 'the new Find\'s records');
+      expect(view.modelCards.found.some((run) => run === winner || run === other), false,
+        'the new Find kept the old rows');
     } finally {
       await closeTrainView(view, [iris]);
     }
-  }), {timeout: TIMEOUT * 4});
+  }), {timeout: TIMEOUT * 3});
 
   test('Under Auto, removing the found rows of Compared models leaves only Click Find to run the search again. in ' +
     'the hint', async () => {
@@ -144,6 +207,13 @@ category('UI: Best model search', () => {
         cards.removeRow(cards.rows.findIndex((r) => r.run === run));
       await waitUntil(() => hint() === 'Click Find to run the search again.',
         () => `the found rows removed: ${hint()}`, WAIT_MS);
+      const features = view.featuresInput.value;
+      view.targetInput.value = iris.getCol('Petal.Width');
+      setTargetBack(view, iris.getCol('Species'), features);
+      await waitUntil(() => isSettled(view) && (cards.heading.textContent ?? '').includes('Already searched'),
+        () => `The target back: ${cards.heading.textContent}, ${trainState(view)}`, WAIT_MS);
+      expect(`${hint()} ${view.lastTraining === undefined} ${cards.found.length}`,
+        'Click Find to run the search again. true 0', 'the removed rows came back');
     } finally {
       await closeTrainView(view, [iris]);
     }

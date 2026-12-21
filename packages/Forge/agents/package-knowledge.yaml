@@ -60,7 +60,7 @@ overview: |
   the model catalog (Browse > Platform > Predictive models, address /models), the table's context pane "Models", the model's panes Details / Performance / Activity /
   Sharing. In the view, one action button sits under Validation: Train (a method that does not retrain live), Tune
   (Settings Auto-tune) or Find (Method "Auto (find best)"); until the search's winner the heading reads Best method
-  Not searched yet (Auto; Already searched once a Find ran on the same table, target and features in the view) or the
+  Not searched yet (Auto; Already searched while a Find's results are kept for the same data) or the
   method Not tuned yet (Auto-tune), Save disabled; until a model is shown the right
   side has only the heading and a hint (no Performance, no Insights & Tips). The gear next to Method (Auto) or Settings (Auto-tune) shows the search options,
   kept while the view is open: Metric, Limit, which ends the search at a Max time (minutes) or Max trials, and for
@@ -68,11 +68,11 @@ overview: |
   differs from the defaults (Changed: ...), and the gear turns blue then; Find always
   shares the limit equally, Tune or Find again continues the last search on the same data and settings (the limit added
   on top). Find trains the best model of each method and shows the best of them; the found models go into Compared
-  models in place of the previous Find's (a click shows one; their Model tooltip says Found by the best model search;
+  models in place of the previous Find's on the same data (a click shows one; their Model tooltip says Found by the best model search;
   "+" keeps one for good); after a Find of two found models or more, the context panel's Best model search shows ROC curves
   (two classes), REC curves (regression) or per-class values (more classes) and the Leaderboard (a hover over a model
-  highlights it in both); a change of the target, features, preparation or validation drops the found ones not kept
-  with "+"; the context panel
+  highlights it in both); a change of the target, features, preparation or validation hides the found ones not kept
+  with "+" until the data is back, when they and, under Auto, the winner come back; the context panel
   also shows the shown model's Method settings, a classifier's Wrong predictions and the view's Training runs.
 
   From code and from the assistant: Forge:listMethods, Forge:listModels, Forge:getModel, Forge:trainModel,

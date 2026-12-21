@@ -13,19 +13,17 @@ type InsightPanel = 'classBalance' | 'statistics' | 'correlation' | 'residuals' 
 
 /** The concepts an insight names, whose terms its tooltip explains. */
 export const INSIGHT_TERMS = ['classImbalance', 'featureImbalance', 'correlatedFeatures', 'uniqueValues',
-  'oneSidedErrors'] as const;
+  'oneSidedErrors', 'pairedTest', 'meanModel', 'quality'] as const;
 type InsightTerm =typeof INSIGHT_TERMS[number];
 
-/** One line of Insights & Tips: [detail] holds the numbers behind it (one line per `\n`), [items] a list of them;
- * [panel] is the panel of the results that shows what it says; [term] the concept it names. An item without [term],
- * [detail], [items] and [panel] has no tooltip. */
+/** One line of Insights & Tips: [term] the concept it names, its whole tooltip; an item without one may give the
+ * numbers behind it, [detail] (one line per `\n`) and [items] (a list); [panel] is the panel of the results that shows
+ * what it says. An item without [term], [detail], [items] and [panel] has no tooltip. */
 export interface Insight { text: string; detail?: string; items?: string[]; panel?: InsightPanel; term?: InsightTerm }
 
 const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
 const IMBALANCE = 0.2;
 const MAX_LISTED = 4;
-/** The classes listed with their shares; past it, the largest ones and the rest in one line. */
-const MAX_SHARES = 10;
 const CORRELATION = 0.9;
 const MAX_CORRELATED_COLUMNS = 99;
 const LOW_RATIO = 0.6;
@@ -310,41 +308,19 @@ function imbalanceInsights(columns: DG.Column[], target: DG.Column): Insight[] {
     const reference = total / counts.size;
     if (![...counts.values()].some((n) => n / reference > 1 + IMBALANCE || n / reference < 1 - IMBALANCE))
       continue;
-    const detail = shareLines(counts, col === target ? 'classes' : 'categories').join('\n');
     insights.push(col === target ?
-      {text: 'The classes are unbalanced.', detail, panel: 'classBalance', term: 'classImbalance'} :
-      {text: `The categories of ${col.name} are unbalanced.`, detail, term: 'featureImbalance'});
+      {text: 'The classes are unbalanced.', panel: 'classBalance', term: 'classImbalance'} :
+      {text: `The categories of ${col.name} are unbalanced.`, term: 'featureImbalance'});
     if (insights.length === MAX_LISTED)
       break;
   }
   return insights;
 }
 
-/** `<class>: <share>%` for each class of [counts], one decimal, rounded so the shares add up to exactly 100 (the
- * largest remainders take the tenths left over); past {@link MAX_SHARES} classes, the largest ones and the rest in
- * one line, `other <n> <noun>`. */
-function shareLines(counts: Map<string, number>, noun: 'classes' | 'categories'): string[] {
-  let entries = [...counts];
-  if (entries.length > MAX_SHARES) {
-    const largest = [...entries].sort((a, b) => b[1] - a[1]);
-    const kept = new Set(largest.slice(0, MAX_SHARES - 1).map(([name]) => name));
-    const rest = largest.slice(MAX_SHARES - 1);
-    entries = [...entries.filter(([name]) => kept.has(name)),
-      [`other ${rest.length} ${noun}`, rest.reduce((sum, [, n]) => sum + n, 0)]];
-  }
-  const total = entries.reduce((sum, [, n]) => sum + n, 0);
-  const exact = entries.map(([, n]) => n * 1000 / total);
-  const tenths = exact.map(Math.floor);
-  const left = 1000 - tenths.reduce((sum, t) => sum + t, 0);
-  const byRemainder = exact.map((_, i) => i).sort((a, b) => (exact[b] - tenths[b]) - (exact[a] - tenths[a]));
-  for (const i of byRemainder.slice(0, left))
-    tenths[i]++;
-  return entries.map(([name], i) => `${name}: ${(tenths[i] / 10).toFixed(1)}%`);
-}
-
-/** One insight for the pairs of numerical feature [columns] whose correlation is above 0.9 in absolute value, each
- * listed with its signed correlation; the one-hot columns of one feature of [oneHotCategories] are not paired with
- * each other. */
+/** One insight for the pairs of numerical feature [columns] whose correlation is above 0.9 in absolute value, naming
+ * the pair with the largest one at three decimals (the first such pair in scan order): `<a> and <b> are highly
+ * correlated.` for one pair, `Features are highly correlated, such as <a> and <b>.` for more; the one-hot columns of
+ * one feature of [oneHotCategories] are not paired with each other. */
 function correlationInsights(columns: DG.Column[], oneHotCategories: {[column: string]: string[]} = {}): Insight[] {
   const numerical = columns.filter((c) => c.matches(NUMERICAL));
   if (numerical.length < 2 || numerical.length > MAX_CORRELATED_COLUMNS)
@@ -354,20 +330,24 @@ function correlationInsights(columns: DG.Column[], oneHotCategories: {[column: s
     for (const category of categories)
       sources.set(oneHotName(column, category), column);
   }
-  const pairs: string[] = [];
+  let count = 0;
+  let strongest = {pair: '', r: 0};
   for (let a = 0; a < numerical.length - 1; a++) {
     const stats = DG.Stats.fromColumn(numerical[a]);
     const source = sources.get(numerical[a].name);
     for (let b = a + 1; b < numerical.length; b++) {
       if (source !== undefined && sources.get(numerical[b].name) === source)
         continue;
-      const r = stats.corr(numerical[b]);
-      if (Math.abs(r) > CORRELATION)
-        pairs.push(`${numerical[a].name} and ${numerical[b].name}: ${r.toFixed(2)}`);
+      const r = Math.abs(stats.corr(numerical[b]));
+      if (r <= CORRELATION)
+        continue;
+      count++;
+      if (roundTo3(r) > strongest.r)
+        strongest = {pair: `${numerical[a].name} and ${numerical[b].name}`, r: roundTo3(r)};
     }
   }
-  return pairs.length === 0 ? [] :
-    [{text: 'Features are highly correlated.', items: pairs, panel: 'correlation', term: 'correlatedFeatures'}];
+  return count === 0 ? [] : [{text: count === 1 ? `${strongest.pair} are highly correlated.` :
+    `Features are highly correlated, such as ${strongest.pair}.`, panel: 'correlation', term: 'correlatedFeatures'}];
 }
 
 function uniqueInsights(columns: DG.Column[]): Insight[] {
@@ -376,17 +356,10 @@ function uniqueInsights(columns: DG.Column[]): Insight[] {
     const share = uniqueShare(col);
     if (share > UNIQUE_SHARE) {
       insights.push({text: `Almost every value of ${col.name} is different; it will not help the model.`,
-        detail: `${Math.round(share * 100)}% of its values are unique (above ${UNIQUE_SHARE * 100}%).`,
         term: 'uniqueValues'});
     }
   }
   return insights;
-}
-
-/** [value] to 3 decimals, bracketed when it prints negative: the subtracted operand. */
-function subtrahend(value: number): string {
-  const text = value.toFixed(3);
-  return text.startsWith('-') ? `(${text})` : text;
 }
 
 /** The residuals' tails: the top quarter (Q4 - Q3) or the bottom one (Q1 - Q0) more than four times as wide as the
@@ -394,16 +367,13 @@ function subtrahend(value: number): string {
 function residualInsights(target: DG.Column, prediction: DG.Column): Insight[] {
   const stats = DG.Stats.fromColumn(residualsOf(target, prediction));
   const [q0, q1, q3, q4] = [stats.min, stats.q1, stats.q3, stats.max];
-  const middle = `Q3 - Q1 = ${q3.toFixed(3)} - ${subtrahend(q1)} = ${(q3 - q1).toFixed(3)}`;
   if (q4 - q3 > TAIL_FACTOR * (q3 - q1)) {
     return [{text: 'Large errors are mostly on one side: the model over-predicts.', panel: 'residuals',
-      term: 'oneSidedErrors',
-      detail: `Q4 - Q3 = ${q4.toFixed(3)} - ${subtrahend(q3)} = ${(q4 - q3).toFixed(3)}\n${middle}`}];
+      term: 'oneSidedErrors'}];
   }
   if (q1 - q0 > TAIL_FACTOR * (q3 - q1)) {
     return [{text: 'Large errors are mostly on one side: the model under-predicts.', panel: 'residuals',
-      term: 'oneSidedErrors',
-      detail: `Q1 - Q0 = ${q1.toFixed(3)} - ${subtrahend(q0)} = ${(q1 - q0).toFixed(3)}\n${middle}`}];
+      term: 'oneSidedErrors'}];
   }
   return [];
 }

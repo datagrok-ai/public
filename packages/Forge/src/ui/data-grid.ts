@@ -65,8 +65,10 @@ export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
 }
 
 /** A {@link readOnlyGrid} whose rows are picked by a click: the current-row indicator on, no current object set, and
- * every cell click hands [onPick] its table row (null off the rows). [isFixed]: no sorting and no row selection. */
-export function pickableGrid(df: DG.DataFrame, tooltips: GridTooltips, onPick: (row: number | null) => void,
+ * every cell click hands [onPick] its table row (null off the rows) and the cell. [isFixed]: no sorting and no row
+ * selection. */
+export function pickableGrid(df: DG.DataFrame, tooltips: GridTooltips,
+  onPick: (row: number | null, cell: DG.GridCell) => void,
   {maxRows = MAX_VISIBLE_ROWS, isFixed = false}: {maxRows?: number; isFixed?: boolean} = {}): DG.Grid {
   const grid = readOnlyGrid(df, tooltips, maxRows);
   grid.props.showCurrentRowIndicator = true;
@@ -75,7 +77,7 @@ export function pickableGrid(df: DG.DataFrame, tooltips: GridTooltips, onPick: (
     grid.props.allowRowSelection = false;
     grid.props.allowSorting = false;
   }
-  grid.sub(grid.onCellClick.subscribe((cell) => onPick(cell.isTableCell ? cell.tableRowIndex : null)));
+  grid.sub(grid.onCellClick.subscribe((cell) => onPick(cell.isTableCell ? cell.tableRowIndex : null, cell)));
   return grid;
 }
 

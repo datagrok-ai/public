@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {Engine, Hyperparameters, visibleValuesOf} from '../engines/engine';
 import {ModelTask, TrainingRunStatus} from '../generated/db';
-import {METRIC_IDS, METRIC_LABELS, MetricId, MetricValues} from '../metrics/metrics';
+import {METRIC_IDS, METRIC_LABELS, MetricId} from '../metrics/metrics';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps} from '../preparation/pipeline';
 import {ValidationSettings} from '../training/k-fold';
@@ -38,9 +38,6 @@ export interface SessionRun {
   /** The split seed. */
   seed: number;
   metrics?: MetricsRecord;
-  /** The validation metrics of each fold (one for a hold out): the standard error of the cautious Score. In memory
-   * only. */
-  foldMetrics?: MetricValues[];
   error?: string;
   /** The search that chose the method and settings. */
   search?: SearchRecord;

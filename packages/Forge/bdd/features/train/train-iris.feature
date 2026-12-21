@@ -89,7 +89,7 @@ Feature: Training a classifier on iris in the Train view
     And the "text of cell 1 of Validation" reading of grid viewer in "Performance" results panel should be between 0.85 and 1
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 150 rows"
     And "Performance" results panel should contain text "Split seed: "
-    And "Insights & Tips" results panel should contain text "Features are highly correlated."
+    And "Insights & Tips" results panel should contain text "Petal.Length and Petal.Width are highly correlated."
     And Save button should be enabled
     When user clicks on seed copy icon
     Then an info balloon containing "copied." should have been shown

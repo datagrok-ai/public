@@ -4,6 +4,7 @@ import {visibleHyperparametersOf} from '../engines/engine';
 import {METRIC_LABELS, MetricId} from '../metrics/metrics';
 import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows,
   qualityText} from '../metrics/quality';
+import {ComparisonVerdict, ModelOrigin} from '../training/comparison';
 import {runQualityOf} from '../training/stored-quality';
 import {metricIdsOf, valueColumns} from './metrics-table';
 import {SessionRun} from './runs-panel';
@@ -33,6 +34,12 @@ export class RunInfo {
   static kindLine({settingsStatus, search}: Pick<SessionRun, 'settingsStatus' | 'search'>): string {
     return settingsStatus === 'Auto-tuned' && search?.mode === 'best' && (search.methods?.length ?? 0) > 1 ?
       AUTO_TUNED_MODEL : SETTINGS_KINDS[settingsStatus];
+  }
+
+  /** `found` for a model of a best model search, `tuned` for a Tune's or any Auto-tuned one, else `hand`. */
+  static originOf({search, settingsStatus}: Pick<SessionRun, 'search' | 'settingsStatus'>): ModelOrigin {
+    return search?.mode === 'best' ? 'found' :
+      search?.mode === 'tune' || settingsStatus === 'Auto-tuned' ? 'tuned' : 'hand';
   }
 
   /** Every visible setting of [run] with its caption, value and description (its Manual input's tooltip); none for a
@@ -80,15 +87,16 @@ export class RunInfo {
     return table;
   }
 
-  /** The quality of [run]: the state's mark and word in its colour and its text, then, unless
-   * [isShort], the table of its values under the primary metric's label (the judged split's row bold), the rows' notes
-   * and, in grey, a note when the counts are estimated; null without a quality. */
+  /** The quality of [run]: the state's mark and word in its colour, its text and the split it was judged on, then,
+   * unless [isShort], the table of its values under the primary metric's label (the judged split's row bold), the
+   * rows' notes and, in grey, a note when the counts are estimated; null without a quality. */
   static statusTooltip(run: SessionRun, isShort = false): HTMLElement | null {
     const quality = RunInfo.qualityOfRun(run);
     if (quality === undefined)
       return null;
     const head = [ui.divH(RunInfo.stateMark(quality),
-      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality))];
+      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality)),
+    ui.divText(RunInfo.judgedLine(quality, run))];
     if (isShort)
       return ui.divV(head, 'forge-tooltip forge-quality-tip');
     const all = qualityRows(quality);
@@ -102,6 +110,16 @@ export class RunInfo {
     const notes = all.flatMap((row) => row.note === undefined ? [] : [ui.divText(row.note)]);
     const estimated = quality.isEstimated ? [ui.divText(ESTIMATED_COUNTS, 'forge-tooltip-minor')] : [];
     return ui.divV([...head, table, ...notes, ...estimated], 'forge-tooltip forge-quality-tip');
+  }
+
+  /** `Judged on Test (<n> rows).`, `Judged on Validation (<k> folds).` or, for a hold out, `Judged on Validation
+   * (<n> rows).`; without the count when it is unknown. */
+  static judgedLine(quality: Quality, {validation}: Pick<SessionRun, 'validation'>): string {
+    const isTest = quality.split === 'test';
+    const rows = isTest ? quality.testRows ?? quality.rows : quality.rows;
+    const count = !isTest && validation.scheme === 'kfold' ? `${validation.folds} folds` :
+      rows === undefined ? undefined : `${rows} rows`;
+    return `Judged on ${isTest ? 'Test' : 'Validation'}${count === undefined ? '' : ` (${count})`}.`;
   }
 
   /** The quality of [run]'s record ({@link runQualityOf}); undefined without metrics or a quality. */
@@ -120,10 +138,25 @@ export class RunInfo {
     return status;
   }
 
-  /** The state's mark (a check for a green state, else `!`) and its word. */
+  /** The comparison's [verdict] as a run's status shows a state: the mark and the text in its colour; an amber one
+   * with its reason as the tooltip. */
+  static verdictOf(verdict: ComparisonVerdict): HTMLElement {
+    const status = ui.divH(RunInfo.markOf(verdict.color, verdict.text),
+      `forge-card-status forge-verdict ${COLOR_CLASSES[verdict.color]}`);
+    status.dataset.forgeVerdict = verdict.color;
+    const reason = verdict.reason;
+    if (reason !== undefined)
+      ui.tooltip.bind(status, () => ui.divText(reason));
+    return status;
+  }
+
   private static stateMark(quality: Quality): HTMLElement[] {
-    return [ui.div([QUALITY_COLORS[quality.state] === 'good' ? ui.iconFA('check') : ui.span(['!'])], 'forge-card-mark'),
-      ui.span([QUALITY_LABELS[quality.state]])];
+    return RunInfo.markOf(QUALITY_COLORS[quality.state], QUALITY_LABELS[quality.state]);
+  }
+
+  /** The mark of [color] (a check for green, else `!`) and [text]. */
+  private static markOf(color: QualityColor, text: string): HTMLElement[] {
+    return [ui.div([color === 'good' ? ui.iconFA('check') : ui.span(['!'])], 'forge-card-mark'), ui.span([text])];
   }
 
   private static captionOf(p: DG.Property): string {

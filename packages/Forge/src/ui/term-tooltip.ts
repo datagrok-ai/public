@@ -108,9 +108,6 @@ const OTHER_TERMS = {
   evaluation: {title: 'Evaluation value',
     what: 'The saved model\'s metric on the evaluated table.',
     howToRead: 'Much worse than Validation suggests the data differ.'},
-  cautiousEstimate: {title: 'Cautious estimate',
-    what: 'The metric\'s value worsened by one standard error.',
-    howToRead: 'Favors models that are stable across the folds.'},
   standardError: {title: 'Standard error (SE)',
     what: 'How precisely the metric is estimated; smaller is better.',
     howToRead: 'Differences under one SE are not reliable.'},
@@ -169,9 +166,9 @@ const OTHER_TERMS = {
     what: 'The share of rows predicted within each error tolerance.',
     howToRead: 'Higher is better; dashed is predicting the mean.'},
   classHeatMap: {title: 'Per-class heat map',
-    what: 'The metric of each class for each found model.'},
+    what: 'The metric of each class for each model.'},
   leaderboard: {title: 'Leaderboard',
-    what: 'The best model of each method, ranked by cautious estimate.',
+    what: 'The best model of each method, ranked by its validation value.',
     howToRead: 'Differences under one SE are not reliable.'},
   bestModelSearch: {title: 'Best model search (AutoML)',
     what: 'Tries several methods and settings and keeps the best of each.',
@@ -211,7 +208,7 @@ const OTHER_TERMS = {
     what: 'The metric the search optimizes on the validation rows.',
     howToRead: 'Match it to the cost of errors.'},
   rankBy: {title: 'Rank by',
-    what: 'The metric that orders the models, worsened by one standard error.'},
+    what: 'The metric that orders the models by its validation value.'},
   searchLimit: {title: 'Search limit',
     what: 'What ends the search: a time limit or a number of trials.'},
   maxTime: {title: 'Time limit',
@@ -293,6 +290,13 @@ const OTHER_TERMS = {
   oneSidedErrors: {title: 'Skewed residuals',
     what: 'The largest errors are mostly in one direction.',
     howToRead: 'Residuals should be symmetric around 0.'},
+  pairedTest: {title: 'Corrected resampled t-test',
+    what: 'A one-sided paired test of fold scores, corrected for shared training rows; no multiple-comparison ' +
+      'correction.',
+    howToRead: 'A heuristic for one k-fold run; p ≥ 0.05: not clearly worse.'},
+  meanModel: {title: 'Mean model',
+    what: 'A baseline that always predicts the mean of its training rows.',
+    howToRead: 'For absolute errors the median is the best constant.'},
 } satisfies Record<string, Term>;
 
 export type TermKey = MetricId | typeof STATISTIC_IDS[number] | keyof typeof OTHER_TERMS;
@@ -358,42 +362,34 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** The block of [text] (title bold, then what, then, if it has one, how to read) and, after a rule, [values]: an
- * input's tooltip, the format of the terms without being one. */
-export function inputTooltip(text: Term, values: (string | HTMLElement)[] = []): HTMLElement {
+/** The block of [text]: title bold, then what, then, if it has one, how to read; an input's tooltip, the format of
+ * the terms without being one. */
+export function inputTooltip(text: Term): HTMLElement {
   const main = linesOf(text).map((line, i) => i === 0 ? ui.divText(line) : ui.divText(line, 'forge-tooltip-minor'));
-  return richTooltip({title: text.title, main,
-    minor: values.length === 0 ? [] : [ui.divV(values.map((v) => typeof v === 'string' ? ui.divText(v) : v),
-      'forge-term-values')]});
+  return richTooltip({title: text.title, main, minor: []});
 }
 
-/** The term block of [key] (title bold, then what, then, if the term has one, how to read) and, after a rule,
- * [values]. */
-export function termTooltip(key: TermKey, values: (string | HTMLElement)[] = []): HTMLElement {
-  const tooltip = inputTooltip(TERMS[key], values);
+/** The term block of [key]. */
+export function termTooltip(key: TermKey): HTMLElement {
+  const tooltip = inputTooltip(TERMS[key]);
   tooltip.classList.add('forge-term');
   return tooltip;
 }
 
-function tooltipHtml(text: Term, values: string[], className: string): string {
-  const rows = values.length === 0 ? '' :
-    `<div class="forge-term-values">${values.map((v) => `<div>${escapeHtml(v)}</div>`).join('')}</div>`;
+function tooltipHtml(text: Term, className: string): string {
   const lines = linesOf(text).map((line, i) =>
     `<div${i === 0 ? '' : ' class="forge-tooltip-minor"'}>${escapeHtml(line)}</div>`).join('');
-  return `<div class="${className}"><div class="forge-tooltip-title">${escapeHtml(text.title)}</div>` +
-    `${lines}${rows}</div>`;
+  return `<div class="${className}"><div class="forge-tooltip-title">${escapeHtml(text.title)}</div>${lines}</div>`;
 }
 
-/** [inputTooltip] as HTML for `InputBase.setTooltip` / `tooltipText`; [values] are plain text. An input text is not a
- * term. */
-export function inputHtml(text: Term, values: string[] = []): string {
-  return tooltipHtml(text, values, 'forge-tooltip');
+/** [inputTooltip] as HTML for `InputBase.setTooltip` / `tooltipText`. An input text is not a term. */
+export function inputHtml(text: Term): string {
+  return tooltipHtml(text, 'forge-tooltip');
 }
 
-/** The same as HTML for `InputBase.setTooltip` / `tooltipText`, the how-to-read line only if the term has one;
- * [values] are plain text. */
-export function termHtml(key: TermKey, values: string[] = []): string {
-  return tooltipHtml(TERMS[key], values, 'forge-tooltip forge-term');
+/** The same as HTML for `InputBase.setTooltip` / `tooltipText`, the how-to-read line only if the term has one. */
+export function termHtml(key: TermKey): string {
+  return tooltipHtml(TERMS[key], 'forge-tooltip forge-term');
 }
 
 const SENTENCE_END = /[.!?](?=\s+[A-Z0-9])/g;
