@@ -606,13 +606,18 @@ export class MultiPlotViewer extends DG.JsViewer {
       const categoryIndex = this.utils.getArrayOfColumnNames(plot.x).length;
       // only a category axis groups rows; a value of a numeric axis is not a category
       const byCategory = plot.type === TIMELINES || plot.yType === 'category';
+      // the plot draws only filtered rows that match its condition (see updateFilter)
+      const conditionValues = plot.condition ?
+        (Array.isArray(plot.condition.value) ? plot.condition.value : [plot.condition.value]) : null;
+      const isShown = (i: number) => table.filter.get(i) &&
+        (!conditionValues || conditionValues.includes(table.get(plot.condition.field, i)));
       table.selection.handleClick((i) => {
         if (params.componentType === 'yAxis')
-          return byCategory && categoryCol.get(i) === params.value;
+          return byCategory && categoryCol.get(i) === params.value && isShown(i);
 
         if (params.componentType === 'series') {
           if (byCategory && this.isGroup(iPlot, ''))
-            return params.value[categoryIndex] === categoryCol.get(i);
+            return params.value[categoryIndex] === categoryCol.get(i) && isShown(i);
           else
             return params.dataIndex === i;
         }

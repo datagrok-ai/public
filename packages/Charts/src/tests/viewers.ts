@@ -72,6 +72,11 @@ c,5,8`);
       // a tick of a value axis is not a category
       click({componentType: 'yAxis', componentIndex: 1, value: 5});
       expect(df.selection.trueCount, 0);
+
+      // rows the filter hides are not drawn and not selected
+      df.filter.set(2, false);
+      click({componentType: 'yAxis', componentIndex: 0, value: 'a'});
+      expect(df.selection.getSelectedIndexes().join(','), '0');
     } finally {
       tv.close();
       grok.shell.closeTable(df);
