@@ -199,7 +199,8 @@ The agent's tools are the same in every mode: Hermes' native toolsets `file` (`r
 `patch`, `search_files`), `terminal` (`terminal`, `process_manage`), `skills` (`skills_list`, `skill_view`;
 `skill_manage` is blocked) and `web` (`web_search`, `web_extract`); the browser tools below; and the
 Datagrok MCP server's tools, named `mcp__datagrok__*`, whose results (like the web tools') Hermes hands to
-the model inside its `<untrusted_tool_result>` envelope.
+the model inside its `<untrusted_tool_result>` envelope. Under restricted [external access](#external-access)
+the `web` and `terminal` toolsets are left out, and the guard refuses their tools anyway.
 
 The agent counts model calls and cost per turn, gate revisions and structured-output retries included; at a
 limit the run stops, a call past it is refused before it is sent, and the turn ends in an `error` naming the
@@ -558,7 +559,8 @@ See the [process model](#process-model).
   `agent.api_max_retries: 4` is the number of attempts per model call.
 - Web tools: with no web backend configured, Hermes' `web_search` and `web_extract` rotate through the
   keyless free tiers of Exa, Parallel, Firecrawl and Keenable (`web.keyless_fallback`, on by default), so
-  queries and URLs go to those vendors.
+  queries and URLs go to those vendors. Under restricted [external access](#external-access) without an allowed
+  web tool, the agent's config turns `web.keyless_fallback` off.
 - The Datagrok MCP server is connected when a turn first carries it. The connect, the MCP handshake and
   the tool listing are bounded by 30 s (Hermes' default is 60 s), so a slow server cannot hold the turn
   past the idle watchdog. A server that could not be reached is dropped, and the next turn connects again:
@@ -577,6 +579,9 @@ See the [process model](#process-model).
 | `HERMES_COMPRESSION_THRESHOLD_TOKENS` | 160000 | history compression trigger (estimated prompt tokens) |
 | `HERMES_LOG_STDERR` | unset | any value forwards every agent stderr line to the runtime log |
 | `DATAGROK_API_URL` | injected by Datlas | the URL user identity is verified against; without it, the first client-supplied URL is trusted (dev only) |
+| `GROKKY_EXTERNAL_ACCESS` | unset | `restricted`: [external access](#external-access) is restricted for every user, whatever the credentials say |
+| `GROKKY_ALLOWED_EXTERNAL_TOOLS` | unset | the tools that may run under the container's restriction, comma- or space-separated |
+| `GROKKY_EGRESS_RESTRICTED` | unset | `true`: the container's network reaches only the model endpoint and Datagrok, so the terminal may run restricted |
 
 `entrypoint.sh` passes each of these variables through `env -i`, so
 `docker run -e HERMES_LOG_STDERR=1 …` works. The agent homes
@@ -647,6 +652,37 @@ Provider notes:
 - Claude's signed thinking is sent back only to hosts that can verify it (Anthropic, Bedrock, Azure); on
   OpenRouter, Databricks and other hosts Claude does not see its earlier reasoning.
 
+### External access
+
+Restricted external access keeps the agent from sending data anywhere but the model endpoint and the Datagrok
+deployment. Setup for administrators: [README](../README.md#external-access).
+
+- **Policy.** `src/external-access.ts` reads `externalAccess` and `allowedExternalTools` from the user's Grokky
+  credentials (the same `/docker/credentials` call as the model's) and the container's `GROKKY_EXTERNAL_ACCESS`,
+  `GROKKY_ALLOWED_EXTERNAL_TOOLS` and `GROKKY_EGRESS_RESTRICTED`. Either source restricts; each restricting source
+  allows only its own list, so a tool runs only when every one allows it. An invalid value fails the credentials,
+  and with them the connection's turns. Nothing a turn carries changes the policy.
+- **Agent.** The policy is part of the credentials set (`ProviderCredentials.id`): an agent gets it in `init` and
+  keeps it for life, and a changed policy parks the session into a new agent, as changed credentials do.
+- **Enforcement.** `pre_tool_call` asks `guard.external_violation()` first, for every call Hermes dispatches,
+  whatever the declared tool list or the turn's mode. Under restriction a tool runs only if `guard.py` classifies it
+  as internal (the file and skills tools, the browser tools, the view tools Grokky registered this turn,
+  `mcp__datagrok__*`), or the policy names it, or it is `terminal`/`process_manage` and `egressRestricted` is set.
+  Anything else is refused: `web_search`, `web_extract`, and any tool missing from the table, such as one a
+  Hermes upgrade adds. The image build runs `agent/tests`, which fails when a tool of Grokky's toolsets is not
+  classified.
+- **Hiding.** `_toolsets()` leaves out `web` and `terminal` when none of their tools may run, so the model does
+  not plan with them, and the server refuses a `!cmd` turn up front.
+- **Server.** Restricted, the server moves the browser's `mcpServerUrl` onto `DATAGROK_API_URL` (keeping its path)
+  for the MCP connection and the user file sync, so the user's key goes to no host the browser names
+  (`datagrokMcpUrl` in `src/constants.ts`). The 30-minute workspace sync stays: it fetches the public and help
+  repositories and sends no user data.
+- **Not covered.** The model endpoint receives everything in context. `datagrok_exec` and the view tools run in
+  the user's tab, and the MCP tools call the Datagrok server, both with the user's own rights: what those can send
+  out (`fetchProxy`, scripts, external connections, `fetch` from the tab) is the platform's to govern. Outbound
+  connections a library opens on its own are stopped only by the container's network, which is what
+  `GROKKY_EGRESS_RESTRICTED` declares.
+
 ### Build and run
 
 ```bash
@@ -711,6 +747,7 @@ npm ci
 npm test              # tsc, then the unit tests
 npm run lint
 npm run lint:agent    # ruff, then mypy (strict; pyproject.toml), on the agent driver
+npm run test:agent    # the agent's unit tests (agent/tests); the image build runs them against its Hermes
 ```
 
 `lint:agent` needs `python3` 3.11+ with the image's `jsonschema` and `ruamel.yaml`, plus `ruff`, `mypy` and

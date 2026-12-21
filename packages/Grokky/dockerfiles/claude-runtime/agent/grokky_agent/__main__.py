@@ -50,7 +50,7 @@ def main() -> int:
     config.write_home(Path(os.environ['HERMES_HOME']), settings,
                       provider.model if provider.model != provider.base_model else None)
     session.current = s = session.Session(emit, provider, settings['homes'], hermes.open_store(),
-                                          hermes.tool_registry(), hermes.spillover_dir())
+                                          hermes.tool_registry(), hermes.spillover_dir(), settings['externalAccess'])
     hermes.load_plugins()
     if not s.hooks_registered:
         emit({'type': 'fatal', 'message': 'the Grokky plugin did not load'})

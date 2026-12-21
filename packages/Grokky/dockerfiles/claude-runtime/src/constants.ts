@@ -4,9 +4,23 @@ export function rewriteForDocker(url: string): string {
   return url.replace('//localhost', '//host.docker.internal');
 }
 
+const PROXY_PATH = '/docker/containers/proxy/';
+
 export function apiUrlFromMcpUrl(mcpUrl: string): string | undefined {
-  const idx = mcpUrl.indexOf('/docker/containers/proxy/');
+  const idx = mcpUrl.indexOf(PROXY_PATH);
   return idx > 0 ? mcpUrl.substring(0, idx) : undefined;
+}
+
+/** The MCP server URL the browser sent, for the runtime to reach. Under restricted external access it is moved onto
+ * DATAGROK_API_URL, keeping only its path, so the user's key and files go to no host the browser names; without
+ * DATAGROK_API_URL or a proxy path there is none. */
+export function datagrokMcpUrl(browserUrl: string, restricted: boolean,
+  apiUrl = process.env.DATAGROK_API_URL): string {
+  const url = rewriteForDocker(browserUrl);
+  if (!restricted)
+    return url;
+  const idx = url.indexOf(PROXY_PATH);
+  return apiUrl && idx > 0 ? rewriteForDocker(apiUrl).replace(/\/+$/, '') + url.substring(idx) : '';
 }
 
 export const PLUGIN_DIR = process.env['GROKKY_PLUGIN_DIR'] || '/app/plugin';

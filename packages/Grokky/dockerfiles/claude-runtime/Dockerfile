@@ -74,7 +74,8 @@ COPY entrypoint.sh /app/entrypoint.sh
 RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod 0755 /app/entrypoint.sh && \
     node --version && python3 --version && pip3 --version && rg --version && git --version && \
     PYTHONPATH=/app/agent /opt/hermes/.venv/bin/python -c \
-      "import run_agent, anthropic, mcp, jsonschema, ruamel.yaml, PIL.Image, jwt, grokky_agent.session"
+      "import run_agent, anthropic, mcp, jsonschema, ruamel.yaml, PIL.Image, jwt, grokky_agent.session" && \
+    PYTHONPATH=/app/agent /opt/hermes/.venv/bin/python -m unittest discover -s /app/agent/tests -t /app/agent
 
 ENV CLAUDE_WORKSPACE=/workspace
 

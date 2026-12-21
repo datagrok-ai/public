@@ -36,6 +36,16 @@ test('a gateway\'s headers, key header and model alias come along', async () => 
     apiKeyHeader: 'api-key', 'header.X-Team': 'chem'});
 });
 
+test('the external access policy comes with the credentials, and an invalid one fails them', async () => {
+  reply = {status: 200, body: {provider: 'Anthropic', apiKey: 'k', externalAccess: 'restricted',
+    allowedExternalTools: 'web_search'}};
+  const c = await credentials.userCredentials(TOKEN);
+  assert.deepEqual(c.values, {provider: 'Anthropic', apiKey: 'k'});
+  assert.deepEqual(c.externalAccess, {restricted: true, allowedTools: ['web_search'], egressRestricted: false});
+  reply = {status: 200, body: {provider: 'Anthropic', apiKey: 'k', externalAccess: 'yes'}};
+  await assert.rejects(credentials.userCredentials(TOKEN), /externalAccess Grokky credential/);
+});
+
 test('without the caller\'s credentials there is nothing to run on', async () => {
   for (reply of [{status: 404}, {status: 200, headers: {'api-error': 'NotFound', 'api-error-code': '404'}},
     {status: 200, body: {dbPassword: 'p'}}])

@@ -13,6 +13,7 @@ from .protocol import (
     BrowserResultCommand,
     ContinueCommand,
     Emit,
+    ExternalAccess,
     JsonObject,
     McpServer,
     Metrics,
@@ -148,9 +149,10 @@ class Heartbeat:
 
 class Session:
     def __init__(self, emit: Emit, provider: Provider, homes: str, store: hermes.SessionStore,
-                 registry: hermes.ToolRegistry, spillover: str) -> None:
+                 registry: hermes.ToolRegistry, spillover: str, access: ExternalAccess) -> None:
         self.emit = emit
         self.provider = provider
+        self.access = access
         self.homes = homes
         self.store = store
         self.registry = registry
@@ -194,7 +196,9 @@ class Session:
             return {'action': 'block', 'message': 'No turn is in progress.'}
         args = args or {}
         self.emit({'type': 'tool_start', 'name': tool_name, 'args': args})
-        why = guard.violation(tool_name, args, t.user_dir, self.homes, self.spillover) or \
+        # Whatever the model called and whatever toolsets the turn listed: the tool list is not the policy.
+        why = guard.external_violation(tool_name, self.access, self.view_tools) or \
+            guard.violation(tool_name, args, t.user_dir, self.homes, self.spillover) or \
             t.approvals.check(tool_name, args)
         if why:
             return {'action': 'block', 'message': why}
@@ -366,7 +370,8 @@ class Session:
 
     def _toolsets(self) -> list[str]:
         missing = {browser_tools.VIEW_TOOLSET: not self.view_tools, MCP_TOOLSET: not self.mcp}
-        return [t for t in MODE_TOOLSETS[self.mode] if not missing.get(t)]
+        restricted = guard.restricted_toolsets(self.access)
+        return [t for t in MODE_TOOLSETS[self.mode] if not missing.get(t) and t not in restricted]
 
     def _set_view_tools(self, specs: list[hermes.ToolSpec]) -> bool:
         if specs == self.view_specs:

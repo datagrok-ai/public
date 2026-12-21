@@ -104,7 +104,7 @@ async function spawnProcess(credentials: ProviderCredentials, reload?: ParkedSes
   for (const f of reload ? fs.readdirSync(home).filter((n) => !SESSION_STATE.test(n)) : [])
     fs.rmSync(path.join(home, f), {recursive: true, force: true});
   fs.mkdirSync(home, {recursive: true, mode: 0o700});
-  const proc = spawnAgent(home, !reload, credentials.values);
+  const proc = spawnAgent(home, !reload, credentials);
   const tag = path.basename(home).slice(0, 8);
   const p: AgentProcess = {
     proc, home, credentials, ready: Promise.resolve(), started: false, disposed: false, turns: 0, turn: null,
@@ -181,15 +181,15 @@ async function spawnProcess(credentials: ProviderCredentials, reload?: ParkedSes
 /** An agent process in its own home, sent its init command. The credentials go over stdin, never the environment,
  * which every tool the agent runs inherits. The cwd is root-owned, so a stray relative path never lands in runtime
  * state. */
-function spawnAgent(home: string, warm: boolean, credentials: Record<string, string>): ChildProcessWithoutNullStreams {
+function spawnAgent(home: string, warm: boolean, credentials: ProviderCredentials): ChildProcessWithoutNullStreams {
   const proc = spawn(AGENT_PYTHON, ['-m', 'grokky_agent'], {
     cwd: '/', detached: true,
     env: {PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: home, HERMES_HOME: home, TERM: 'dumb', LANG: 'C.UTF-8',
       PYTHONUNBUFFERED: '1', PYTHONPATH: AGENT_DIR},
   });
   const settings = {homes: HERMES_HOMES, skillsDir: path.join(PLUGIN_DIR, 'skills'),
-    compressionThresholdTokens: COMPRESSION_THRESHOLD_TOKENS, warm};
-  const init: AgentCommand = {type: 'init', credentials, settings};
+    compressionThresholdTokens: COMPRESSION_THRESHOLD_TOKENS, warm, externalAccess: credentials.externalAccess};
+  const init: AgentCommand = {type: 'init', credentials: credentials.values, settings};
   proc.stdin.on('error', () => {});
   proc.stdin.write(JSON.stringify(init) + '\n');
   return proc;
