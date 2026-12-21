@@ -23,6 +23,7 @@ class BedrockProvider(Provider):
 
     def routes(self, credentials: Credentials) -> dict[ApiMode, Route]:
         host = self.base_url(credentials)
+        self.gateway = host is not None
         self.region = credentials.get('region') or ('us-east-1' if host else '')
         if not REGION.fullmatch(self.region):
             raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
@@ -47,5 +48,10 @@ class BedrockProvider(Provider):
                 'base_url': f'https://bedrock-runtime.{self.region}.amazonaws.com', 'api_key': 'aws-sdk'}
 
     def error_hint(self, status: int | None) -> str:
+        if status not in (401, 403):
+            return ''
+        if self.gateway:
+            return (' (check the apiKey Grokky credential: an Amazon Bedrock API key, or the key of the gateway at '
+                    'baseUrl)')
         return (' (check the apiKey and region Grokky credentials: a Bedrock API key works only in the region it '
-                'was created in, and only for the models its IAM user may invoke)') if status in (401, 403) else ''
+                'was created in, and only for the models its IAM user may invoke)')
