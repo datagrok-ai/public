@@ -699,6 +699,13 @@ category('DataFrame: ColumnList', () => {
     expect(typeof(df.get('newColumnVirtual', 1)), 'number');
   });
 
+  test('addNewVirtual bigint', async () => {
+    const df = DG.DataFrame.create(3);
+    const col = df.columns.addNewVirtual('newColumnVirtual', (i) => BigInt(i * 10), DG.TYPE.BIG_INT);
+    expect(col.stats.max, 20);
+    expect(col.stats.avg, 10);
+  });
+
   test('byIndex', async () => {
     const df = createDf2();
     expect(df.columns.byIndex(1).getRawData().toString(), '1,4,2,3');
