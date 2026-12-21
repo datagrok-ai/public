@@ -51,11 +51,11 @@ def knn_train(
 #language: python
 #input: blob model
 #input: dataframe df
-#input: string nameskeys [Original features' names]
-#input: string namesvalues [New features' names]
+#input: string nameskeys {optional: true} [Original features' names]
+#input: string namesvalues {optional: true} [New features' names]
 #output: dataframe data_out
 @app.task(name='knn_apply', bind=True, base=DatagrokTask)
-def knn_apply(self, model: bytes, df: pd.DataFrame, nameskeys: str, namesvalues: str) -> pd.DataFrame:
+def knn_apply(self, model: bytes, df: pd.DataFrame, nameskeys: str = None, namesvalues: str = None) -> pd.DataFrame:
     return PyKNNApply(model, df, nameskeys, namesvalues)
 
 
