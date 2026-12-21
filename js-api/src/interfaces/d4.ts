@@ -1348,8 +1348,6 @@ export interface IGridSettings {
 
   cellTextColor: number;
 
-  currentCellTextColor: number;
-
   rowHeaderBackColor: number;
 
   /** true: colors are scaled based on the global min/max in all numerical columns
