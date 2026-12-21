@@ -74,8 +74,8 @@ export interface PanelSection {
 
 /* A context panel is built by the platform, not under a view: no u2 owner is building, and the platform drops its
    DOM unannounced. Without an `owner`, each panel gets a root scope of its own, disposed once its panel has been on
-   the page and left it (checked as the next one is built, so one still shown, or not attached yet, is kept; the last one
-   built lives until another is, by design: a leak report on a page with one panel counts it). */
+   the page and left it (checked as the next one is built, so one still shown, or not attached yet, is kept; the
+   last one built lives until another is, by design: a leak report on a page with one panel counts it). */
 let loose: {scope: Scope, root: HTMLElement, seen: boolean, born: number}[] = [];
 function panelScope(root: HTMLElement): Scope {
   const kept: typeof loose = [];
