@@ -24,27 +24,6 @@ NOT_APPROVED = ('The user has not approved this in the current turn. Repeat the 
                 'cannot be done here.')
 
 
-# Under restricted external access only these run, the Datagrok MCP tools and the view tools (both act inside
-# Datagrok), and the tools the allowedExternalTools credential names. Anything else is refused: web search and
-# reading, the terminal, and any tool missing here, such as one a Hermes upgrade adds.
-INTERNAL_TOOLS = {'read_file', 'write_file', 'patch', 'search_files', 'skills_list', 'skill_view', 'skill_manage',
-                  'datagrok_exec', 'datagrok_verify', 'datagrok_show_entities', 'AskUserQuestion'}
-
-
-def allowed_external_tools(credentials: dict[str, str]) -> set[str] | None:
-    """The external tools a session may use; None when external access is not restricted."""
-    if credentials.get('externalAccess') != 'restricted':
-        return None
-    return set(re.split(r'[\s,]+', credentials.get('allowedExternalTools', ''))) - {''}
-
-
-def external_violation(tool: str, allowed: set[str] | None, view_tools: list[str]) -> str | None:
-    if allowed is None or tool in INTERNAL_TOOLS or tool in allowed or tool in view_tools or \
-            tool.startswith('mcp__datagrok__'):
-        return None
-    return f'{tool} is turned off: the administrator does not let the assistant send data outside the organization.'
-
-
 class Approvals:
     """The MCP server's confirm token is a hash of the op's arguments that never expires, so the model could reuse
     one the user declined. A token is spendable once, and only after the user approved the confirmation card that

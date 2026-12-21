@@ -40,10 +40,5 @@ export async function userCredentials(token?: string): Promise<ProviderCredentia
   }
   if (!Object.keys(values).length)
     throw new Error(NOT_SET);
-  // GROKKY_EXTERNAL_ACCESS=restricted holds for every user. An invalid value fails the turn rather than open access.
-  if (process.env.GROKKY_EXTERNAL_ACCESS === 'restricted')
-    values.externalAccess = 'restricted';
-  if (!['open', 'restricted'].includes(values.externalAccess ?? 'open'))
-    throw failed('externalAccess must be open or restricted');
   return providerCredentials(values);
 }

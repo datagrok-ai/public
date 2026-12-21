@@ -233,6 +233,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       effort: fullPromptTurn ? 'high' : undefined,
       cwd: userDir || WORKSPACE, userDir, resumeExpected: data.resumeExpected,
       outputSchema: data.outputSchema, clientTools: data.clientTools, mode,
+      restricted: data.restrictExternalAccess === true,
       datagrokMcp: mcpUrl ? {url: mcpUrl, headers: {
         ...(data.apiKey ? {'x-user-api-key': data.apiKey, 'Authorization': data.apiKey} : {}),
         ...(apiUrl ? {'x-datagrok-api-url': apiUrl} : {}),

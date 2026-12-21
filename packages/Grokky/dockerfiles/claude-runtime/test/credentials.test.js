@@ -36,14 +36,6 @@ test('a gateway\'s headers, key header and model alias come along', async () => 
     apiKeyHeader: 'api-key', 'header.X-Team': 'chem'});
 });
 
-test('external access comes with the credentials, and an invalid value fails them', async () => {
-  reply = {status: 200, body: {apiKey: 'k', externalAccess: 'restricted', allowedExternalTools: 'web_search'}};
-  assert.deepEqual((await credentials.userCredentials(TOKEN)).values,
-    {apiKey: 'k', externalAccess: 'restricted', allowedExternalTools: 'web_search'});
-  reply = {status: 200, body: {apiKey: 'k', externalAccess: 'yes'}};
-  await assert.rejects(credentials.userCredentials(TOKEN), /externalAccess must be open or restricted/);
-});
-
 test('without the caller\'s credentials there is nothing to run on', async () => {
   for (reply of [{status: 404}, {status: 200, headers: {'api-error': 'NotFound', 'api-error-code': '404'}},
     {status: 200, body: {dbPassword: 'p'}}])

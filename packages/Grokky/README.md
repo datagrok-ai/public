@@ -44,12 +44,6 @@ and a gateway whose TLS certificate a public authority did not issue.
 
 ## External access
 
-Set the `externalAccess` credential to `restricted` to keep the assistant from sending data outside the organization;
-`GROKKY_EXTERNAL_ACCESS=restricted` on the `grokky-claude-runtime` container does it for every user. The model
-endpoint and Datagrok's own tools and documentation keep working. Web search, web page reading, shell commands and
-any tool Grokky does not know are refused, except those `allowedExternalTools` names (e.g. `web_search, terminal`).
-
-- Shell commands can reach any host: name `terminal` only when the container's network reaches nothing but the
-  model endpoint, Datagrok and `github.com` (the documentation refresh).
-- The assistant acts with the user's own Datagrok rights: what the user can send out through Datagrok (scripts,
-  external connections, `fetchProxy`, the browser) is governed by the platform, not by this setting.
+**Restrict external access** in the plugin's settings turns off web search, web page reading and shell commands, so
+the assistant sends data only to its model and Datagrok. What a user can send out through Datagrok itself (scripts,
+connections, the browser) is governed by the platform.

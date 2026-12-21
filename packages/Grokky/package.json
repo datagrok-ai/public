@@ -30,6 +30,13 @@
   },
   "properties": [
     {
+      "name": "restrictExternalAccess",
+      "description": "Keep the assistant from sending data outside the organization: no web search, web page reading or shell commands",
+      "propertyType": "bool",
+      "defaultValue": "false",
+      "nullable": false
+    },
+    {
       "name": "logPrompts",
       "description": "Log the text of each AI prompt, as an ai-turn-content usage event",
       "propertyType": "bool",

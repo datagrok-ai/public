@@ -199,13 +199,8 @@ The agent's tools are the same in every mode: Hermes' native toolsets `file` (`r
 `patch`, `search_files`), `terminal` (`terminal`, `process_manage`), `skills` (`skills_list`, `skill_view`;
 `skill_manage` is blocked) and `web` (`web_search`, `web_extract`); the browser tools below; and the
 Datagrok MCP server's tools, named `mcp__datagrok__*`, whose results (like the web tools') Hermes hands to
-the model inside its `<untrusted_tool_result>` envelope.
-
-Restricted external access (the `externalAccess` credential, or `GROKKY_EXTERNAL_ACCESS` on the container: see the
-[README](../README.md#external-access)) is enforced in `pre_tool_call`: `guard.external_violation()` refuses every
-tool outside `guard.INTERNAL_TOOLS`, `mcp__datagrok__*` and the view tools, unless `allowedExternalTools` names it,
-whatever the model called. The `web` and `terminal` toolsets are also left out, so the model does not plan with them.
-The image build runs `agent/tests`, which fails when a tool of Grokky's toolsets is not classified.
+the model inside its `<untrusted_tool_result>` envelope. With the `restrictExternalAccess` setting a turn leaves out
+`web` and `terminal`, and `pre_tool_call` refuses any tool outside the turn's own list.
 
 The agent counts model calls and cost per turn, gate revisions and structured-output retries included; at a
 limit the run stops, a call past it is refused before it is sent, and the turn ends in an `error` naming the
@@ -582,7 +577,6 @@ See the [process model](#process-model).
 | `HERMES_READY_TIMEOUT_MS` | 30000 | an agent that has not answered `ready` by then is disposed; its turn errors |
 | `HERMES_COMPRESSION_THRESHOLD_TOKENS` | 160000 | history compression trigger (estimated prompt tokens) |
 | `HERMES_LOG_STDERR` | unset | any value forwards every agent stderr line to the runtime log |
-| `GROKKY_EXTERNAL_ACCESS` | unset | `restricted`: external access is restricted for every user, whatever the credentials say |
 | `DATAGROK_API_URL` | injected by Datlas | the URL user identity is verified against; without it, the first client-supplied URL is trusted (dev only) |
 
 `entrypoint.sh` passes each of these variables through `env -i`, so
