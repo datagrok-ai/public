@@ -3314,10 +3314,6 @@ export interface IScatterPlotSettings {
   /** Applies only to columns with 100+ categories; below that, the column's color coding is used. */
   categoricalColorScheme: Array<number>;
 
-  /** Determines whether the axes should follow the non-precision-related format (such as "money")
-   * set for the corresponding column. */
-  axesUseColumnFormat: boolean;
-
   viewport: string;
 
   /** Controls scatter plot tooltip visibility */
