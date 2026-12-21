@@ -105,7 +105,9 @@ export class Table {
   private cellValues(rowIdx: number): {title?: string, formula?: string, visible?: boolean} {
     if (this.items.isFormulaLine(rowIdx)) {
       const line = this.items.formulaLines[rowIdx];
-      return {title: line.title, formula: line.formula, visible: line.visible};
+      // A title equal to the formula is the default one, shown with plain column names as the form shows it
+      const title = !line.title || line.title === line.formula ? getTitleFromFormula(line.formula ?? '') : line.title;
+      return {title, formula: line.formula, visible: line.visible};
     }
     const region = this.items.at(rowIdx) as DG.AnnotationRegion;
     return {title: region.header, formula: formatAreaFormula(region), visible: !region.hidden};
