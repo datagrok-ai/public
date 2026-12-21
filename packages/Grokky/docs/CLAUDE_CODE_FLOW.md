@@ -200,7 +200,7 @@ The agent's tools are the same in every mode: Hermes' native toolsets `file` (`r
 `skill_manage` is blocked) and `web` (`web_search`, `web_extract`); the browser tools below; and the
 Datagrok MCP server's tools, named `mcp__datagrok__*`, whose results (like the web tools') Hermes hands to
 the model inside its `<untrusted_tool_result>` envelope. With the `restrictExternalAccess` setting a turn leaves out
-`web` and `terminal`, and `pre_tool_call` refuses any tool outside the turn's own list.
+`web`, and `pre_tool_call` refuses any tool outside the turn's own list.
 
 The agent counts model calls and cost per turn, gate revisions and structured-output retries included; at a
 limit the run stops, a call past it is refused before it is sent, and the turn ends in an `error` naming the

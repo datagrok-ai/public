@@ -44,6 +44,7 @@ and a gateway whose TLS certificate a public authority did not issue.
 
 ## External access
 
-**Restrict external access** in the plugin's settings turns off web search, web page reading and shell commands, so
-the assistant sends data only to its model and Datagrok. What a user can send out through Datagrok itself (scripts,
-connections, the browser) is governed by the platform.
+**Restrict external access** in the plugin's settings turns off web search and web page reading, so the assistant
+sends data only to its model and Datagrok. Its shell and the code it runs in the browser stay on: for a hard
+guarantee, also limit the `grokky-claude-runtime` container's outbound network to the model endpoint, Datagrok and
+`github.com` (the documentation refresh).

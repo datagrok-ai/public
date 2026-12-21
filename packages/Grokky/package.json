@@ -31,7 +31,7 @@
   "properties": [
     {
       "name": "restrictExternalAccess",
-      "description": "Keep the assistant from sending data outside the organization: no web search, web page reading or shell commands",
+      "description": "Keep the assistant from sending data outside the organization: no web search or web page reading",
       "propertyType": "bool",
       "defaultValue": "false",
       "nullable": false

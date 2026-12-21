@@ -45,7 +45,7 @@ READ_TOOLSET = 'grokky-read'
 MCP_TOOLSET = f'mcp-{MCP_SERVER}'
 BASE_TOOLSETS = ['file', 'terminal', 'skills', 'web', MCP_TOOLSET]
 # Toolsets that reach third parties: off when the administrator restricts external access.
-EXTERNAL_TOOLSETS = {'web', 'terminal'}
+EXTERNAL_TOOLSETS = {'web'}
 BROWSER_TOOLSETS = [browser_tools.TOOLSET, browser_tools.VIEW_TOOLSET]
 MODE_TOOLSETS: dict[PromptMode, list[str]] = {
     'datagrok': [*BASE_TOOLSETS, *BROWSER_TOOLSETS],
