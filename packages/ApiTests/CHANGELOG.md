@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Object handlers: Added `JS: domain handlers` 'DomainObjectHandler: a command it registers does not break the lookup for other objects'
 * core#1004: Data: Added `DataFrame: ColumnList` 'addNewVirtual bigint': stats of a bigint virtual column whose getter returns JS BigInts
 * core#2629: Grid: Added a test that the string renderer draws a value cell outside a grid
 * Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
