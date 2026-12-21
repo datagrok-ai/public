@@ -20,28 +20,24 @@ inner join event_types et on e.event_type_id = et.id
 left join users_sessions s on e.session_id = s.id
 inner join users u on u.id = s.user_id
 where @date(e.event_time)
-and e.event_time > now() at time zone 'utc' - interval '20 minutes'
-),
-params as (
-  select v.event_id,
-    (array_agg(v.value_uuid) filter (where p.name = 'user'))[1] as user_id,
-    (array_agg(v.value_uuid) filter (where p.name = 'entity'))[1] as entity_id,
-    (array_agg(v.value_uuid) filter (where p.name = 'group'))[1] as group_id
-  from event_parameter_values v
-  join event_parameters p on p.id = v.parameter_id
-  where v.event_id in (select id from res)
-  group by v.event_id
 )
 select res.user, res.source, res.event_time,
-  replace(replace(replace(res.event_description, '@user', coalesce(pu.friendly_name, res.user)),
-    '@entity', coalesce(pe.friendly_name, '@entity')), '@group', coalesce(pg.friendly_name, '@group')) as event_description,
-  res.ugid, res.id
-from res
-join selected_groups sg on res.ugid = sg.id
-left join params p on p.event_id = res.id
-left join users pu on pu.id = p.user_id
-left join entities pe on pe.id = p.entity_id
-left join entities pg on pg.id = p.group_id
+  case when res.event_description like '%@%' and res.event_description not like 'Executing %' then (
+    select string_agg(coalesce(n.name, case when m.t[1] = '@user' then res.user end, m.t[1]), '' order by m.ord)
+    from regexp_matches(res.event_description, '@\w+|[^@]+|@', 'g') with ordinality as m(t, ord)
+    left join lateral (
+      select coalesce(u.friendly_name, g.friendly_name, en.friendly_name, en.name, nullif(v.value, 'null')) as name
+      from event_parameter_values v
+      join event_parameters p on p.id = v.parameter_id
+      left join users u on u.id = v.value_uuid
+      left join groups g on g.id = v.value_uuid
+      left join entities en on en.id = v.value_uuid
+      where v.event_id = res.id and '@' || p.name = m.t[1]
+      limit 1) n on true
+  ) else res.event_description end as event_description, res.ugid, res.id
+from res, selected_groups sg
+where res.ugid = sg.id
+and res.event_time > now() at time zone 'utc' - interval '20 minutes'
 order by res.event_time
 --end
 
