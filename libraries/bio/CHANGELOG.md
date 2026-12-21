@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2407: `calculateIdentity` looked up the reference monomer and the gap in each position column without creating every category (needs the platform's `DG.StringColumn`)
+* core#2407: `calculateIdentity` looked up the reference monomer and the gap in each position column without creating every category; without `DG.StringColumn` (older platforms, virtual columns) as before
 
 ## 6.2.2 (2026-12-11)
 

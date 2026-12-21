@@ -4,6 +4,7 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {categoryIndex} from '../utils/string-categories';
 
 /** Module-level subscriptions for cleanup on re-open. */
 let activeSubscriptions: rxjs.Subscription[] = [];
@@ -227,7 +228,7 @@ export function wireEnrichmentToVolcano(
 function hasDirection(enrichDf: DG.DataFrame, direction: 'Up' | 'Down'): boolean {
   const dirCol = enrichDf.col('Direction');
   if (!dirCol) return false;
-  const cat = (dirCol as DG.StringColumn).getCategoryIndex(direction);
+  const cat = categoryIndex(dirCol, direction);
   return cat >= 0 && (dirCol.getRawData() as Int32Array).includes(cat);
 }
 

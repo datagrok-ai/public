@@ -5,6 +5,7 @@ import {AUTO_LABELS_SELECTION, AUTO_AXES_SELECTION, SCATTER_ROW_LIM, SIZE, COL_N
   NumericArray, LABEL, DIFFERENCE} from './defs';
 import {getParetoMask} from './pareto-computations';
 import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
+import {categoryCount, categoryIndex, categoryReader} from '../string-categories';
 
 export class ParetoFrontViewer extends DG.JsViewer {
   private title: string;
@@ -184,7 +185,8 @@ export class ParetoFrontViewer extends DG.JsViewer {
         const newRaw = colOpt.getRawData();
 
         const prevRaw = resCol.getRawData();
-        const indeces = newCats.map((cat) => (resCol as DG.StringColumn).getCategoryIndex(cat));
+        const prevCats = categoryReader(resCol);
+        const indeces = newCats.map((cat) => prevCats.indexOf(cat));
 
         for (let k = 0; k < this.rowCount; ++k)
           prevRaw[k] = indeces[newRaw[k]];
@@ -215,7 +217,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
 
       if (resCol != null) {
         const prevRaw = resCol.getRawData();
-        const index = (resCol as DG.StringColumn).getCategoryIndex(LABEL.NON_OPT as string);
+        const index = categoryIndex(resCol, LABEL.NON_OPT as string);
 
         for (let k = 0; k < this.rowCount; ++k)
           prevRaw[k] = index;
@@ -485,7 +487,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
       if (col.type !== DG.COLUMN_TYPE.STRING)
         return false;
 
-      return (col as DG.StringColumn).categoryCount === this.rowCount;
+      return categoryCount(col) === this.rowCount;
     }).map((col) => col.name);
   } // getLabelColNames
 } // ParetoFrontViewer

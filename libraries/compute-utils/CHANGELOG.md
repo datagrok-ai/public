@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2407: History: Counted the categories of the metadata columns without creating their strings (needs the platform's `DG.StringColumn`)
+* core#2407: History: Counted the categories of the metadata columns without creating their strings; without `DG.StringColumn` (older platforms, virtual columns) as before
 
 ## 1.48.0 (2026-11-27)
 

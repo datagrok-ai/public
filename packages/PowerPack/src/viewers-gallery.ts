@@ -2,6 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import $ from 'cash-dom';
+import {categoryCount} from './string-categories';
 
 let view: DG.TableView;
 let table: DG.DataFrame;
@@ -60,7 +61,7 @@ const CHARTS_VIEWERS_TEST_DATA: {[key: string] : ViewersTestData} = {
   'Radar': {checkFunc: (table) => table.columns.toList().filter((col) => ['double', 'int']
     .includes(col.type)).length >= 1, tooltip: 'Radar viewer needs at least 1 numerical column'},
   'Sankey': {checkFunc: (table) => table.columns.toList().filter((col) => col.type === 'string' &&
-    (col as DG.StringColumn).categoryCount <= 50).length >= 2 && table.columns.toList().filter((col) => ['double', 'int'].includes(col.type)).length >= 1,
+    categoryCount(col) <= 50).length >= 2 && table.columns.toList().filter((col) => ['double', 'int'].includes(col.type)).length >= 1,
     tooltip: 'Sankey viewer needs at least 2 string columns with less than 50 categories and 1 numerical column'},
   'Sunburst': {checkFunc: (table) => table.columns.toList().length >= 1,
     tooltip: 'Sunburst viewer needs at least 1 column'},

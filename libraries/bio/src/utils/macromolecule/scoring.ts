@@ -5,6 +5,7 @@ import {ISeqSplitted} from '../../utils/macromolecule/types';
 import {splitAlignedSequences} from '../splitter';
 import {GAP_SYMBOL} from './consts';
 import {ISeqHelper} from '../seq-helper';
+import {categoryReader} from '../string-categories';
 
 export enum SCORE {
   IDENTITY = 'identity',
@@ -49,9 +50,10 @@ export function calculateIdentity(reference: ISeqSplitted, positionsDf: DG.DataF
   for (let posIdx = 0; posIdx < numPositions; ++posIdx) {
     const posCol = positionsDf.columns.byIndex(posIdx);
     positionCols[posIdx] = posCol.getRawData() as Uint32Array;
-    positionEmptyCategories[posIdx] = (posCol as DG.StringColumn).getCategoryIndex('');
+    const posCategories = categoryReader(posCol);
+    positionEmptyCategories[posIdx] = posCategories.indexOf('');
     const refM = posIdx < reference.length ? reference.getOriginal(posIdx) : GAP_SYMBOL;
-    categoryIndexesTemplate[posIdx] = (posCol as DG.StringColumn).getCategoryIndex(refM);
+    categoryIndexesTemplate[posIdx] = posCategories.indexOf(refM);
   }
 
   const identityScoresCol = DG.Column.float('Identity', positionsDf.rowCount);

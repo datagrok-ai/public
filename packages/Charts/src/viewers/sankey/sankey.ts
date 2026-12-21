@@ -25,6 +25,7 @@ import {Observable} from 'rxjs';
 import '../../../css/sankey-viewer.css';
 import {MessageHandler, RenderSignals, subscribeToColumnRemoval, unsubscribeAll} from '../../utils/utils';
 import {sankeyStatus} from './sankey-status';
+import {categoryCount} from '../../utils/string-categories';
 
 const MAX_CATEGORIES = 50;
 
@@ -135,7 +136,7 @@ export class SankeyViewer extends DG.JsViewer {
   }
 
   static isCategorical(col: DG.Column | null): col is DG.Column {
-    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && (col as DG.StringColumn).categoryCount <= MAX_CATEGORIES;
+    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && categoryCount(col) <= MAX_CATEGORIES;
   }
 
   strColumnNames(): string[] {
@@ -216,7 +217,7 @@ export class SankeyViewer extends DG.JsViewer {
     const missing = valueCol.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
     const colorCol = this.linkColorColumn();
     const colors = (colorCol?.getRawData() ?? null) as Int32Array | null;
-    const colorCount = (colorCol as DG.StringColumn | null)?.categoryCount ?? 1;
+    const colorCount = colorCol ? categoryCount(colorCol) : 1;
     const links = new Map<number, Link>();
     let negative = false;
     for (const row of this.filter.getSelectedIndexes()) {

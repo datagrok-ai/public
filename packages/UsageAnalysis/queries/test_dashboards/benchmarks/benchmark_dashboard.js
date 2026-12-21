@@ -6,7 +6,9 @@ async function postprocess() {
   let builds = result.col('build_index').categories;
   
   let buildNames = [];
-  let nameCount = result.col('build').categoryCount;
+  // categoryCount: DG.StringColumn; older platforms have only categories
+  let buildCol = result.col('build');
+  let nameCount = buildCol.categoryCount ?? buildCol.categories.length;
   for (var i = 0; i < result.col('build').length && nameCount > buildNames.length; i++) {
     let nm =result.col('build').get(i);
     if (!buildNames.includes(nm)) 

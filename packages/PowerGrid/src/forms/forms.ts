@@ -12,6 +12,7 @@ import {
   SummarySettingsBase
 } from '../sparklines/shared';
 import {GridCellElement, LabelElement, Scene} from './scene';
+import {categoryReader} from '../string-categories';
 
 type ColumnNamesVisibility = 'Auto' | 'Always' | 'Never';
 enum BoolColumnMode {
@@ -56,9 +57,9 @@ function getMaxValueWidth(column: DG.Column): number {
   else if (column.type === DG.TYPE.FLOAT || column.type === DG.TYPE.QNUM)
     return 50;
   else if (column.type === DG.TYPE.STRING) {
-    const strCol = column as DG.StringColumn;
-    if (strCol.categoryCount < 50)
-      return Math.max(...strCol.getCategories().map((v) => v ? v.length : 0)) * 8;
+    const categories = categoryReader(column);
+    if (categories.count < 50)
+      return Math.max(...Array.from({length: categories.count}, (_, i) => categories.get(i)).map((v) => v ? v.length : 0)) * 8;
     return 100;
   }
   return 100;

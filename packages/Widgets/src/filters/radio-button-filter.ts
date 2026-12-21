@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 
 import $ from 'cash-dom';
 import '../styles/widgets.css';
+import {categoryOf} from '../string-categories';
 
 /**
  * Single-option categorical filter that demonstrates the concept of collaborative filtering:
@@ -69,7 +70,7 @@ export class RadioButtonFilter extends DG.Filter {
     $(this.root).empty();
 
     for (let i = 0; i < Math.min(20, this.column!.categories.length); i++) {
-      const category = this.column!.getCategory(i);
+      const category = categoryOf(this.column!, i);
       const id = `rb_${this.buttonId++}`;
       const radioButon = $(`<input type="radio" id="${id}" name="${name}" data-category-id="${i}">`)
         .on('change', () => this.dataFrame!.rows.requestFilter());

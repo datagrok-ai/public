@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import * as tf from '@tensorflow/tfjs';
 import * as JsZip from 'jszip';
 import { base64StringToArrayBuffer } from '@tensorflow/tfjs-core/dist/io/io_utils';
+import {categoryReader} from './string-categories';
 
 export type activations = 'elu'|'hardSigmoid'|'linear'|'relu'|'relu6'|'selu'|'sigmoid'
   |'softmax'|'softplus'|'softsign'|'tanh'|'swish'|'mish';
@@ -16,9 +17,10 @@ export function processFeatures(dataframe: DG.DataFrame) {
         if (col.type === DG.TYPE.STRING) {
           //TODO: convert to one-hot and spread across different columns
           //if it's binary, use binary instead of one-hot
-          const strCol = col as DG.StringColumn;
-          val = strCol.getCategoryIndex(val);
-          const categoryCount = strCol.categoryCount;
+          // as categories.findIndex((cat) => cat === val) did: no category is null
+          const categories = categoryReader(col);
+          val = val == null ? -1 : categories.indexOf(val);
+          const categoryCount = categories.count;
           if (categoryCount > 2) {
             for (let j = 0; j < categoryCount; j++) {
               array2d[i].push(val === j ? 1 : 0);
@@ -35,13 +37,13 @@ export function processFeatures(dataframe: DG.DataFrame) {
 export function processLables(column: DG.Column): tf.Tensor2D {
   let labels: number[] | tf.Tensor = [];
   if (column.type === DG.TYPE.STRING) {
-    const strCol = column as DG.StringColumn;
+    const categories = categoryReader(column);
     labels = tf.tensor1d(column.toList().map(
-      (value) => strCol.getCategoryIndex(value)
+      (value) => value == null ? -1 : categories.indexOf(value)
     ), 'float32');
     // if column contains more than 2 categories, make one-hot vectors from it
-    if (strCol.categoryCount > 2) {
-      labels = tf.oneHot(labels, strCol.categoryCount);
+    if (categories.count > 2) {
+      labels = tf.oneHot(labels, categories.count);
     } else {
       labels = labels.reshape([column.length, 1]);
     }

@@ -4,6 +4,7 @@ import * as d3 from 'd3';
 
 import cloud from 'd3-cloud';
 import $ from 'cash-dom';
+import {categoryCount} from '../../../utils/string-categories';
 
 
 export class WordCloudViewer extends DG.JsViewer {
@@ -40,7 +41,7 @@ export class WordCloudViewer extends DG.JsViewer {
     if (this.testColumns()) {
       // Find a string column with the smallest number of unique values
       this.strColumnName = this.strColumns.reduce((prev: DG.Column, curr: DG.Column) =>
-        (prev as DG.StringColumn).categoryCount < (curr as DG.StringColumn).categoryCount ? prev : curr).name;
+        categoryCount(prev) < categoryCount(curr) ? prev : curr).name;
     }
 
     this.subs.push(DG.debounce(this.dataFrame.selection.onChanged, 50).subscribe((_) => this.render()));
