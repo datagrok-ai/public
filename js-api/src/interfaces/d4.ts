@@ -3338,8 +3338,6 @@ export interface IScatterPlotSettings {
   /** Delay in milliseconds before showing row tooltip */
   tooltipDelay: number;
 
-  rowGroupTooltip: string;
-
   /** If true, *X Axis Height* and *Y Axis Width* are calculated automatically to fit the required precision.
    * If false, the specified *X Axis Height* and *Y Axis Width* properties are used. */
   autoAxisSize: boolean;
