@@ -152,8 +152,6 @@ export interface IBarChartSettings {
 
   barBorderLineMouseOverColor: number;
 
-  barBorderLineFilteredColor: number;
-
   barBorderLineColor: number;
 
   /** Color of the error bars. */
