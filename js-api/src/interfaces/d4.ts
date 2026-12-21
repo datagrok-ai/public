@@ -2022,8 +2022,6 @@ export interface ILineChartSettings {
    * Requires *Multi Axis* to be enabled. */
   addYColumnsToLegend: boolean;
 
-  autoAdjustMultiAxisLegendPosition: boolean;
-
   /** Enables lasso region drawing mode (instead of polygon drawing default one). */
   lassoTool: boolean;
 
