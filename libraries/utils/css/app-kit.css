@@ -1,0 +1,33 @@
+/* app-kit.ts: notes, answers and context panels shared by apps, on the platform's variables (u2's --dg-* tokens).
+   --dg-app-muted: the quiet text (labels, subtitles), its own so an app can retune it in one place. */
+
+/* a note, its dot on the text's first line */
+.dg-app-note { display: flex; gap: var(--dg-space-s, 4px); align-items: flex-start; line-height: 1.45; }
+.dg-app-note > .dg-app-note-dot { flex: 0 0 auto; margin-top: 0.45em; }
+
+/* an answer, its tone the left border */
+.dg-app-verdict { margin: 10px 0 2px; padding: 8px 10px; background: var(--dg-grey-1, #f2f2f5);
+  border-left: 3px solid var(--dg-grey-4, #9497a0); border-radius: 2px; }
+.dg-app-verdict.dg-app-ok { border-left-color: var(--dg-green-2, #3cb173); }
+.dg-app-verdict.dg-app-warn { border-left-color: var(--dg-orange-2, #ffa24a); }
+.dg-app-verdict.dg-app-bad { border-left-color: var(--dg-red-3, #eb6767); }
+.dg-app-verdict-head { font-weight: 500; }
+.dg-app-verdict-sub { color: var(--dg-grey-4, #9497a0); font-weight: 400; }
+
+/* facts: labels and values, a long label wrapping within 60% */
+.dg-app-facts { display: grid; grid-template-columns: fit-content(60%) minmax(0, 1fr); gap: 4px 12px; margin: 8px 0; }
+.dg-app-facts > dt { color: var(--dg-app-muted, #7d8792); }
+.dg-app-facts > dd { margin: 0; }
+.dg-app-lines { display: flex; flex-direction: column; gap: 4px; }
+
+/* an object's context panel */
+.dg-app-panel { padding: 8px 12px 10px; }
+.dg-app-panel-title { margin: 0; }
+.dg-app-panel-subtitle { color: var(--dg-app-muted, #7d8792); }
+
+/* a word that acts, and a term explained on hover: dotted underlined; the link sits above a card's own click area
+   (position and z-index), so a click on it is the link's */
+a.dg-app-hint-link { color: inherit; text-decoration: underline dotted var(--dg-grey-4, #9497a0);
+  text-underline-offset: 3px; position: relative; z-index: 1; }
+a.dg-app-hint-link.dg-app-hint-short { white-space: nowrap; }
+.dg-app-term { text-decoration: underline dotted var(--dg-grey-4, #9497a0); text-underline-offset: 3px; cursor: help; }

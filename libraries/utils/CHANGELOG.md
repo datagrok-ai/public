@@ -2,6 +2,7 @@
 
 ## v.next
 
+* app-kit: Added `noteLine`, `verdict` (an answer with its tone), `factList`, `textLines`, `objectPanel` (an object's context panel), `hintLink`, `term`, `pValue` and `pSaid`, so apps' notes, answers and context panels look and read alike; styled by `css/app-kit.css`, built on `@datagrok-libraries/u2` (an optional peer, needed only by app-kit)
 * core#2644: `ensureContainerRunning` fails with `Container <name> is not deployed on this server` when no container matches, instead of a `TypeError` reading `status`
 * color: Added `categoryColors`: one colour per category for an app's viewers, grids and chips. A reference category (a control group) is slate and muted ones are grey; the rest take palette hues, its greys skipped, that do not depend on the order listed. The user's own colours win
 * color: Added `categorySlots` and `slotsAfter`: the places in the palette an app keeps, so a category keeps its colour across sessions, renames and additions; `paletteHue` gives the hue at a place
