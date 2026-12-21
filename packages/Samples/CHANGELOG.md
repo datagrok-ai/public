@@ -10,6 +10,7 @@
 * [public#4787](https://github.com/datagrok-ai/public/issues/4787): PyKNN shows "Variable not found" balloons and a wrong Metric default in Train Model
 * [public#4788](https://github.com/datagrok-ai/public/issues/4788): PyKNN Apply fails on rows with missing values
 * core#2797: Fixed the Predictive Model SVM sample dropping features whose names contain the target column name
+* [public#5057](https://github.com/datagrok-ai/public/issues/5057): Forge: PyKNN training fails with "nameskeys: Value not defined"
 
 ## 1.6.0 (2026-11-27)
 
