@@ -23,13 +23,11 @@ class BedrockProvider(Provider):
 
     def routes(self, credentials: Credentials) -> dict[ApiMode, Route]:
         host = self.base_url(credentials)
-        region = credentials.get('region') or ''
-        if host is None:
-            if not REGION.fullmatch(region):
-                raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
-                                    'key was created in, such as us-east-1')
-            host = f'https://bedrock-runtime.{region}.amazonaws.com'
-        self.region = region if REGION.fullmatch(region) else 'us-east-1'
+        self.region = credentials.get('region') or ('us-east-1' if host else '')
+        if not REGION.fullmatch(self.region):
+            raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
+                                'key was created in, such as us-east-1')
+        host = host or f'https://bedrock-runtime.{self.region}.amazonaws.com'
         return {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
                 'codex_responses': Route(self.endpoint(host + '/openai/v1')),
                 'bedrock_converse': Route(self.endpoint(host))}
