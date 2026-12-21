@@ -7,9 +7,6 @@ import {UaToolbox} from '../ua-toolbox';
 import {loadUsers, setupUserIconRenderer, showEventDetails} from '../utils';
 import '../../css/usage_analysis.css';
 
-const filters = ui.box();
-filters.classList.add('ua-filters');
-
 const filtersStyle = {
   columnNames: ['source', 'user', 'event_time'],
 };
@@ -31,6 +28,8 @@ export class LogView extends UaView {
 
   async initViewers(path?: string): Promise<void> {
     const users = await loadUsers();
+    const filters = ui.box();
+    filters.classList.add('ua-filters');
 
     const logViewer = new UaFilterableQueryViewer({
       filterSubscription: this.uaToolbox.filterStream,
@@ -49,7 +48,7 @@ export class LogView extends UaView {
           'allowBlockSelection': false,
           'showCurrentCellOutline': false,
         });
-        filters.append(DG.Viewer.filters(t, filtersStyle).root);
+        filters.replaceChildren(DG.Viewer.filters(t, filtersStyle).root);
 
         viewer.columns.setOrder(['source', 'user', 'event_time', 'event_description', 'id']);
         viewer.col('source')!.width = 30;
