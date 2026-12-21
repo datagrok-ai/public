@@ -162,9 +162,7 @@ export function processAutodockResults(autodockResults: DG.DataFrame, table: DG.
   affinityCol.setTag(DG.TAGS.DESCRIPTION, affinityDescription);
   return processedTable;
 }
-/** Sizes the pose and energy columns of the docking results grid and labels failed poses.
- * Sizes are re-applied on render, since a later-loaded Molecule3D renderer resets them;
- * a column the user removed or renamed is skipped. */
+// Re-applied on render: a Molecule3D renderer loaded later resets the sizes.
 export function styleDockingGrid(grid: DG.Grid, poseColName: string, energyColName: string): void {
   const desirableHeight = 100;
   const desirableWidth = 100;
