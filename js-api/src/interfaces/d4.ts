@@ -2022,8 +2022,6 @@ export interface ILineChartSettings {
    * Requires *showTooltip* to be enabled. */
   rowTooltip: string;
 
-  rowGroupTooltip: string;
-
   /** When selected, column names are added to the legend.
    * Requires *Multi Axis* to be enabled. */
   addYColumnsToLegend: boolean;
