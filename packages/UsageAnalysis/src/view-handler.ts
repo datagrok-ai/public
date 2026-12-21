@@ -275,14 +275,17 @@ export class ViewHandler {
     if (saveDuringChangingView)
       this.urlParams.set(key, value);
 
-    const v = this.getCurrentView();
-    this.view.path = `/${ViewHandler.urlName(v)}${v.rout ?? ''}?${params.join('&')}`.toLowerCase();
+    this.view.path = `${this.tabPath()}?${params.join('&')}`.toLowerCase();
   }
 
    updatePath(): void {
-    const v = this.getCurrentView();
     const s = this.view.path.split('?');
     const params = s.length === 2 ? s[1] : null;
-     this.view.path = `/${ViewHandler.urlName(v)}${v.rout ?? ''}${params ? '?' + params : ''}`.toLowerCase();
+     this.view.path = `${this.tabPath()}${params ? '?' + params : ''}`.toLowerCase();
+  }
+
+  private tabPath(): string {
+    const v = this.getCurrentView();
+    return `/${ViewHandler.urlName(v)}${v.rout ?? ''}`;
   }
 }
