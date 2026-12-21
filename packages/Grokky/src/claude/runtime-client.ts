@@ -2,6 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as rxjs from 'rxjs';
 import {AiFeature} from './ai-feature';
 import {TurnLog} from './turn-log';
+import {_package} from '../package';
 
 export enum PromptMode {
   Datagrok = 'datagrok',
@@ -216,6 +217,7 @@ export class ClaudeRuntimeClient {
       ...(options?.taskId ? {taskId: options.taskId} : {}),
       ...(options?.clientTools?.length ? {clientTools: options.clientTools} : {}),
       ...(options?.images?.length ? {images: options.images} : {}),
+      ...(String(_package.settings?.restrictExternalAccess) === 'true' ? {restrictExternalAccess: true} : {}),
     }));
     this._turnLog.start(sessionId, options?.logPrompt);
   }

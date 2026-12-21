@@ -213,6 +213,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
 
     const mode = (Object.keys(FULL_TURN) as PromptMode[]).find((m) => m === data.systemPromptMode) ?? 'datagrok';
     const fullPromptTurn = FULL_TURN[mode];
+    const restricted = data.restrictExternalAccess === true;
     // The visible answer stays until `final` says whether the hidden revision replaces it.
     const onGateBlock = () => {
       if (!isRevising(sid)) {
@@ -229,10 +230,11 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       new GroundingGate(onGateBlock, () => turnText.get(sid) ?? '') : undefined;
 
     const it = runAgentTurn({
-      sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode),
+      sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode, restricted),
       effort: fullPromptTurn ? 'high' : undefined,
       cwd: userDir || WORKSPACE, userDir, resumeExpected: data.resumeExpected,
       outputSchema: data.outputSchema, clientTools: data.clientTools, mode,
+      restricted,
       datagrokMcp: mcpUrl ? {url: mcpUrl, headers: {
         ...(data.apiKey ? {'x-user-api-key': data.apiKey, 'Authorization': data.apiKey} : {}),
         ...(apiUrl ? {'x-datagrok-api-url': apiUrl} : {}),

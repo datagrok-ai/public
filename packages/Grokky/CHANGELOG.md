@@ -2,6 +2,7 @@
 
 ## 1.1.1 (WIP)
 
+* [public#5054](https://github.com/datagrok-ai/public/issues/5054): Setting that prevents sending any data outside the organization
 * Model credentials: Added gateway support: `baseUrl` on the Anthropic, Bedrock and Azure providers (a gateway, an API Management instance or a VPC endpoint), a query in `baseUrl` sent with every request, `header.<name>` credentials sent with every model request, `apiKeyHeader` to send the key in a gateway's own header, and `baseModel`, the model behind a gateway's alias or a deployment's own name
 * Custom provider: The baseUrl credential accepts an http endpoint, not only https
 * [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off

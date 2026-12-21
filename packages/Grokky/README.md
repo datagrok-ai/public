@@ -41,3 +41,10 @@ and a gateway whose TLS certificate a public authority did not issue.
 - Changes reach a user on their next connection (a page reload).
 - Do not set provider credentials on the `grokky-claude-runtime` container: the platform lays them over the package's.
 - `POST /credentials/for/Grokky?group=<group>` saves with **Allow client side** on: turn it off in the dialog.
+
+## External access
+
+**Restrict external access** in the plugin's settings turns off web search and web page reading, so the assistant
+sends data only to its model and Datagrok. Its shell and the code it runs in the browser stay on: for a hard
+guarantee, also limit the `grokky-claude-runtime` container's outbound network to the model endpoint, Datagrok and
+`github.com` (the documentation refresh).
