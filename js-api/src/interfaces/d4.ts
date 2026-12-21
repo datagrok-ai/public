@@ -3787,8 +3787,6 @@ export interface ITileViewerSettings {
    * corresponding category is filtered out) are hidden. */
   showEmptyLanes: boolean;
 
-  cardMarkup: string;
-
   allowDragBetweenLanes: boolean;
 
   /** Whether the form auto-generates whenever columns change */
