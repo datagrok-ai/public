@@ -1035,8 +1035,6 @@ export interface IDensityPlotSettings {
 export interface IFiltersSettings {
   active: boolean;
 
-  histogramLook: any;
-
   showFilterCountsIndication: boolean;
 
   showFilterIndication: boolean;
