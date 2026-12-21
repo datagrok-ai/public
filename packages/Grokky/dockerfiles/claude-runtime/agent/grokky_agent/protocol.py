@@ -27,18 +27,11 @@ class Limits(TypedDict):
     maxBudgetUsd: float
 
 
-class ExternalAccess(TypedDict):
-    restricted: bool
-    allowedTools: list[str]
-    egressRestricted: bool
-
-
 class Settings(TypedDict):
     homes: str
     skillsDir: str
     compressionThresholdTokens: int
     warm: bool
-    externalAccess: ExternalAccess
 
 
 class InitCommand(TypedDict):

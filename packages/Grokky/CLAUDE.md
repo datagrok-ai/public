@@ -270,8 +270,6 @@ The model provider, key and model are the Grokky package's credentials, per grou
 `service`; for a gateway also `header.<name>`, `apiKeyHeader` and `baseModel` (the model behind an alias). The runtime reads the user's set with the container token of their WebSocket (`src/credentials.ts`);
 it has no other source, so a user without credentials gets an error. Wire formats are classes in `agent/grokky_agent/formats.py`, providers in `agent/grokky_agent/providers/`.
 Claude subscription logins are not supported. Details: [Credentials](docs/CLAUDE_CODE_FLOW.md#credentials).
-The same credentials carry the external access policy (`externalAccess`, `allowedExternalTools`), which the agent's
-tool guard enforces: [External access](docs/CLAUDE_CODE_FLOW.md#external-access).
 
 ## Rebuilding the container images
 

@@ -13,7 +13,7 @@ ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
 
 from pathlib import Path  # noqa: E402
 
-from . import config, hermes, providers, session, skills  # noqa: E402
+from . import config, guard, hermes, providers, session, skills  # noqa: E402
 from .protocol import Command, ContinueCommand, Event, InitCommand, TurnCommand  # noqa: E402
 
 TurnQueue = queue.Queue[tuple[TurnCommand | ContinueCommand, session.Turn]]
@@ -50,7 +50,8 @@ def main() -> int:
     config.write_home(Path(os.environ['HERMES_HOME']), settings,
                       provider.model if provider.model != provider.base_model else None)
     session.current = s = session.Session(emit, provider, settings['homes'], hermes.open_store(),
-                                          hermes.tool_registry(), hermes.spillover_dir(), settings['externalAccess'])
+                                          hermes.tool_registry(), hermes.spillover_dir(),
+                                          guard.allowed_external_tools(init['credentials']))
     hermes.load_plugins()
     if not s.hooks_registered:
         emit({'type': 'fatal', 'message': 'the Grokky plugin did not load'})

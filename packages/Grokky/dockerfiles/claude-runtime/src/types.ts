@@ -1,5 +1,4 @@
 import type {ProviderCredentials} from './credentials';
-import type {ExternalAccess} from './external-access';
 
 // Browser ↔ runtime WebSocket protocol
 
@@ -130,8 +129,7 @@ export type AgentEvent =
 
 export type AgentCommand =
   | {type: 'init'; credentials: Record<string, string>;
-      settings: {homes: string; skillsDir: string; compressionThresholdTokens: number; warm: boolean;
-        externalAccess: ExternalAccess}}
+      settings: {homes: string; skillsDir: string; compressionThresholdTokens: number; warm: boolean}}
   | ({type: 'turn';
       /** The stored Hermes session a reloaded process continues. */
       restore?: string} &

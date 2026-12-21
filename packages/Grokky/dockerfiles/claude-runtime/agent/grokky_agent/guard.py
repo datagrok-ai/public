@@ -1,12 +1,11 @@
-"""Rules on tool calls: per-user paths, the user's approval of a destructive MCP op, and the administrator's external
-access policy. Every agent runs as the same uid, so the path rules are a pattern check over the arguments: defence in
-depth, not isolation."""
+"""Rules on tool calls: per-user paths, and the user's approval of a destructive MCP op. Every agent runs as the same
+uid, so the path rules are a pattern check over the arguments: defence in depth, not isolation."""
 import json
 import os
 import re
 from typing import Any
 
-from .protocol import ExternalAccess, JsonObject
+from .protocol import JsonObject
 
 # The /users root, not a `users` segment inside another path.
 USER_DIR = re.compile(r'(?<![\w.-])/users(?![\w.-])(?:/[\w.-]+)?')
@@ -25,39 +24,25 @@ NOT_APPROVED = ('The user has not approved this in the current turn. Repeat the 
                 'cannot be done here.')
 
 
-# Every tool a session can have, by where its data can go. Under restricted external access only the internal ones
-# run, the terminal's only behind a contained network, and any other only by the administrator's name for it: a tool
-# missing here, such as one a Hermes upgrade adds, is refused.
+# Under restricted external access only these run, the Datagrok MCP tools and the view tools (both act inside
+# Datagrok), and the tools the allowedExternalTools credential names. Anything else is refused: web search and
+# reading, the terminal, and any tool missing here, such as one a Hermes upgrade adds.
 INTERNAL_TOOLS = {'read_file', 'write_file', 'patch', 'search_files', 'skills_list', 'skill_view', 'skill_manage',
                   'datagrok_exec', 'datagrok_verify', 'datagrok_show_entities', 'AskUserQuestion'}
-# The Datagrok MCP server's tools (session.MCP_SERVER).
-DATAGROK_MCP = 'mcp__datagrok__'
-# Shell commands reach any host the container can.
-TERMINAL_TOOLS = {'terminal', 'process_manage'}
-# Third-party services: Hermes' web tools call search vendors' free tiers when no backend is configured.
-EXTERNAL_TOOLS = {'web_search', 'web_extract'}
-# The toolsets left out of a restricted session when none of their tools may run.
-RESTRICTED_TOOLSETS = {'web': EXTERNAL_TOOLS, 'terminal': TERMINAL_TOOLS}
 
 
-def external_allowed(tool: str, access: ExternalAccess, view_tools: list[str]) -> bool:
-    """View tools run in the user's tab, as datagrok_exec does: what the tab can reach is Datagrok's to govern."""
-    return not access['restricted'] or tool in INTERNAL_TOOLS or tool.startswith(DATAGROK_MCP) or \
-        tool in view_tools or tool in access['allowedTools'] or \
-        (tool in TERMINAL_TOOLS and access['egressRestricted'])
-
-
-def external_violation(tool: str, access: ExternalAccess, view_tools: list[str]) -> str | None:
-    if external_allowed(tool, access, view_tools):
+def allowed_external_tools(credentials: dict[str, str]) -> set[str] | None:
+    """The external tools a session may use; None when external access is not restricted."""
+    if credentials.get('externalAccess') != 'restricted':
         return None
-    return (f'{tool} is turned off: the administrator restricts what the assistant may send outside the '
-            "organization. Work with Datagrok's own tools and documentation instead, and tell the user if the "
-            'request needs this tool.')
+    return set(re.split(r'[\s,]+', credentials.get('allowedExternalTools', ''))) - {''}
 
 
-def restricted_toolsets(access: ExternalAccess) -> set[str]:
-    return {name for name, tools in RESTRICTED_TOOLSETS.items()
-            if not any(external_allowed(t, access, []) for t in tools)}
+def external_violation(tool: str, allowed: set[str] | None, view_tools: list[str]) -> str | None:
+    if allowed is None or tool in INTERNAL_TOOLS or tool in allowed or tool in view_tools or \
+            tool.startswith('mcp__datagrok__'):
+        return None
+    return f'{tool} is turned off: the administrator does not let the assistant send data outside the organization.'
 
 
 class Approvals:

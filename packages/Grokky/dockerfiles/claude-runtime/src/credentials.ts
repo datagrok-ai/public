@@ -1,22 +1,16 @@
 import {createHash} from 'node:crypto';
 import {HEADER_CREDENTIAL, PROVIDER_CREDENTIALS, rewriteForDocker} from './constants';
-import {EXTERNAL_ACCESS_CREDENTIALS, externalAccess} from './external-access';
-import type {ExternalAccess} from './external-access';
 
 export const CONTAINER_TOKEN_HEADER = 'x-datagrok-container-token';
 
-/** `id` tells two sets apart without exposing the values. An agent runs under one policy for its whole life, so the
- * policy is part of the set. */
+/** `id` tells two sets apart without exposing the values. */
 export interface ProviderCredentials {
   values: Record<string, string>;
-  externalAccess: ExternalAccess;
   id: string;
 }
 
-export function providerCredentials(values: Record<string, string>,
-  access: ExternalAccess = externalAccess({})): ProviderCredentials {
-  return {values, externalAccess: access,
-    id: createHash('sha256').update(JSON.stringify([Object.entries(values).sort(), access])).digest('hex')};
+export function providerCredentials(values: Record<string, string>): ProviderCredentials {
+  return {values, id: createHash('sha256').update(JSON.stringify(Object.entries(values).sort())).digest('hex')};
 }
 
 const API_URL = process.env.DATAGROK_API_URL && rewriteForDocker(process.env.DATAGROK_API_URL);
@@ -46,6 +40,10 @@ export async function userCredentials(token?: string): Promise<ProviderCredentia
   }
   if (!Object.keys(values).length)
     throw new Error(NOT_SET);
-  const policy = Object.fromEntries(EXTERNAL_ACCESS_CREDENTIALS.map((k) => [k, all[k]]));
-  return providerCredentials(values, externalAccess(policy));
+  // GROKKY_EXTERNAL_ACCESS=restricted holds for every user. An invalid value fails the turn rather than open access.
+  if (process.env.GROKKY_EXTERNAL_ACCESS === 'restricted')
+    values.externalAccess = 'restricted';
+  if (!['open', 'restricted'].includes(values.externalAccess ?? 'open'))
+    throw failed('externalAccess must be open or restricted');
+  return providerCredentials(values);
 }

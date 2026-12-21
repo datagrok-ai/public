@@ -10,8 +10,7 @@
     "lint": "eslint \"src/**/*.ts\"",
     "lint-fix": "eslint \"src/**/*.ts\" --fix",
     "lint:agent": "python3 -m ruff check agent && python3 -m mypy",
-    "test": "tsc && node --test test/*.test.js",
-    "test:agent": "python3 -m unittest discover -s agent/tests -t agent"
+    "test": "tsc && node --test test/*.test.js"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.6",

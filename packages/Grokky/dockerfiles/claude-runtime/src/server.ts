@@ -7,7 +7,7 @@ import {syncUserFiles} from './sync/orchestrator';
 import {userDirs} from './user/user-dir';
 import {startWorkspaceSync} from './sync/workspace';
 import {buildHelpIndex} from './help-index';
-import {WORKSPACE, apiUrlFromMcpUrl, datagrokMcpUrl, rewriteForDocker} from './constants';
+import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
 import {emit} from './stream-filter';
 import type {WsSender} from './stream-filter';
 import {handleMessage, handleAbort, handleInputResponse, handleDisconnect} from './session';
@@ -101,17 +101,14 @@ app.get('/ws', upgradeWebSocket((c) => {
       }
 
       if (data.type === 'sync_user_files') {
-        if (data.mcpServerUrl && data.apiKey) {
+        const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
+        const apiUrl = apiUrlFromMcpUrl(mcpUrl);
+        if (apiUrl && data.apiKey) {
           const scope = data.scope || 'all';
           const packageName = data.packageName;
           console.log(`sync_user_files: scope=${scope}, packageName=${packageName ?? '<none>'}`);
           (async () => {
             try {
-              // Credentials that could not be read restrict: the key goes to no host the browser names.
-              const restricted = (await credentials.catch(() => undefined))?.externalAccess.restricted ?? true;
-              const apiUrl = apiUrlFromMcpUrl(datagrokMcpUrl(data.mcpServerUrl, restricted));
-              if (!apiUrl)
-                throw new Error('no Datagrok API URL to sync from');
               const result = await syncUserFiles(apiUrl, data.apiKey, scope, packageName);
               console.log(`sync_user_files: synced ${result.files.length} file(s) (scope=${scope})`);
               emit(sender, {type: 'sync_status', status: 'done', files: result.files});

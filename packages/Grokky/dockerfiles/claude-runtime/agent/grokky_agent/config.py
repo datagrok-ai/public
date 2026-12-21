@@ -4,7 +4,6 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-from . import guard
 from .protocol import Settings
 
 HERE = Path(__file__).parent
@@ -22,9 +21,6 @@ def write_home(home: Path, settings: Settings, alias: str | None) -> None:
     config['compression']['threshold_tokens'] = settings['compressionThresholdTokens']
     if alias:
         config['auxiliary']['compression'] = {'model': alias}
-    if 'web' in guard.restricted_toolsets(settings['externalAccess']):
-        # A web call that got past the policy then finds no search vendor to send it to.
-        config['web'] = {'keyless_fallback': False}
     # As JSON, which is YAML, a string such as "off" reaches Hermes as a string whatever YAML version it reads.
     (home / 'config.yaml').write_text(json.dumps(config))
     plugins = home / 'plugins'

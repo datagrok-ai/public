@@ -10,8 +10,7 @@ import {markQueryStart, markQueryEnd} from './sync/workspace';
 import {Verifier} from './verify';
 import {GroundingGate, isSmallTalk} from './grounding';
 import {buildSystemPrompt} from './prompts';
-import {WORKSPACE, apiUrlFromMcpUrl, datagrokMcpUrl} from './constants';
-import {allowsTerminal} from './external-access';
+import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
 import {waitForClaim, endTask} from './tasks';
 import {runTurn as runAgentTurn} from './agent/turn';
 import {hasSession, parkSession} from './agent/pool';
@@ -185,9 +184,8 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
     // Reset at once: the browser resends the turn with its transcript, and that one waits for admission.
     if (data.resumeExpected && !hasSession(sid))
       return emit(ws, {type: 'session_reset', sessionId: sid});
+    const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
     const turnCredentials = await credentials;
-    const access = turnCredentials.externalAccess;
-    const mcpUrl = datagrokMcpUrl(data.mcpServerUrl || '', access.restricted);
     // Admission: wait for the celery claim (when the queued route is deployed) — the
     // queue container's concurrency limit is the only cap on concurrent turns.
     if (data.taskId) {
@@ -214,8 +212,6 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
     }
 
     const mode = (Object.keys(FULL_TURN) as PromptMode[]).find((m) => m === data.systemPromptMode) ?? 'datagrok';
-    if (mode === 'bash' && !allowsTerminal(access))
-      throw new Error('Shell commands are off: your administrator restricts the assistant\'s external access.');
     const fullPromptTurn = FULL_TURN[mode];
     // The visible answer stays until `final` says whether the hidden revision replaces it.
     const onGateBlock = () => {
