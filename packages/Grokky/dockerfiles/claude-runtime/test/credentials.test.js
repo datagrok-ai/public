@@ -28,6 +28,14 @@ test('the container token buys the caller\'s provider credentials, and only thos
   assert.deepEqual(c.values, {provider: 'Azure', apiKey: 'group-key', model: 'claude-x'});
 });
 
+test('a gateway\'s headers, key header and model alias come along', async () => {
+  reply = {status: 200, body: {provider: 'Anthropic', apiKey: 'k', model: 'sonnet-prod', baseModel: 'claude-sonnet-5-5',
+    apiKeyHeader: 'api-key', 'header.X-Team': 'chem', 'header.Empty': '', headerX: 'not a header', dbPassword: 'p'}};
+  const c = await credentials.userCredentials(TOKEN);
+  assert.deepEqual(c.values, {provider: 'Anthropic', apiKey: 'k', model: 'sonnet-prod', baseModel: 'claude-sonnet-5-5',
+    apiKeyHeader: 'api-key', 'header.X-Team': 'chem'});
+});
+
 test('without the caller\'s credentials there is nothing to run on', async () => {
   for (reply of [{status: 404}, {status: 200, headers: {'api-error': 'NotFound', 'api-error-code': '404'}},
     {status: 200, body: {dbPassword: 'p'}}])

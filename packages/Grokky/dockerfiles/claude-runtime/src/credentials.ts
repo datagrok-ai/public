@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {PROVIDER_CREDENTIALS, rewriteForDocker} from './constants';
+import {HEADER_CREDENTIAL, PROVIDER_CREDENTIALS, rewriteForDocker} from './constants';
 
 export const CONTAINER_TOKEN_HEADER = 'x-datagrok-container-token';
 
@@ -34,9 +34,8 @@ export async function userCredentials(token?: string): Promise<ProviderCredentia
   }
   const all: Record<string, unknown> = await res.json().catch(() => Promise.reject(failed('the answer is not JSON')));
   const values: Record<string, string> = {};
-  for (const k of PROVIDER_CREDENTIALS) {
-    const v = all[k];
-    if (typeof v === 'string' && v)
+  for (const [k, v] of Object.entries(all)) {
+    if ((PROVIDER_CREDENTIALS.includes(k) || k.startsWith(HEADER_CREDENTIAL)) && typeof v === 'string' && v)
       values[k] = v;
   }
   if (!Object.keys(values).length)
