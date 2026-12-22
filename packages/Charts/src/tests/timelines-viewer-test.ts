@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 //import $ from 'cash-dom';
 
-import {after, before, category, expect, test} from '@datagrok-libraries/test/src/test';
+import {after, before, category, expect, settled, test} from '@datagrok-libraries/test/src/test';
 import {Subscription} from 'rxjs';
 import {getOptions} from './utils';
 
@@ -68,6 +68,26 @@ category('Timelines', () => {
     expect(options.markerSize, 4);
     expect(options.dateFormat, '{yyyy}-{MM}-{dd}');
     expect(options.showZoomSliders, false);
+  });
+
+  test('Bigint column is not picked by default', async () => {
+    const bigDf = DG.DataFrame.fromColumns([
+      DG.Column.fromBigInt64Array('id', new BigInt64Array([1n, 2n, 3n])),
+      DG.Column.fromStrings('subject', ['s1', 's2', 's3']),
+      DG.Column.fromInt32Array('start', new Int32Array([1, 2, 3])),
+      DG.Column.fromInt32Array('end', new Int32Array([4, 5, 6])),
+    ]);
+    const bigTv = grok.shell.addTableView(bigDf);
+    try {
+      grok.shell.clearLastError();
+      const viewer = bigTv.addViewer(TYPE);
+      await settled(viewer);
+      expect(await grok.shell.lastError ?? '', '');
+      expect(viewer.getOptions().look.splitByColumnName, 'subject');
+    } finally {
+      bigTv.close();
+      grok.shell.closeTable(bigDf);
+    }
   });
 
   // test('Context menu', () => new Promise((resolve, reject) => {
