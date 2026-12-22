@@ -60,14 +60,18 @@ export function createTableView(
   domainsAndColsToCheck: any,
   viewName: string,
   helpUrl: string,
-  createViewHelper: (studyId: string, params: any) => {df: DG.DataFrame, helper?: any,
-    onTableViewAddedFunc?: (tv: DG.TableView) => Promise<any>},
+  createViewHelper: (studyId: string, params: any) => {df?: DG.DataFrame, helper?: any,
+    onTableViewAddedFunc?: (tv: DG.TableView) => Promise<any>, placeholder?: HTMLElement},
   paramsForHelper?: any) {
   let tableView: DG.TableView | DG.View;
   let viewHelper;
   const validator = new ValidationHelper(domainsAndColsToCheck, studyId);
-  if (validator.validate()) {
-    const {helper, df, onTableViewAddedFunc} = createViewHelper(studyId, paramsForHelper);
+  const viewData = validator.validate() ? createViewHelper(studyId, paramsForHelper) : null;
+  if (viewData?.placeholder) { //the data for the table is not available (yet), show the reason instead
+    tableView = DG.View.create();
+    tableView.root.append(viewData.placeholder);
+  } else if (viewData) {
+    const {helper, df, onTableViewAddedFunc} = viewData;
     tableView = DG.TableView.create(df, false);
     viewHelper = helper;
     if (onTableViewAddedFunc)

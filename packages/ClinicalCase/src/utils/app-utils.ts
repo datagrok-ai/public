@@ -506,6 +506,15 @@ async function loadView(study: ClinicalStudy, viewName: string, parentNode: DG.T
   }
   currentOpenedView?.close();
   currentOpenedView = grok.shell.addPreview(view);
+  const openedView = currentOpenedView;
+  //validation view shows progress until results are ready, then the table replaces it if it is still open
+  if (viewName === VALIDATION_VIEW_NAME && !study.validated && !study.validationError) {
+    const sub = study.validationCompleted.subscribe(() => {
+      sub.unsubscribe();
+      if (currentOpenedView === openedView)
+        loadView(study, viewName, parentNode);
+    });
+  }
   //return focus to browse tree to enable keyboard navigation
   const browseTreeRoot = parentNode.root.closest('.d4-tree-view-root');
   (browseTreeRoot as HTMLElement).focus();
