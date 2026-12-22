@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2984: Projects: `grok.dapi.projects.open(name)` prefers the project whose friendly name is exactly `name`, never one that only wraps a connection or another entity; it used to take the first free-text match and could fail with "Can't open project ..."
 * Object handlers: Fixed a command registered with `registerParamFunc` on a `DG.DomainObjectHandler` breaking the context menu of every object with "Null check operator used on a null value"; the handler's `isApplicable` was called without `this`
 * core#2621: Dates: An invalid dayjs (such as `dayjs(null)`) passed to the platform, for example as `ui.input.date` value, becomes null; it used to make a broken date that crashed the date input's calendar with "Invalid argument: NaN"
 * core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
