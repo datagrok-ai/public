@@ -1,6 +1,21 @@
 # Grokky changelog
 
-## 1.1.1 (WIP)
+## 1.1.4 (2026-12-22)
+
+* Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends
+
+## 1.1.3 (2026-12-22)
+
+* Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1
+* [public#4650](https://github.com/datagrok-ai/public/issues/4650): On a 1.28.1 platform, whose `ui.markdown` ignores `sanitize`, replies, Execute plans and the SQL confirmation are parsed with the platform's marked in an inert document, keeping plain markup and web links only, so HTML or `#{...}` markup in model text runs nothing
+* core#2966: Viewers skill: documents the trellis inner viewer options (`innerViewerLook` through `setOptions`)
+
+## 1.1.2 (2026-12-21)
+
+* [public#5054](https://github.com/datagrok-ai/public/issues/5054): Setting that prevents sending any data outside the organization
+* Model credentials: Added gateway support: `baseUrl` on the Anthropic, Bedrock and Azure providers (a gateway, an API Management instance or a VPC endpoint), a query in `baseUrl` sent with every request, `header.<name>` credentials sent with every model request, `apiKeyHeader` to send the key in a gateway's own header, and `baseModel`, the model behind a gateway's alias or a deployment's own name
+
+## 1.1.1 (2026-12-16)
 
 * Custom provider: The baseUrl credential accepts an http endpoint, not only https
 * [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off

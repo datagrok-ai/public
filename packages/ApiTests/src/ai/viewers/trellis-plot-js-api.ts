@@ -71,4 +71,14 @@ category('AI: Viewers: Trellis Plot', () => {
       expect(v.getOptions(true).look.innerViewerLook?.showStatistics, false);
     });
   });
+
+  test('props.innerViewerLook takes the inner viewer options', async () => {
+    await withAttachedViewer<DG.TrellisPlotViewer>(trellisDf(), DG.VIEWER.TRELLIS_PLOT, ATTACH, async (v) => {
+      await settled(v);
+      v.props.innerViewerLook = {bins: 7};
+      const inner = v.getOptions(true).look.innerViewerLook;
+      expect(inner?.['#type'], 'HistogramLook');
+      expect(inner?.bins, 7);
+    });
+  });
 }, {owner: 'agolovko@datagrok.ai'});

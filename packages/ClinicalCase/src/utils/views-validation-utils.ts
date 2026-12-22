@@ -634,6 +634,7 @@ export function getRequiredColumnsByView(studyId: string) {
         'dm': {
           'req': [
             sdtmCols.SUBJECT_ID,
+            studies[studyId].viewsConfig.config[VISITS_VIEW_NAME][TRT_ARM_FIELD],
           ],
         },
       },

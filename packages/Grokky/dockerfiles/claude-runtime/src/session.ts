@@ -10,7 +10,7 @@ import {markQueryStart, markQueryEnd} from './sync/workspace';
 import {Verifier} from './verify';
 import {GroundingGate, isSmallTalk} from './grounding';
 import {buildSystemPrompt} from './prompts';
-import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
+import {WORKSPACE, apiUrlFromMcpUrl, containerMcpUrl} from './constants';
 import {waitForClaim, endTask} from './tasks';
 import {runTurn as runAgentTurn} from './agent/turn';
 import {hasSession, parkSession} from './agent/pool';
@@ -184,7 +184,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
     // Reset at once: the browser resends the turn with its transcript, and that one waits for admission.
     if (data.resumeExpected && !hasSession(sid))
       return emit(ws, {type: 'session_reset', sessionId: sid});
-    const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
+    const mcpUrl = containerMcpUrl(data.mcpServerUrl);
     const turnCredentials = await credentials;
     // Admission: wait for the celery claim (when the queued route is deployed) — the
     // queue container's concurrency limit is the only cap on concurrent turns.
@@ -213,6 +213,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
 
     const mode = (Object.keys(FULL_TURN) as PromptMode[]).find((m) => m === data.systemPromptMode) ?? 'datagrok';
     const fullPromptTurn = FULL_TURN[mode];
+    const restricted = data.restrictExternalAccess === true;
     // The visible answer stays until `final` says whether the hidden revision replaces it.
     const onGateBlock = () => {
       if (!isRevising(sid)) {
@@ -229,10 +230,11 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       new GroundingGate(onGateBlock, () => turnText.get(sid) ?? '') : undefined;
 
     const it = runAgentTurn({
-      sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode),
+      sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode, restricted),
       effort: fullPromptTurn ? 'high' : undefined,
       cwd: userDir || WORKSPACE, userDir, resumeExpected: data.resumeExpected,
       outputSchema: data.outputSchema, clientTools: data.clientTools, mode,
+      restricted,
       datagrokMcp: mcpUrl ? {url: mcpUrl, headers: {
         ...(data.apiKey ? {'x-user-api-key': data.apiKey, 'Authorization': data.apiKey} : {}),
         ...(apiUrl ? {'x-datagrok-api-url': apiUrl} : {}),

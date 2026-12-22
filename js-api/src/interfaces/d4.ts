@@ -152,8 +152,6 @@ export interface IBarChartSettings {
 
   barBorderLineMouseOverColor: number;
 
-  barBorderLineFilteredColor: number;
-
   barBorderLineColor: number;
 
   /** Color of the error bars. */
@@ -577,7 +575,8 @@ export interface IBoxPlotSettings {
 
   linearColorScheme: Array<number>;
 
-  /** Applies only to columns with 100+ categories; below that, the column's color coding is used. */
+  /** Colors the boxes and violins. Applies to the markers only when their color column has 100+ categories;
+   * below that, the column's color coding is used. */
   categoricalColorScheme: Array<number>;
 
   /** Controls box plot tooltip visibility */
@@ -1037,8 +1036,6 @@ export interface IDensityPlotSettings {
 export interface IFiltersSettings {
   active: boolean;
 
-  histogramLook: any;
-
   showFilterCountsIndication: boolean;
 
   showFilterIndication: boolean;
@@ -1350,8 +1347,6 @@ export interface IGridSettings {
 
   cellTextColor: number;
 
-  currentCellTextColor: number;
-
   rowHeaderBackColor: number;
 
   /** true: colors are scaled based on the global min/max in all numerical columns
@@ -1585,8 +1580,8 @@ export interface IHistogramSettings {
   /** If true, split are shown as stacked bins */
   splitStack: boolean;
 
-  /** Spline tension in case multiple histograms are shown.
-   * Requires *Split Column Name* to be set. */
+  /** Spline tension.
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   splineTension: number;
 
   /** Whether the horizontal axis should be zoomed to the range of the visible bins. */
@@ -1598,8 +1593,8 @@ export interface IHistogramSettings {
   /** Bin the values that are in the filter range. */
   binToRange: boolean;
 
-  /** Whether markers should be drown when multiple histograms are shown.
-   * Requires *Split Column Name* to be set. */
+  /** Whether the splines have markers.
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   showMarkers: boolean;
 
   /** Indicates current row as a dot on the horizontal axis */
@@ -1616,7 +1611,7 @@ export interface IHistogramSettings {
   spline: boolean;
 
   /** Whether the area below the spline should be filled with the corresponding color.
-   * Only applicable when *spline* is true and *split* is empty */
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   fillSpline: boolean;
 
   /** Shows distribution lines for each stack or spline category in the histogram (see also **Split** and  **Split Stack**). */
@@ -2024,15 +2019,9 @@ export interface ILineChartSettings {
    * Requires *showTooltip* to be enabled. */
   rowTooltip: string;
 
-  rowGroupTooltip: string;
-
   /** When selected, column names are added to the legend.
    * Requires *Multi Axis* to be enabled. */
   addYColumnsToLegend: boolean;
-
-  autoAdjustMultiAxisLegendPosition: boolean;
-
-  multiAxisLegendPosition: keyof typeof FlexExtendedPosition;
 
   /** Enables lasso region drawing mode (instead of polygon drawing default one). */
   lassoTool: boolean;
@@ -2184,18 +2173,6 @@ export enum AxisTickmarksMode {
 export enum LineInterpolationMode {
   None = 'None',
   Spline = 'Spline',
-}
-
-export enum FlexExtendedPosition {
-  LeftTop = 'LeftTop',
-  LeftCenter = 'LeftCenter',
-  LeftBottom = 'LeftBottom',
-  CenterTop = 'CenterTop',
-  CenterCenter = 'CenterCenter',
-  CenterBottom = 'CenterBottom',
-  RightTop = 'RightTop',
-  RightCenter = 'RightCenter',
-  RightBottom = 'RightBottom',
 }
 
 export interface IMapViewerSettings {
@@ -3318,10 +3295,6 @@ export interface IScatterPlotSettings {
   /** Applies only to columns with 100+ categories; below that, the column's color coding is used. */
   categoricalColorScheme: Array<number>;
 
-  /** Determines whether the axes should follow the non-precision-related format (such as "money")
-   * set for the corresponding column. */
-  axesUseColumnFormat: boolean;
-
   viewport: string;
 
   /** Controls scatter plot tooltip visibility */
@@ -3341,8 +3314,6 @@ export interface IScatterPlotSettings {
 
   /** Delay in milliseconds before showing row tooltip */
   tooltipDelay: number;
-
-  rowGroupTooltip: string;
 
   /** If true, *X Axis Height* and *Y Axis Width* are calculated automatically to fit the required precision.
    * If false, the specified *X Axis Height* and *Y Axis Width* properties are used. */
@@ -3798,8 +3769,6 @@ export interface ITileViewerSettings {
   /** When unchecked, lanes that contain no tiles (for instance, when the
    * corresponding category is filtered out) are hidden. */
   showEmptyLanes: boolean;
-
-  cardMarkup: string;
 
   allowDragBetweenLanes: boolean;
 

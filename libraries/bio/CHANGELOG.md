@@ -3,6 +3,8 @@
 ## v.next
 
 * core#2671: `trees/phylocanvas.ts`: `parseNewick` throws an 'Invalid Newick' error for a ',' or ')' outside of any '(' instead of dereferencing an empty ancestors stack
+* core#991: Renderer backs: `getGridCellColTemp` destroys and drops a back built for another column, as when a query refresh re-binds the grid column to the new table, so hovering no longer throws 'Invalid argument (index): null'
+* core#991: MonomerPlacer: a back destroyed during `init()` no longer subscribes to monomer library and highlight events
 
 ## 6.2.3 (2026-12-18)
 

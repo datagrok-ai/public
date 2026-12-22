@@ -573,6 +573,16 @@ export class MultiPlotViewer extends DG.JsViewer {
     return true;
   }
 
+  /** Rows of the table the plot draws, in the order of its data. */
+  getShownRows(plot: any, table: DG.DataFrame): Set<number> {
+    const indexes = table.filter.getSelectedIndexes();
+    if (!plot.condition)
+      return new Set(indexes);
+    const values = Array.isArray(plot.condition.value) ? plot.condition.value : [plot.condition.value];
+    const conditionCol = table.getCol(plot.condition.field);
+    return new Set(Array.from(indexes).filter((i) => values.includes(conditionCol.get(i))));
+  }
+
   addEchartHandlers() : void {
     if (this.isEchartHandlers) return;
 
@@ -593,23 +603,42 @@ export class MultiPlotViewer extends DG.JsViewer {
     }); // onBrushSelected
 
     this.echart!.on('click', {datatype: 'all'}, (params : any) => {
-      const iPlot : number = this.visibleIndexes[params.componentIndex];
-      const table : DG.DataFrame = this.tables[this.plots[iPlot].tableName];
-      const indexes = table.filter.getSelectedIndexes();
-      table.currentRowIdx = indexes[params.dataIndex];
-      table.selection.handleClick((i) => {
-        if (params.componentType === 'yAxis')
-          return this.plots[iPlot].subjects[this.plots[iPlot].subjBuf[i]] === params.value;
+      // a plot split into several lines has several series on one grid, so series map to plots by grid
+      const visibleIndex : number = params.componentType === 'series' ?
+        this.echartOptions.series[params.componentIndex].gridIndex : params.componentIndex;
+      const iPlot : number = this.visibleIndexes[visibleIndex];
+      const plot = this.plots[iPlot];
+      const table : DG.DataFrame = this.tables[plot.tableName];
+      const yNames = this.utils.getArrayOfColumnNames(plot.y);
+      const categoryCol = table.getCol(yNames[0]);
+      const shownRows = this.getShownRows(plot, table);
+      const byCategory = plot.type === TIMELINES || plot.yType === 'category';
 
-        if (params.componentType === 'series') {
-          if (this.isGroup(params.componentIndex, '')) {
-            return params.value[0] ===
-              this.plots[iPlot].subjects[this.plots[iPlot].subjBuf[i]];
-          } else
-            return params.dataIndex === i;
-        }
-        return false;
-      }, params.event.event);
+      if (params.componentType === 'yAxis') {
+        const category = params.value;
+        table.selection.handleClick((i) => byCategory && shownRows.has(i) && categoryCol.get(i) === category,
+          params.event.event);
+        return;
+      }
+      if (params.componentType !== 'series')
+        return;
+
+      let seriesRows = Array.from(shownRows);
+      if (plot.multiLineFieldIndex && plot.currentCat) {
+        const fields = this.utils.getArrayOfColumnNames(plot.x).concat(yNames, plot.extraFields ?? []);
+        const lineCol = table.getCol(fields[plot.multiLineFieldIndex]);
+        const line = params.value[plot.multiLineFieldIndex];
+        seriesRows = seriesRows.filter((i) => lineCol.get(i) === line);
+      }
+      const row = seriesRows[params.dataIndex];
+      if (row === undefined)
+        return;
+      table.currentRowIdx = row;
+      if (byCategory && this.isGroup(iPlot, '')) {
+        const category = categoryCol.get(row);
+        table.selection.handleClick((i) => shownRows.has(i) && categoryCol.get(i) === category, params.event.event);
+      } else
+        table.selection.handleClick((i) => i === row, params.event.event);
     });
 
     this.echart!.on('mouseover', (params: any) => {
@@ -862,7 +891,7 @@ export class MultiPlotViewer extends DG.JsViewer {
     if (this.echart) {
       this.echart.clear();
       // this.echart.setOption(this.echartOptions, true);
-      setTimeout(() => this.echart!.setOption(this.echartOptions, true), 200);
+      setTimeout(() => this.echart?.setOption(this.echartOptions, true), 200);
     }
   }
 

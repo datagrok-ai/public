@@ -28,6 +28,7 @@ export function getGridCellColTemp<TValue, TBack extends CellRendererBackBase<TV
 
   if (!temp)
     throw new Error(`Grid cell renderer back store (GridColumn or Column) not found.`);
+  CellRendererBackBase.dropStale(temp, tableCol);
   return [gridCol, tableCol, temp];
 }
 
@@ -108,6 +109,16 @@ export abstract class CellRendererBackBase<TValue> extends CellRendererBackStub 
 
   protected toLog(): string {
     return `${this.constructor.name}<${this.viewerId}>`;
+  }
+
+  /** A grid column re-bound to another table (a query refresh) keeps its temp: drops a back of the old column. */
+  static dropStale(temp: Partial<GridCellRendererTemp<unknown>>, tableCol: DG.Column): void {
+    const back = temp.rendererBack;
+    if (back instanceof CellRendererBackBase && back.tableCol && back.tableCol.dart !== tableCol?.dart) {
+      if (!back.destroyed)
+        back.destroy();
+      delete temp.rendererBack;
+    }
   }
 
   protected destroy(): void {

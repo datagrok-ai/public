@@ -235,7 +235,7 @@ export class PackageFunctions {
       {
         name: 'df',
         type: 'dataframe',
-        options: {caption: 'Trajectory', viewer: 'Line chart(multiAxis: "false", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | Grid()'},
+        options: {caption: 'Trajectory', viewer: 'Line chart(multiAxis: "false", autoLayout: "false", showAggrSelectors: "false") | Grid()'},
       },
     ],
   })
