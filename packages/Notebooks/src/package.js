@@ -144,11 +144,14 @@ class NotebookView extends DG.ViewBase {
     this.nbContext = null;
     this.subs.splice(0).forEach((sub) => sub.unsubscribe());
     ui.empty(this.root);
+    // set when the view closes or renders again while this render still waits
+    const rendering = {stale: false};
+    this.subs.push({unsubscribe: () => rendering.stale = true});
     try {
       ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
       await ensureContainer();
       ui.setUpdateIndicator(this.root, true, 'Loading notebook...');
-      await build();
+      await build(rendering);
     } catch (e) {
       ui.empty(this.root);
       this.root.appendChild(ui.divV([
@@ -290,10 +293,10 @@ class NotebookView extends DG.ViewBase {
   }
 
   editMode() {
-    return this.render(() => this.buildEditor());
+    return this.render((rendering) => this.buildEditor(rendering));
   }
 
-  async buildEditor() {
+  async buildEditor(rendering) {
     await this.initNotebook();
 
     this.subs.push(grok.events.onEvent('d4-entity-edited').subscribe((e) => {
@@ -306,6 +309,10 @@ class NotebookView extends DG.ViewBase {
     const metadata = await datagrokMetadata(this.notebook);
     const manager = new ServiceManager({serverSettings: NotebookView.getSettings()});
     await manager.ready;
+    if (rendering.stale) {
+      manager.dispose();
+      return;
+    }
 
     const renderMime = new RenderMimeRegistry({
       initialFactories: initialFactories,
@@ -482,63 +489,8 @@ class NotebookView extends DG.ViewBase {
     return script.join('');
   }
 
-  static getSettings() {
-    const _settings = {
-      baseUrl: 'http://localhost:8080/notebook', // host will be removed, needed only to extract path and use it in proxy request to container
-      mathjaxUrl: 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js',
-      mathjaxConfig: 'TeX-AMS_CHTML-full,Safe',
-    };
-
-    for (const key in _settings) PageConfig.setOption(key, _settings[key]);
-
-    const settings = ServerConnection.defaultSettings;
-
-    settings.fetch = async (info, _) => {
-      const url = new URL(info.url);
-      const path = url.pathname + url.search;
-      const params = {method: info.method, headers: info.headers};
-      if (info.body && info.body instanceof ReadableStream) {
-        const reader = info.body.getReader();
-        const chunks = [];
-        let totalLength = 0;
-
-        while (true) {
-          const {done, value} = await reader.read();
-          if (done) break;
-
-          chunks.push(value);
-          totalLength += value.length;
-        }
-        const bodyBuffer = new Uint8Array(totalLength);
-        let offset = 0;
-        for (const chunk of chunks) {
-          bodyBuffer.set(chunk, offset);
-          offset += chunk.length;
-        }
-
-        params.body = bodyBuffer.buffer;
-      }
-      return await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, path, params);
-    };
-
-    settings.WebSocket = DockerWebSocket;
-
-    settings.baseUrl = PageConfig.getBaseUrl();
-    settings.wsUrl = PageConfig.getWsUrl();
-    settings.token = PageConfig.getToken();
-
-    return settings;
-  }
-}
-
-function createDockerWebSocket(url, _) {
-  const uri = new URL(url);
-  return grok.dapi.docker.dockerContainers.webSocketProxySync(CONTAINER_ID, uri.pathname + uri.search);
-}
-
-const DockerWebSocket = new Proxy(createDockerWebSocket, {
-  construct(target, args) {
-    const ws = target(...args);
+  /** The proxied socket as JupyterLab expects it: open once the proxy reached the container. */
+  static wrapKernelSocket(ws) {
     let connected = false;
     let onopen = null;
     const buffer = [];
@@ -595,6 +547,65 @@ const DockerWebSocket = new Proxy(createDockerWebSocket, {
           return Reflect.get(target, prop);
       },
     });
+  }
+
+  static getSettings() {
+    const _settings = {
+      baseUrl: 'http://localhost:8080/notebook', // host will be removed, needed only to extract path and use it in proxy request to container
+      mathjaxUrl: 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js',
+      mathjaxConfig: 'TeX-AMS_CHTML-full,Safe',
+    };
+
+    for (const key in _settings) PageConfig.setOption(key, _settings[key]);
+
+    const settings = ServerConnection.defaultSettings;
+
+    settings.fetch = async (info, _) => {
+      const url = new URL(info.url);
+      const path = url.pathname + url.search;
+      const params = {method: info.method, headers: info.headers};
+      if (info.body && info.body instanceof ReadableStream) {
+        const reader = info.body.getReader();
+        const chunks = [];
+        let totalLength = 0;
+
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+
+          chunks.push(value);
+          totalLength += value.length;
+        }
+        const bodyBuffer = new Uint8Array(totalLength);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bodyBuffer.set(chunk, offset);
+          offset += chunk.length;
+        }
+
+        params.body = bodyBuffer.buffer;
+      }
+      return await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, path, params);
+    };
+
+    settings.WebSocket = DockerWebSocket;
+
+    settings.baseUrl = PageConfig.getBaseUrl();
+    settings.wsUrl = PageConfig.getWsUrl();
+    settings.token = PageConfig.getToken();
+
+    return settings;
+  }
+}
+
+function createDockerWebSocket(url, _) {
+  const uri = new URL(url);
+  return grok.dapi.docker.dockerContainers.webSocketProxySync(CONTAINER_ID, uri.pathname + uri.search);
+}
+
+const DockerWebSocket = new Proxy(createDockerWebSocket, {
+  construct(target, args) {
+    return NotebookView.wrapKernelSocket(target(...args));
   },
 });
 

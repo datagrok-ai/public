@@ -29,7 +29,7 @@ category('Notebook view', () => {
 
   test('Kernel socket opens on the proxy CONNECTED message', async () => {
     const view = await createView();
-    const settings = (view.constructor as any).getSettings();
+    const notebookView = view.constructor as any;
     view.close();
     // the browser socket the proxy hands out: open as soon as the proxy accepts it, before it dials the container
     const socket: any = new EventTarget();
@@ -40,24 +40,17 @@ category('Notebook view', () => {
       socket.dispatchEvent(event);
       socket.onmessage?.(event);
     };
-    // a new data source on every access: stand in on its class
-    const containers = Object.getPrototypeOf(grok.dapi.docker.dockerContainers);
-    const webSocketProxySync = containers.webSocketProxySync;
-    containers.webSocketProxySync = () => socket;
-    try {
-      const ws = new settings.WebSocket('ws://localhost/notebook/api/kernels/k/channels');
-      const received: string[] = [];
-      let sentWhenOpened: any[] | null = null;
-      ws.onmessage = (e: MessageEvent) => received.push(e.data);
-      ws.onopen = () => sentWhenOpened = [...socket.sent];
-      ws.send('queued');
-      socket.onopen?.(new Event('open'));
-      expect(sentWhenOpened, null, 'the socket opened before the proxy reached the container');
-      receive('CONNECTED');
-      expect(JSON.stringify(sentWhenOpened), JSON.stringify(['queued']), 'queued messages are sent before the socket opens');
-      expect(received.length, 0, 'CONNECTED reached the kernel connection');
-    } finally {
-      containers.webSocketProxySync = webSocketProxySync;
-    }
+    expect(typeof notebookView.wrapKernelSocket, 'function', 'no kernel socket wrapper');
+    const ws = notebookView.wrapKernelSocket(socket);
+    const received: string[] = [];
+    let sentWhenOpened: any[] | null = null;
+    ws.onmessage = (e: MessageEvent) => received.push(e.data);
+    ws.onopen = () => sentWhenOpened = [...socket.sent];
+    ws.send('queued');
+    socket.onopen?.(new Event('open'));
+    expect(sentWhenOpened, null, 'the socket opened before the proxy reached the container');
+    receive('CONNECTED');
+    expect(JSON.stringify(sentWhenOpened), JSON.stringify(['queued']), 'queued messages are sent before the socket opens');
+    expect(received.length, 0, 'CONNECTED reached the kernel connection');
   });
 });
