@@ -27,13 +27,9 @@ export async function demoBio07NoScript(): Promise<void> {
         throw new Error('Data file is empty.');
       df = DG.DataFrame.fromCsv(csv);
     } catch (err: any) {
+      // Without structures there is nothing to show
       grok.shell.warning(`Error reading file '${pdbCsvFn}': ${err.toString()}`);
-      // fallback on empty data
-      const idCol = DG.Column.fromStrings('id', []);
-      const pdbIdCol = DG.Column.fromStrings('pdb_id', []);
-      const pdbCol = DG.Column.fromStrings('pdb', []);
-      pdbCol.semType = DG.SEMTYPE.MOLECULE3D;
-      df = DG.DataFrame.fromColumns([idCol, pdbIdCol, pdbCol]);
+      return;
     }
 
     const view = grok.shell.addTableView(df);
