@@ -33,7 +33,6 @@ import * as DGNS from 'datagrok-api/dg';
 
 import type {ProfileIndex} from './profile-index';
 import type {ColumnContract} from './column-contract';
-import {categoryCount} from '../string-categories';
 
 /** Build the set of source column names that are analysis inputs (never group
  *  keys). subjectId is redundant with SUBJECT; time/concentration vary within a
@@ -157,7 +156,7 @@ export function groupByCandidates(
   const out = carried.filter((nm) => obs.col(nm) !== null);
   if (results.col('ROUTE') !== null && obs.col('ROUTE') !== null && !out.includes('ROUTE')) out.push('ROUTE');
   const clBasis = results.col('CL_BASIS');
-  if (clBasis !== null && categoryCount(clBasis) > 1 && obs.col(routeCodeCol) !== null &&
+  if (clBasis !== null && clBasis.categories.length > 1 && obs.col(routeCodeCol) !== null &&
     !out.includes('CL_BASIS'))
     out.push('CL_BASIS');
   return out;

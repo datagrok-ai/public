@@ -2,7 +2,6 @@
 
 ## v.next
 
-* core#2407: Added data-frame/string-column.js: one category, the count and an index of a string column without creating every distinct string
 * core#2608: ui/viewers/types/markup-eeg.js passes the fetched SVG text, not the fetch Response, to the markup viewer
 * core#2339: Samples: Fixed the table input sample failing when the blank table is picked
 * Added domains/chem samples for the Chem plugin: notations, drawing, properties, descriptors, fingerprints, similarity, search, the chemical engine module and setting, sketchers, reactions (sketcher, rendering, applying, apps), panels, 3D, standardization, SDF, and the analyses

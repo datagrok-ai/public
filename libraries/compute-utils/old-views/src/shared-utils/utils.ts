@@ -10,7 +10,6 @@ import {getColumnName, getVisibleProps, setGridColumnsRendering} from '../../../
 import {Observable} from 'rxjs';
 import {getPropViewers} from '../../../shared-utils/utils';
 import {SYNC_FIELD, SyncFields, syncParams, ValidationRequestPayload} from './consts';
-import {categoryCount} from './string-categories';
 
 export function isInputBase(input: FuncCallInput): input is DG.InputBase {
   const inputAny = input as any;
@@ -100,19 +99,19 @@ export const styleHistoryFilters = (
 
   const columnNames = [
     ...showMetadataColumns &&
-    categoryCount(currentDf.getCol(EXP_COLUMN_NAME)) > 1 ? [EXP_COLUMN_NAME]: [],
+    currentDf.getCol(EXP_COLUMN_NAME).categories.length > 1 ? [EXP_COLUMN_NAME]: [],
     ...showMetadataColumns &&
     (currentDf.col(FAVORITE_COLUMN_NAME)?.categories.length ?? 0) > 1 ?
       [FAVORITE_COLUMN_NAME]: [],
     ...showMetadataColumns ? [STARTED_COLUMN_NAME, COMPLETE_COLUMN_NAME]:[],
     ...showMetadataColumns &&
-    categoryCount(currentDf.getCol(AUTHOR_COLUMN_NAME)) > 1 ? [AUTHOR_COLUMN_NAME]: [],
+    currentDf.getCol(AUTHOR_COLUMN_NAME).categories.length > 1 ? [AUTHOR_COLUMN_NAME]: [],
     ...showMetadataColumns &&
     tagCol.stats.missingValueCount < tagCol.length ? [TAGS_COLUMN_NAME]: [],
     ...showMetadataColumns &&
-    categoryCount(currentDf.getCol(TITLE_COLUMN_NAME)) > 1 ? [TITLE_COLUMN_NAME]: [],
+    currentDf.getCol(TITLE_COLUMN_NAME).categories.length > 1 ? [TITLE_COLUMN_NAME]: [],
     ...showMetadataColumns &&
-    categoryCount(currentDf.getCol(DESC_COLUMN_NAME)) > 1 ? [DESC_COLUMN_NAME]: [],
+    currentDf.getCol(DESC_COLUMN_NAME).categories.length > 1 ? [DESC_COLUMN_NAME]: [],
     ...func && showInputColumns ? getVisibleProps(func)
       .map((key) => {
         const param = func.inputs.find((prop) => prop.name === key) ??

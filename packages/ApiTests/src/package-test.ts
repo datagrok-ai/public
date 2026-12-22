@@ -2,7 +2,6 @@ import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import './dataframe/dataframe';
 import './dataframe/detector';
-import './dataframe/string-column';
 import './dataframe/calculated-columns';
 import './dataframe/calculated-columns-bench';
 import './dataframe/events';

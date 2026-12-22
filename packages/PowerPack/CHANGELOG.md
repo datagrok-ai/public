@@ -2,7 +2,6 @@
 
 ## 1.9.2 (2026-12-17)
 
-* core#2407: Viewers gallery: Counted the categories of string columns without creating every distinct string
 * Dependencies: Restored the npm `overrides` for the exceljs tree (unzipper ^0.12.5, glob ^15.0.5, uuid ^11.1.1), which clear the published dependency tree's unzipper Zip Slip (High) and glob/uuid findings; the bundle is unchanged
 
 ## 1.9.1 (2026-12-17)
