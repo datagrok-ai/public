@@ -185,10 +185,7 @@ function spawnAgent(home: string, warm: boolean, credentials: Record<string, str
   const proc = spawn(AGENT_PYTHON, ['-m', 'grokky_agent'], {
     cwd: '/', detached: true,
     env: {PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: home, HERMES_HOME: home, TERM: 'dumb', LANG: 'C.UTF-8',
-      PYTHONUNBUFFERED: '1', PYTHONPATH: AGENT_DIR,
-      // The organization's CA, which the spawner installs: the model endpoint may be behind it.
-      ...Object.fromEntries(['SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE', 'AWS_CA_BUNDLE', 'NODE_EXTRA_CA_CERTS']
-        .filter((name) => process.env[name]).map((name) => [name, process.env[name]]))},
+      PYTHONUNBUFFERED: '1', PYTHONPATH: AGENT_DIR},
   });
   const settings = {homes: HERMES_HOMES, skillsDir: path.join(PLUGIN_DIR, 'skills'),
     compressionThresholdTokens: COMPRESSION_THRESHOLD_TOKENS, warm};

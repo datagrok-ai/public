@@ -2,7 +2,7 @@
 
 ## v.next
 
-* Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends, and passes the organization's CA certificate to the server and the agents
+* Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends
 
 ## 1.1.3 (2026-12-22)
 
