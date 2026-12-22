@@ -575,7 +575,8 @@ export interface IBoxPlotSettings {
 
   linearColorScheme: Array<number>;
 
-  /** Applies only to columns with 100+ categories; below that, the column's color coding is used. */
+  /** Colors the boxes and violins. Applies to the markers only when their color column has 100+ categories;
+   * below that, the column's color coding is used. */
   categoricalColorScheme: Array<number>;
 
   /** Controls box plot tooltip visibility */
@@ -1580,7 +1581,7 @@ export interface IHistogramSettings {
   splitStack: boolean;
 
   /** Spline tension.
-   * Requires *Spline* to be turned on or *Split Column Name* to be set. */
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   splineTension: number;
 
   /** Whether the horizontal axis should be zoomed to the range of the visible bins. */
@@ -1592,8 +1593,8 @@ export interface IHistogramSettings {
   /** Bin the values that are in the filter range. */
   binToRange: boolean;
 
-  /** Whether markers should be drown when multiple histograms are shown.
-   * Requires *Split Column Name* to be set. */
+  /** Whether the splines have markers.
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   showMarkers: boolean;
 
   /** Indicates current row as a dot on the horizontal axis */
@@ -1610,7 +1611,7 @@ export interface IHistogramSettings {
   spline: boolean;
 
   /** Whether the area below the spline should be filled with the corresponding color.
-   * Only applicable when *spline* is true and *split* is empty */
+   * Requires *Spline* to be turned on or *Split Column Name* to be set; does not apply to stacked bars (*Split Stack*). */
   fillSpline: boolean;
 
   /** Shows distribution lines for each stack or spline category in the histogram (see also **Split** and  **Split Stack**). */
