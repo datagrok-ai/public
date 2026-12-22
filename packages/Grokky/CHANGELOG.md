@@ -1,7 +1,9 @@
 # Grokky changelog
 
-## v.next
+## 1.1.3 (2026-12-22)
 
+* Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1
+* [public#4650](https://github.com/datagrok-ai/public/issues/4650): On a 1.28.1 platform, whose `ui.markdown` ignores `sanitize`, replies, Execute plans and the SQL confirmation are parsed with the platform's marked in an inert document, keeping plain markup and web links only, so HTML or `#{...}` markup in model text runs nothing
 * core#2966: Viewers skill: documents the trellis inner viewer options (`innerViewerLook` through `setOptions`)
 
 ## 1.1.2 (2026-12-21)
