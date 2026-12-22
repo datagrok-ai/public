@@ -59,6 +59,23 @@ function numericDf(name: string, rows: number): DG.DataFrame {
 }
 
 category('Flow: output views', () => {
+  test('an output fed by nothing does not count toward the dashboard output accessor', async () => {
+    const h = await makeView();
+    try {
+      const input = await addNode(h.flow, 'Inputs/Table Input', 0, 0);
+      input.properties['paramName'] = 'src';
+      const out = await addNode(h.flow, 'Outputs/Table Output', 200, 0);
+      out.properties['paramName'] = 'res';
+      await h.flow.addConnectionByKeys(input.id, 'table', out.id, 'table');
+      const loose = await addNode(h.flow, 'Outputs/Value Output', 200, 100);
+      loose.properties['paramName'] = 'result';
+      const count = (h.view as unknown as {flowOutputCount(): number}).flowOutputCount();
+      expect(count, 1, 'only the fed output is declared, so no `.res` accessor');
+    } finally {
+      destroyView(h);
+    }
+  });
+
   test('the strip renders Canvas plus one tab per table output; scalar outputs stay out', async () => {
     const h = await makeView();
     try {

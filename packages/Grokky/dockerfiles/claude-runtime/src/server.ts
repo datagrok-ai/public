@@ -7,7 +7,7 @@ import {syncUserFiles} from './sync/orchestrator';
 import {userDirs} from './user/user-dir';
 import {startWorkspaceSync} from './sync/workspace';
 import {buildHelpIndex} from './help-index';
-import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
+import {WORKSPACE, apiUrlFromMcpUrl, containerMcpUrl} from './constants';
 import {emit} from './stream-filter';
 import type {WsSender} from './stream-filter';
 import {handleMessage, handleAbort, handleInputResponse, handleDisconnect} from './session';
@@ -86,7 +86,7 @@ app.get('/ws', upgradeWebSocket((c) => {
       }
 
       if (data.apiKey && (data.type === 'user_message' || data.type === 'sync_user_files')) {
-        userDirs.ensureDir(data.apiKey, apiUrlFromMcpUrl(rewriteForDocker(data.mcpServerUrl || ''))).catch((e: any) =>
+        userDirs.ensureDir(data.apiKey, apiUrlFromMcpUrl(containerMcpUrl(data.mcpServerUrl))).catch((e: any) =>
           console.warn(`user-dir pre-hook (${data.type}, session ${data.sessionId ?? '?'}):`, e.message));
       }
 
@@ -101,7 +101,7 @@ app.get('/ws', upgradeWebSocket((c) => {
       }
 
       if (data.type === 'sync_user_files') {
-        const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
+        const mcpUrl = containerMcpUrl(data.mcpServerUrl);
         const apiUrl = apiUrlFromMcpUrl(mcpUrl);
         if (apiUrl && data.apiKey) {
           const scope = data.scope || 'all';
