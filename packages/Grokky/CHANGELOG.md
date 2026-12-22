@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## v.next
+
+* core#2966: Viewers skill: documents the trellis inner viewer options (`innerViewerLook` through `setOptions`)
+
 ## 1.1.2 (2026-12-21)
 
 * [public#5054](https://github.com/datagrok-ai/public/issues/5054): Setting that prevents sending any data outside the organization
