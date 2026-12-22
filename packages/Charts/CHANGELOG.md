@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2987: Timelines: Fixed the crash on opening on a table with a bigint column whose name matches a default column
 * [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets
 * core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
 * core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the shown rows of the category, and a click on a point selects its row
