@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2970: The editor stops reconnecting to a kernel the container no longer has, and closes its kernel connection with the view
 * core#2573: Opening a deleted or inaccessible notebook says so instead of failing on an undefined notebook
 * core#2562: A failed notebook conversion reports the HTTP status and the response body instead of an empty error
 * core#1694: Docker: Raised nginx-mainline in the Jupyter image to 1.31.9 or later (nginx2root, CVE-2026-123007)

@@ -372,6 +372,12 @@ class NotebookView extends DG.ViewBase {
       {unsubscribe: () => {
         completer.processMessage(Widget.Msg.BeforeDetach);
         outputStyles.disconnect();
+        // stops the kernel connection and its reconnects; the kernel itself keeps running.
+        // The widget goes first: closing it through the manager would ask to save a dirty notebook again.
+        this.nbContext = null;
+        nbWidget.dispose();
+        docManager.dispose();
+        manager.dispose();
       }},
     );
 
@@ -528,20 +534,27 @@ const DockerWebSocket = new Proxy(createDockerWebSocket, {
   construct(target, args) {
     const ws = target(...args);
     let connected = false;
+    let onopen = null;
     const buffer = [];
+    // The proxy accepts the socket before it dials the container: the socket is open only once the proxy
+    // says CONNECTED. Opening earlier makes JupyterLab reset its reconnect count on every failed attempt.
+    ws.addEventListener('message', (event) => {
+      if (event.data !== 'CONNECTED')
+        return;
+      connected = true;
+      for (const m of buffer)
+        ws.send(m);
+      buffer.length = 0;
+      onopen?.call(ws, new Event('open'));
+    });
     return new Proxy(ws, {
       set(target, prop, value) {
-        if (prop === 'onmessage') {
+        if (prop === 'onopen')
+          onopen = value;
+        else if (prop === 'onmessage') {
           target[prop] = function(event) {
-            if (event.data === 'CONNECTED') {
-              connected = true;
-              if (buffer.length !== 0) {
-                for (const m of buffer)
-                  ws.send(m);
-                buffer.length = 0;
-              }
+            if (event.data === 'CONNECTED')
               return;
-            }
             if (typeof event.data === 'string')
               event = new MessageEvent(event.type, {data: scrubToken(event.data)});
             value(event);
@@ -570,7 +583,9 @@ const DockerWebSocket = new Proxy(createDockerWebSocket, {
             console.log('Calling WebSocket close...');
             return Reflect.apply(target[prop], target, args); // Call close on the actual WebSocket
           };
-        } else
+        } else if (prop === 'onopen')
+          return onopen;
+        else
           return Reflect.get(target, prop);
       },
     });
