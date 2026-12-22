@@ -80,4 +80,31 @@ category('NglGlService', () => {
     await nglSvc.reset();
     expect(nglSvc.errorCount, 0, 'errorCount after reset');
   }, {timeout: 25000});
+
+  test('no WebGL, queued tasks', async () => {
+    const pdbStr = await _package.files.readAsText('samples/1bdq.pdb');
+    const getTask = (name: string): RenderTask<NglGlProps, NglGlAux> => ({
+      name: name,
+      props: {pdb: pdbStr, backColor: DG.Color.fromHtml('#FFFFFF'), width: 300, height: 300},
+      onAfterRender: () => {},
+    });
+    await nglSvc.reset();
+    const getContextOrig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(this: HTMLCanvasElement, type: string, ...args: any[]) {
+      return type.includes('webgl') ? null : getContextOrig.call(this, type, ...args);
+    } as any;
+    try {
+      const consumerId = nglSvc.render(null, getTask('queued1'), 'queued1');
+      nglSvc.render(consumerId, getTask('queued2'), 'queued2');
+      nglSvc.render(consumerId, getTask('queued3'), 'queued3');
+      const otherConsumerId = nglSvc.render(null, getTask('queued4'), 'queued4');
+      await waitUntil(() => !nglSvc.isBusy(consumerId) && !nglSvc.isBusy(otherConsumerId),
+        () => `errorCount: ${nglSvc.errorCount}`, 15000);
+      expect(nglSvc.errorCount, 1, 'queued tasks failed more than once');
+      expect(nglSvc.render(null, getTask('queued5'), 'queued5') !== otherConsumerId, true, 'consumer id reused');
+    } finally {
+      HTMLCanvasElement.prototype.getContext = getContextOrig;
+    }
+    await nglSvc.reset();
+  }, {timeout: 25000});
 });

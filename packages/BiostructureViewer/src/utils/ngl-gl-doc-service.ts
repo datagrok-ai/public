@@ -25,7 +25,7 @@ export class NglGlDocService extends NglGlServiceBase {
 
   private readonly hostDiv: HTMLDivElement;
 
-  /** The browser gave no WebGL context, tasks are dropped until {@link reset} instead of asking for it again */
+  /** The browser gave no WebGL context, tasks are dropped until {@link reset} */
   private webGlUnavailable: boolean = false;
 
   constructor() {
@@ -46,7 +46,7 @@ export class NglGlDocService extends NglGlServiceBase {
 
   public async reset(): Promise<void> {
     if (this.ngl) {
-      // Release the WebGL context now, dispose() does not, and browsers limit the number of live contexts
+      // dispose() does not release the WebGL context, and browsers limit the number of live contexts
       this.ngl.viewer.renderer.forceContextLoss();
       this.ngl.dispose();
       this.ngl = null;
@@ -60,8 +60,7 @@ export class NglGlDocService extends NglGlServiceBase {
   override render(
     consumerId: number | null, task: RenderTask<NglGlProps, NglGlAux>, key?: keyof any, tryCount: number = 0,
   ): number {
-    // Without WebGL no task can render, neither a new one nor the retry of a failed one
-    if (this.webGlUnavailable) return consumerId ?? 0;
+    if (this.webGlUnavailable) return consumerId ?? ++this.consumerCounter;
     return super.render(consumerId, task, key, tryCount);
   }
 
@@ -92,6 +91,8 @@ export class NglGlDocService extends NglGlServiceBase {
         // NGL only logs 'could not initialize renderer', a stage without a renderer throws on any render or dispose
         this.nglDiv.remove();
         this.webGlUnavailable = true;
+        this._queue.length = 0;
+        for (const queuedKey of Reflect.ownKeys(this._queueDict)) delete this._queueDict[queuedKey];
         throw new Error('WebGL is not available, could not create NGL stage.');
       }
       this.ngl = stage;
