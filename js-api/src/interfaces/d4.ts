@@ -1579,8 +1579,8 @@ export interface IHistogramSettings {
   /** If true, split are shown as stacked bins */
   splitStack: boolean;
 
-  /** Spline tension in case multiple histograms are shown.
-   * Requires *Split Column Name* to be set. */
+  /** Spline tension.
+   * Requires *Spline* to be turned on or *Split Column Name* to be set. */
   splineTension: number;
 
   /** Whether the horizontal axis should be zoomed to the range of the visible bins. */
