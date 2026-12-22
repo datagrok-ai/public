@@ -152,8 +152,6 @@ export interface IBarChartSettings {
 
   barBorderLineMouseOverColor: number;
 
-  barBorderLineFilteredColor: number;
-
   barBorderLineColor: number;
 
   /** Color of the error bars. */
@@ -1037,8 +1035,6 @@ export interface IDensityPlotSettings {
 export interface IFiltersSettings {
   active: boolean;
 
-  histogramLook: any;
-
   showFilterCountsIndication: boolean;
 
   showFilterIndication: boolean;
@@ -1349,8 +1345,6 @@ export interface IGridSettings {
   colHeaderMouseOverTextColor: number;
 
   cellTextColor: number;
-
-  currentCellTextColor: number;
 
   rowHeaderBackColor: number;
 
@@ -2024,15 +2018,9 @@ export interface ILineChartSettings {
    * Requires *showTooltip* to be enabled. */
   rowTooltip: string;
 
-  rowGroupTooltip: string;
-
   /** When selected, column names are added to the legend.
    * Requires *Multi Axis* to be enabled. */
   addYColumnsToLegend: boolean;
-
-  autoAdjustMultiAxisLegendPosition: boolean;
-
-  multiAxisLegendPosition: keyof typeof FlexExtendedPosition;
 
   /** Enables lasso region drawing mode (instead of polygon drawing default one). */
   lassoTool: boolean;
@@ -2184,18 +2172,6 @@ export enum AxisTickmarksMode {
 export enum LineInterpolationMode {
   None = 'None',
   Spline = 'Spline',
-}
-
-export enum FlexExtendedPosition {
-  LeftTop = 'LeftTop',
-  LeftCenter = 'LeftCenter',
-  LeftBottom = 'LeftBottom',
-  CenterTop = 'CenterTop',
-  CenterCenter = 'CenterCenter',
-  CenterBottom = 'CenterBottom',
-  RightTop = 'RightTop',
-  RightCenter = 'RightCenter',
-  RightBottom = 'RightBottom',
 }
 
 export interface IMapViewerSettings {
@@ -3318,10 +3294,6 @@ export interface IScatterPlotSettings {
   /** Applies only to columns with 100+ categories; below that, the column's color coding is used. */
   categoricalColorScheme: Array<number>;
 
-  /** Determines whether the axes should follow the non-precision-related format (such as "money")
-   * set for the corresponding column. */
-  axesUseColumnFormat: boolean;
-
   viewport: string;
 
   /** Controls scatter plot tooltip visibility */
@@ -3341,8 +3313,6 @@ export interface IScatterPlotSettings {
 
   /** Delay in milliseconds before showing row tooltip */
   tooltipDelay: number;
-
-  rowGroupTooltip: string;
 
   /** If true, *X Axis Height* and *Y Axis Width* are calculated automatically to fit the required precision.
    * If false, the specified *X Axis Height* and *Y Axis Width* properties are used. */
@@ -3798,8 +3768,6 @@ export interface ITileViewerSettings {
   /** When unchecked, lanes that contain no tiles (for instance, when the
    * corresponding category is filtered out) are hidden. */
   showEmptyLanes: boolean;
-
-  cardMarkup: string;
 
   allowDragBetweenLanes: boolean;
 
