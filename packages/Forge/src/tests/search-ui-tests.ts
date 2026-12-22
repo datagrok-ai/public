@@ -1,6 +1,5 @@
 import * as grok from 'datagrok-api/grok';
 import {category, expect, expectArray, test, waitUntil} from '@datagrok-libraries/test/src/test';
-import {RunInfo} from '../ui/run-info';
 import {SessionRun} from '../ui/runs-panel';
 import {FoundSearch} from '../ui/search-results';
 import {TrainView} from '../ui/train-view';
@@ -49,7 +48,7 @@ category('UI: Best model search', () => {
       }
     }), {timeout: TIMEOUT * 2});
 
-  test('"+" keeps a found row without the search\'s line; a second Find replaces the search\'s rows of Compared ' +
+  test('"+" keeps a found row with the search\'s line; a second Find replaces the search\'s rows of Compared ' +
     'models, keeps the "+" one and releases the replaced ones', async () =>
     withKeptModels({}, async () => {
       const iris = await openIris();
@@ -64,8 +63,7 @@ category('UI: Best model search', () => {
         expect(isDisabled(cards.addButton), false, '"+" is disabled on a found row');
         cards.addButton.click();
         expect(`${cards.pinned[0] === winner} ${cards.isFound(winner)} ${modelTipLine(view, winner)}`,
-          `true false ${RunInfo.headKind(winner) ?? RunInfo.NO_SETTINGS}`,
-          '"+" did not keep the winner with its kind line');
+          `true false ${foundLine}`, '"+" lost the winner\'s origin line');
         expect(isDisabled(cards.addButton), true, '"+" stays enabled on a kept row');
         expect(modelTipLine(view, other), foundLine, '"+" took the other row\'s line');
         await showFound(view, other);

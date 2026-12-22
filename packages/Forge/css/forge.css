@@ -657,8 +657,27 @@ table.forge-settings-table td:first-child {
   margin: 0 0 12px;
 }
 
+/* Insights & Tips, one model's and a comparison's: the bullet under the title's first letter (its 8 px padding), the
+   text and its wrapped lines 16 px right of the bullet. No top margin: the 34 px title centres its line, which leaves
+   8 px under it, and insightsHeight() reads the list without margins. */
 .forge-insights-body > ul {
   margin: 0;
+  padding: 0 0 0 24px;
+  list-style: none;
+}
+
+.forge-insights-body > ul > li {
+  position: relative;
+}
+
+.forge-insights-body > ul > li + li {
+  margin-top: 6px;
+}
+
+.forge-insights-body > ul > li::before {
+  content: '\2022';
+  position: absolute;
+  left: -16px;
 }
 
 /* A viewer or a grid fills its panel under the title, whatever size it was given (the platform gives a box in a div

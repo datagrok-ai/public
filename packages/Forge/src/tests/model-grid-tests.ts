@@ -1,10 +1,12 @@
 import {category, expect, expectArray, test, waitUntil} from '@datagrok-libraries/test/src/test';
+import {NO_NAME} from '../storage/model-fields';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {SearchRecord} from '../training/search';
 import {ModelCards} from '../ui/model-cards';
 import {MAX_MODEL_ROWS, ModelGrid} from '../ui/model-grid';
+import {RunInfo} from '../ui/run-info';
 import {SessionRun} from '../ui/runs-panel';
-import {emptyEngine, sessionRun, unsteadySizes} from './test-data';
+import {emptyEngine, isDisabled, sessionRun, unsteadySizes} from './test-data';
 
 const WAIT_MS = 20000;
 
@@ -244,29 +246,141 @@ category('UI: Compared models', () => {
     'true Comparing 2 models true forge-test-1');
     crumb()?.querySelector<HTMLElement>('.forge-compare-link')?.click();
     expect(compares, 1, 'the link did not ask to compare');
+    cards.rename(a, 'Mine');
+    expect(h2(), 'Mine', 'the heading does not show the row\'s name');
     cards.setComparing({count: 2, verdict: undefined});
     expect(`${crumb() === null} ${h2()}`, 'true Comparing 2 models', 'a breadcrumb while comparing');
   });
 
-  test('ModelCards: labelOf tells same-named models apart by a unique origin, else by run number', async () => {
-    const forest = (number: number, overrides: Partial<SessionRun> = {}) =>
-      sessionRun(number, {engine: emptyEngine('Random Forest'), ...overrides});
-    const found = (number: number) => forest(number, {search: recordOf('best'), settingsStatus: 'Auto-tuned'});
-    const labels = (runs: SessionRun[]) => {
-      const cards = cardsWith(runs);
-      return runs.map((run) => cards.labelOf(run));
-    };
-    const RF = 'Random Forest';
-    expectArray(labels([found(1), forest(2)]), [`${RF} (found)`, RF]);
-    expectArray(labels([forest(1, {settingsStatus: 'Auto-tuned'}), forest(2)]), [`${RF} (tuned)`, RF]);
-    expectArray(labels([forest(1, {search: recordOf('tune')}), forest(2)]), [`${RF} (tuned)`, RF]);
-    expectArray(labels([found(1), forest(3), forest(7)]), [`${RF} (found)`, `${RF} (1)`, `${RF} (2)`]);
-    expectArray(labels([forest(7), forest(3)]), [`${RF} (2)`, `${RF} (1)`]);
-    expectArray(labels([found(5), found(2), forest(3)]), [`${RF} (3)`, `${RF} (1)`, `${RF} (2)`]);
-    expectArray(labels([found(1), forest(2, {settingsStatus: 'Auto-tuned'})]), [`${RF} (found)`, `${RF} (tuned)`]);
-    expectArray(labels([forest(1), scored(2, 0.5)]), [RF, 'forge-test-2']);
+  test('ModelCards: a row is named once when added: the method\'s name, else the smallest free number', async () => {
+    const [a, b, c] = [forest(1), forest(2), forest(3)];
+    const cards = cardsWith([a, b, c]);
+    const names = (runs: SessionRun[]) => runs.map((run) => cards.nameOf(run));
+    expectArray(names([a, b, c]), [RF, `${RF} (1)`, `${RF} (2)`]);
+    cards.unpin(a);
+    expectArray(names([b, c]), [`${RF} (1)`, `${RF} (2)`]);
+    const d = forest(4);
+    cards.pin(d);
+    expect(cards.nameOf(d), RF, 'the free name was not given');
+    const e = found(5);
+    cards.pin(e);
+    expect(cards.nameOf(e), `${RF} (3)`, 'the origin counts in the name');
+  });
+
+  test('ModelCards: found rows\' names: a hidden search\'s row holds its name, a new Find frees its own, "+" keeps ' +
+    'one', async () => {
+    const [rfA, rfB, rfC, rfHand] = [found(1), found(2), found(3), forest(4)];
+    const cards = cardsWith([]);
+    cards.showFound([rfA], 'k1');
+    expect(cards.nameOf(rfA), RF);
+    cards.setSearchKey('k2');
+    cards.pin(rfHand);
+    expect(cards.nameOf(rfHand), `${RF} (1)`, 'a hidden found row\'s name was given again');
+    cards.setSearchKey('k1');
+    expect(cards.rename(rfA, 'Mine'), true);
+    cards.pin(rfA);
+    expect(`${cards.nameOf(rfA)} ${cards.isFound(rfA)}`, 'Mine false', '"+" lost the found row\'s name');
+    cards.showFound([rfB], 'k1');
+    expect(cards.nameOf(rfB), RF);
+    cards.showFound([rfC], 'k1');
+    expect(`${cards.nameOf(rfC)} ${cards.rowRuns.includes(rfB)}`, `${RF} false`,
+      'the replaced row\'s name is not free');
+  });
+
+  test('ModelCards: rename refuses an empty or taken name; the cell edit and the dialog share the rule', async () => {
+    let renames = 0;
+    const cards = cardsWith([scored(1, 0.9), scored(2, 0.8)], () => {}, () => {}, () => {}, () => renames++);
+    const [a, b] = cards.rows.map((r) => r.run);
+    const cellOf = (run: SessionRun) => cards.grid.dataFrame.get('Model', cards.rows.findIndex((r) => r.run === run));
+    expect(cards.renameProblem(a, '  '), NO_NAME);
+    expect(cards.renameProblem(a, cards.nameOf(b)), 'Another model in Compared models has this name.');
+    expect(cards.renameProblem(a, cards.nameOf(a)) === null, true, 'its own name is refused');
+
+    expect(cards.rename(a, '  New '), true);
+    expect(`${cards.nameOf(a)} ${cellOf(a)} ${cards.renamedNameOf(a)} ${renames}`, 'New New New 1');
+    expect(cards.renamedNameOf(b) === undefined, true, 'a row never renamed has a renamed name');
+
+    cards.setCurrent(a);
+    const row = cards.rows.findIndex((r) => r.run === a);
+    cards.grid.dataFrame.set('Model', row, '');
+    cards.editCell(row, '');
+    expect(`${cards.nameOf(a)} ${cellOf(a)}`, 'New New', 'an empty edit was taken or the cell kept it');
+    cards.grid.dataFrame.set('Model', row, cards.nameOf(b));
+    cards.editCell(row, cards.nameOf(b));
+    expect(`${cards.nameOf(a)} ${cellOf(a)} ${renames}`, 'New New 1', 'a taken name was taken or the cell kept it');
+
+    const newer = {...a, number: 9};
+    cards.replacePinned(a, newer);
+    expect(`${cards.nameOf(newer)} ${cards.renamedNameOf(newer)}`, 'New New', 'the row lost its name');
+
+    const dialog = cards.openRenameDialog(newer);
+    try {
+      const ok = dialog.getButton('OK');
+      const input = dialog.input('Name');
+      input.value = '';
+      expect(isDisabled(ok), true, 'OK takes an empty name');
+      input.value = 'X';
+      expect(isDisabled(ok), false, 'OK refuses a free name');
+    } finally {
+      dialog.close();
+    }
+  });
+
+  test('ModelCards: only the current model\'s row is renamed in place, never while comparing', async () => {
+    const cards = cardsWith([scored(1, 0.9), scored(2, 0.8)]);
+    const [a, b] = cards.rows.map((r) => r.run);
+    cards.setCurrent(a);
+    const rowOf = (run: SessionRun) => cards.rows.findIndex((r) => r.run === run);
+    expect(`${cards.canRename(rowOf(a))} ${cards.canRename(rowOf(b))}`, 'true false');
+    cards.setComparing({count: 2, verdict: undefined});
+    expect(cards.canRename(rowOf(a)), false, 'renamed in place while comparing');
+  });
+
+  test('ModelCards: an edit of another row\'s Model cell is dropped; the grid keeps its rows', async () => {
+    let renames = 0;
+    const cards = cardsWith([scored(1, 0.9), scored(2, 0.8)], () => {}, () => {}, () => {}, () => renames++);
+    const [a, b] = cards.rows.map((r) => r.run);
+    cards.setCurrent(a);
+    const row = cards.rows.findIndex((r) => r.run === b);
+    const name = cards.nameOf(b);
+    cards.grid.dataFrame.set('Model', row, 'Typed');
+    cards.editCell(row, 'Typed');
+    expect(`${cards.nameOf(b)} ${cards.grid.dataFrame.get('Model', row)} ${cards.grid.dataFrame.rowCount} ${renames}`,
+      `${name} ${name} 2 0`, 'another row was renamed or the cell kept the typed value');
+  });
+
+  test('ModelGrid: the Model tooltip\'s origin line: the best model search, the settings search, else the kind',
+    async () => {
+      const lineOf = (run: SessionRun) => ModelGrid.modelTooltip(run, RF).children[1]?.textContent;
+      const hand = forest(3);
+      expectArray([lineOf(found(1)), lineOf(forest(2, {search: recordOf('tune')})), lineOf(hand)],
+        ['Found by the best model search', 'Found by the settings search',
+          RunInfo.headKind(hand) ?? RunInfo.NO_SETTINGS]);
+    });
+
+  test('ModelGrid: Remove... asks first', async () => {
+    let removed = 0;
+    const dialog = ModelGrid.confirmRemove('X', () => removed++);
+    try {
+      expect(removed, 0, 'removed before OK');
+      dialog.getButton('OK').click();
+      expect(removed, 1, 'OK did not remove');
+    } finally {
+      if (dialog.root.isConnected)
+        dialog.close();
+    }
   });
 });
+
+const RF = 'Random Forest';
+
+function forest(number: number, overrides: Partial<SessionRun> = {}): SessionRun {
+  return sessionRun(number, {engine: emptyEngine(RF), ...overrides});
+}
+
+function found(number: number): SessionRun {
+  return forest(number, {search: recordOf('best'), settingsStatus: 'Auto-tuned'});
+}
 
 const KEY = ModelCards.keyOf('label', 'classification', DEFAULT_VALIDATION, 42);
 
@@ -282,9 +396,10 @@ function recordOf(mode: 'best' | 'tune'): SearchRecord {
 
 /** A {@link ModelCards} of the data of {@link KEY} with [runs] added with "+". */
 function cardsWith(runs: SessionRun[], onRestore: (run: SessionRun) => void = () => {},
-  checksChanged: (isCheck: boolean) => void = () => {}, compare: () => void = () => {}): ModelCards {
+  checksChanged: (isCheck: boolean) => void = () => {}, compare: () => void = () => {},
+  namesChanged: () => void = () => {}): ModelCards {
   const cards = new ModelCards(onRestore, () => {}, () => {}, () => {},
-    {checksChanged, compare, rankChanged: () => {}});
+    {checksChanged, compare, rankChanged: () => {}, namesChanged});
   cards.update(KEY, true);
   for (const run of runs)
     cards.pin(run);

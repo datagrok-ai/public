@@ -139,9 +139,6 @@ const OTHER_TERMS = {
   wrongPredictions: {title: 'Wrong predictions',
     what: 'The rows whose predicted class differs from the actual one.',
     howToRead: 'Look for what these rows have in common.'},
-  insightsPanel: {title: 'Insights & Tips',
-    what: 'Findings of Forge\'s checks on the data and the model.',
-    howToRead: 'Hover a note for its numbers.'},
   residuals: {title: 'Residuals',
     what: 'The predicted minus the actual value of each row.',
     howToRead: 'Should scatter evenly around 0, without a trend.'},
@@ -436,6 +433,11 @@ export function bindSetting(element: HTMLElement, text: Term | null): HTMLElemen
 export function termText(key: TermKey): string {
   const term = TERMS[key];
   return [term.title, ...linesOf(term)].join('\n');
+}
+
+/** The lines of [key] without its title, as an Insights item's plain tooltip shows them. */
+export function termLines(key: TermKey): string[] {
+  return linesOf(TERMS[key]);
 }
 
 /** The lines of [term] under its title: what it is, then how to read it if it has that line. */

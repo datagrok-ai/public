@@ -23,9 +23,8 @@ const POINT_TEXT = 'Point';
 const ROWS = 'Rows';
 const SIZE = 'Size';
 
-/** A model of the comparison: its run, its label in **Compared models**, whether its row there is a found one, and its
- * kept validation. */
-export interface ComparisonModel { run: SessionRun; label: string; isFound?: boolean; validation?: KeptValidation }
+/** A model of the comparison: its run, its row's name in **Compared models**, and its kept validation. */
+export interface ComparisonModel { run: SessionRun; name: string; validation?: KeptValidation }
 
 /** The chart of a comparison: the metric by class as a heat map for more than two classes, ROC curves for two, REC
  * curves for a regression. */
@@ -69,7 +68,7 @@ export class ComparisonPane {
     this.comparisonVerdict = comparisonVerdict(compared);
     const chart = this.chartPanel();
     this.metricsGrid = this.buildMetricsGrid();
-    const metrics = ui.divV([this.metricsTitle(), this.metricsGrid.root], 'forge-results-panel');
+    const metrics = ui.divV([titleDiv(ui.span(['Metrics'])), this.metricsGrid.root], 'forge-results-panel');
     this.content = {chart, metrics, metricsGrid: this.metricsGrid.root, insights: this.comparisonInsights,
       ...(this.heatGrid === null ? {} : {chartGrid: this.heatGrid.root})};
   }
@@ -139,9 +138,9 @@ export class ComparisonPane {
 
   /** The models as the comparison's logic reads them; a run without metrics is left out. */
   private comparedModels(): ComparedModel[] {
-    return this.models.flatMap(({run, label, validation}): ComparedModel[] => {
+    return this.models.flatMap(({run, name, validation}): ComparedModel[] => {
       const quality = RunInfo.qualityOfRun(run);
-      return run.metrics === undefined ? [] : [{label, method: run.engine.name, origin: RunInfo.originOf(run),
+      return run.metrics === undefined ? [] : [{label: name, method: run.engine.name, origin: RunInfo.originOf(run),
         metrics: run.metrics, ...(quality === undefined ? {} : {quality}),
         ...(validation === undefined ? {} : {validation}),
         ...(run.search?.holdOut === undefined ? {} : {holdOutRows: run.search.holdOut.rows})}];
@@ -156,7 +155,7 @@ export class ComparisonPane {
 
   /** The chart's panel: its title, the chart filling the panel and the grey lines under it. */
   private chartPanel(): HTMLElement {
-    const missing = this.models.filter((m) => m.validation === undefined).map((m) => m.label);
+    const missing = this.models.filter((m) => m.validation === undefined).map((m) => m.name);
     const lines = missing.length === 0 ? [] :
       [`${namesOf(missing)}: not in the chart (no validation predictions kept).`];
     const {title, root} = this.kind === 'heat' ? this.heatChart() : this.kind === 'roc' ? this.rocChart(lines) :
@@ -181,7 +180,7 @@ export class ComparisonPane {
     const {frame, tooltips} = heatMapFrame(shown.map(({model, validation: v}) => {
       const mask = ComparisonPane.evaluatedMask(v);
       const probabilities = v.probabilities === undefined ? undefined : maskedProbabilities(v.probabilities, mask);
-      return {label: model.label, breakdown: classBreakdown(this.rankMetric, v.actual.clone(mask),
+      return {label: model.name, breakdown: classBreakdown(this.rankMetric, v.actual.clone(mask),
         validationLabelsOf(v).clone(mask), probabilities, model.run.metrics?.classes)};
     }));
     const grid = pickableGrid(frame, tooltips, (row) => this.restore(row === null ? undefined : this.heatRows[row]),
@@ -218,18 +217,18 @@ export class ComparisonPane {
       const score = v.probabilities === undefined ? undefined : probabilityOf(v.probabilities, positive);
       if (score === undefined) {
         const point = workingPoint(v.actual, validationLabelsOf(v), positive, rows);
-        add(model.label, point.fpr, point.tpr, null, 1, `${model.label}: labels only, sensitivity ` +
+        add(model.name, point.fpr, point.tpr, null, 1, `${model.name}: labels only, sensitivity ` +
           `${fixed(point.sensitivity)}, specificity ${fixed(point.specificity)} (for '${positive}')`);
-        pointLabels.push(model.label);
-        curves.push({key: model.run, label: model.label, color, rows: [start, start + 1]});
+        pointLabels.push(model.name);
+        curves.push({key: model.run, label: model.name, color, rows: [start, start + 1]});
         continue;
       }
       const roc = rocCurve(v.actual, score, positive, rows);
-      const label = CurvesChart.curveLabel(model.label, 'AUC', model.run.metrics?.validation.auc);
+      const label = CurvesChart.curveLabel(model.name, 'AUC', model.run.metrics?.validation.auc);
       for (let j = 0; j < roc.fpr.length; j++) {
         const t = roc.threshold[j];
         const isReal = Number.isFinite(t);
-        add(label, roc.fpr[j], roc.tpr[j], isReal ? t : null, 0, `${model.label}: threshold ` +
+        add(label, roc.fpr[j], roc.tpr[j], isReal ? t : null, 0, `${model.name}: threshold ` +
           `${isReal ? t.toFixed(3) : '∞'}, sensitivity ${fixed(roc.tpr[j])}, specificity ${fixed(1 - roc.fpr[j])}`);
       }
       curves.push({key: model.run, label, color, rows: [start, labels.length]});
@@ -262,7 +261,7 @@ export class ComparisonPane {
     const {tolerances, shares, mean: meanShares} = recCurves(shown.map(({validation: v}) =>
       errorsOf(v, v.prediction)), mean);
     const labels = shown.map(({model}) =>
-      CurvesChart.curveLabel(model.label, METRIC_LABELS.mae, model.run.metrics?.validation.mae));
+      CurvesChart.curveLabel(model.name, METRIC_LABELS.mae, model.run.metrics?.validation.mae));
     const n = tolerances.length;
     const frame = CurvesChart.recFrame(labels, tolerances, shares, mean.length > 0 ? meanShares : undefined);
     const chart = this.curvesChart(frame, TOLERANCE, WITHIN, shown.map(({model}, k) =>
@@ -304,7 +303,7 @@ export class ComparisonPane {
     const rowsOf = (m: ComparisonModel) => m.validation === undefined ? null :
       evaluatedRowsOf(m.validation).tableRows.length;
     const frame = DG.DataFrame.fromColumns([
-      textColumn(MODEL, models.map((m) => m.label)),
+      textColumn(MODEL, models.map((m) => m.name)),
       ...ids.map((id) => numberColumn(METRIC_LABELS[id], runs.map((run) => run.metrics?.validation[id] ?? null))),
       ...(this.isRowsShown ? [DG.Column.fromList(DG.COLUMN_TYPE.INT, ROWS, models.map(rowsOf))] : []),
     ]);
@@ -313,7 +312,7 @@ export class ComparisonPane {
       [ROWS]: 'Validation rows the model was measured on.',
     };
     const cells: NonNullable<GridTooltips['cells']> = {
-      [MODEL]: (row) => ModelGrid.modelTooltip(runs[row], models[row].label, models[row].isFound ?? false),
+      [MODEL]: (row) => ModelGrid.modelTooltip(runs[row], models[row].name),
       [ROWS]: (row) => {
         const v = models[row].validation;
         const holdOut = runs[row].search?.holdOut;
@@ -341,19 +340,6 @@ export class ComparisonPane {
     }, {isFixed: true});
     this.subs.push(followHover(frame, (row) => this.hoverLink.hover(row < 0 ? undefined : runs[row], false)));
     return grid;
-  }
-
-  /** `Metrics`, with the models' validation scheme and split seed as the tooltip. */
-  private metricsTitle(): HTMLElement {
-    const {validation, seed, task} = this.models[0].run;
-    const stratified = validation.stratified && task === 'classification' ? ', stratified' : '';
-    const percent = Math.round(100 * validation.testFraction);
-    const span = ui.span(['Metrics']);
-    const lines = [validation.scheme === 'holdout' ? `Validation: hold out of ${percent}%${stratified}` :
-      `Validation: ${validation.folds}-fold cross-validation${stratified}`,
-    ...(validation.shuffle ? [`Split seed: ${seed}`] : [])];
-    ui.tooltip.bind(span, () => ui.divV(lines.map((line) => ui.divText(line))));
-    return titleDiv(span);
   }
 
   /** [run], when given, restored after the event that asked for it. */

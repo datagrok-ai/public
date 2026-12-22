@@ -186,10 +186,7 @@ export class TrainView extends DG.ViewBase {
       this.syncComparison();
     },
     {checksChanged: (isCheck) => this.syncComparison(isCheck), compare: () => this.showComparison(),
-      rankChanged: () => {
-        if (this.comparing !== undefined)
-          this.showComparison();
-      }});
+      rankChanged: () => this.refreshComparison(), namesChanged: () => this.refreshComparison()});
   /** The comparison the results show in place of the current model; undefined while they show it. */
   private comparing: ComparisonPane | undefined;
   /** The validation of the current model and of each **Compared models** row, kept apart from the kept models (which
@@ -466,8 +463,18 @@ export class TrainView extends DG.ViewBase {
     const training = this.lastTraining;
     if (training === undefined || training.isSaved || this.form.output.thresholdProblem !== null)
       return;
-    saveModelDialog(TrainView.defaultModelName(training.result), (info, choice) => this.saveModelAs(info, choice),
+    saveModelDialog(this.saveName(), (info, choice) => this.saveModelAs(info, choice),
       {ref: datasetRefOf(training.table), rowCount: training.table.rowCount}).show();
+  }
+
+  /** The Save dialog's Name: the name the user gave the last training's row in **Compared models**, else
+   * `Predict <target> by <features>`; '' without a training. */
+  saveName(): string {
+    const training = this.lastTraining;
+    if (training === undefined)
+      return '';
+    const renamed = training.run === undefined ? undefined : this.modelCards.renamedNameOf(training.run);
+    return renamed ?? TrainView.defaultModelName(training.result);
   }
 
   /** Saves the last training once; `copy` uploads the training columns first, `reference` links the table's origin. */
@@ -1708,6 +1715,12 @@ export class TrainView extends DG.ViewBase {
       this.showComparison();
   }
 
+  /** Shows the comparison anew while comparing. */
+  private refreshComparison(): void {
+    if (this.comparing !== undefined)
+      this.showComparison();
+  }
+
   /** The checked rows of **Compared models** compared on the main area, in their order, by Rank by: the chart, the
    * metrics grid and the insights, from their runs and kept validations; nothing with fewer than two. */
   private showComparison(): void {
@@ -1716,9 +1729,8 @@ export class TrainView extends DG.ViewBase {
     if (runs.length < 2 || metric === undefined)
       return;
     this.comparing?.detach();
-    const labels = this.modelCards.labels;
-    const pane = new ComparisonPane(runs.map((run) => ({run, label: labels.get(run) ?? run.engine.name,
-      isFound: this.modelCards.isFound(run), validation: this.validations.get(run)})), metric,
+    const pane = new ComparisonPane(runs.map((run) => ({run, name: this.modelCards.nameOf(run),
+      validation: this.validations.get(run)})), metric,
     (run) => this.restoreRun(run), (m) => this.modelCards.setRankBy(m));
     this.comparing = pane;
     this.modelCards.setComparing({count: runs.length, verdict: pane.verdict()});

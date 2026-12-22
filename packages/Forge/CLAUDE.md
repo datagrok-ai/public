@@ -22,7 +22,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `validation-inputs.ts`: the Validation group, `model-grid.ts`: the ranked model grid of Compared models (the
   Compare checks, their header checkbox, Ctrl and Shift clicks), `run-info.ts`: a run's settings, kind, origin,
   metrics and quality as the grid, the heading and the panes show them, `model-cards.ts`: the Compared models group
-  (the "+" rows and each Find's found rows, shown on the data it searched, their checks and labels), the ribbon's "+" and
+  (the "+" rows and each Find's found rows, shown on the data it searched, their checks and names (given at add, Rename)), the ribbon's "+" and
   the current model's heading above the results (`Comparing <N> models` with its verdict; for a shown model the breadcrumb `Comparing <N> models` back to the comparison),
   `search-results.ts`: the
   context panel's Best model search (the chart and the Leaderboard), `model-charts.ts`: the charts of several models

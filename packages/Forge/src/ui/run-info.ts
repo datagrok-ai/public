@@ -87,16 +87,15 @@ export class RunInfo {
     return table;
   }
 
-  /** The quality of [run]: the state's mark and word in its colour, its text and the split it was judged on, then,
-   * unless [isShort], the table of its values under the primary metric's label (the judged split's row bold), the
-   * rows' notes and, in grey, a note when the counts are estimated; null without a quality. */
+  /** The quality of [run]: the state's mark and word in its colour and its text, then, unless [isShort], the table of
+   * its values under the primary metric's label (the judged split's row bold), the rows' notes and, in grey, a note
+   * when the counts are estimated; null without a quality. */
   static statusTooltip(run: SessionRun, isShort = false): HTMLElement | null {
     const quality = RunInfo.qualityOfRun(run);
     if (quality === undefined)
       return null;
     const head = [ui.divH(RunInfo.stateMark(quality),
-      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality)),
-    ui.divText(RunInfo.judgedLine(quality, run))];
+      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality))];
     if (isShort)
       return ui.divV(head, 'forge-tooltip forge-quality-tip');
     const all = qualityRows(quality);
@@ -110,16 +109,6 @@ export class RunInfo {
     const notes = all.flatMap((row) => row.note === undefined ? [] : [ui.divText(row.note)]);
     const estimated = quality.isEstimated ? [ui.divText(ESTIMATED_COUNTS, 'forge-tooltip-minor')] : [];
     return ui.divV([...head, table, ...notes, ...estimated], 'forge-tooltip forge-quality-tip');
-  }
-
-  /** `Judged on Test (<n> rows).`, `Judged on Validation (<k> folds).` or, for a hold out, `Judged on Validation
-   * (<n> rows).`; without the count when it is unknown. */
-  static judgedLine(quality: Quality, {validation}: Pick<SessionRun, 'validation'>): string {
-    const isTest = quality.split === 'test';
-    const rows = isTest ? quality.testRows ?? quality.rows : quality.rows;
-    const count = !isTest && validation.scheme === 'kfold' ? `${validation.folds} folds` :
-      rows === undefined ? undefined : `${rows} rows`;
-    return `Judged on ${isTest ? 'Test' : 'Validation'}${count === undefined ? '' : ` (${count})`}.`;
   }
 
   /** The quality of [run]'s record ({@link runQualityOf}); undefined without metrics or a quality. */

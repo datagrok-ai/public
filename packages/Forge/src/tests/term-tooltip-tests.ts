@@ -11,7 +11,7 @@ import {EngineRegistry} from '../engines/engine-registry';
 import {TrainView} from '../ui/train-view';
 import {awaitTrained, closeTrainView, openIris, TIMEOUT, xgboost} from './test-data';
 import {INPUT_TEXTS, inputHtml, inputTooltip, SETTING_NOTES, settingNote, settingText, settingTextOf, Term, TERM_KEYS,
-  termHtml, TERMS, termText, termTooltip} from '../ui/term-tooltip';
+  termHtml, termLines, TERMS, termText, termTooltip} from '../ui/term-tooltip';
 
 const CAPS = {title: 48, what: 140, howToRead: 140};
 const NOTE_WORDS = 8;
@@ -43,9 +43,9 @@ category('UI: Terms', () => {
       expect(id in TERMS, true, `${id} has no term`);
   });
 
-  test('every panel has a term', async () => {
-    for (const [title, term] of Object.values(PANEL_TEXTS))
-      expect(term in TERMS, true, `${title} has no term`);
+  test('every panel but Insights & Tips has a term', async () => {
+    for (const [key, [title, term]] of Object.entries(PANEL_TEXTS))
+      expect(term !== undefined && term in TERMS, key !== 'insights', `${title}'s term`);
   });
 
   test('the term tooltip has the lines and nothing under them', async () => {
@@ -67,6 +67,12 @@ category('UI: Terms', () => {
   test('termText has one line per part', async () => {
     expect(termText('auc').split('\n').length, 3);
     expect(termText('target').split('\n').length, 2);
+  });
+
+  test('termLines, an Insights item\'s plain tooltip, has the term\'s lines without its title', async () => {
+    const auc = TERMS.auc;
+    expect(termLines('auc').join('\n'), [auc.what, auc.howToRead].join('\n'));
+    expect(termLines('target').join('\n'), TERMS.target.what);
   });
 
   test('the builders never throw', async () => {

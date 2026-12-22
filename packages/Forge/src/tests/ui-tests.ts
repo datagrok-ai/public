@@ -694,6 +694,23 @@ category('UI: Train', () => {
       await closeTrainView(view, [table]);
     }
   }, {timeout: TIMEOUT * 2});
+
+  test('Save prefills a renamed row\'s name', async () => withKeptModels({}, async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    try {
+      const cards = view.modelCards;
+      cards.addButton.click();
+      const current = cards.current;
+      if (current === undefined || !cards.pinned.includes(current))
+        throw new Error('"+" did not add the current model');
+      expect(view.saveName().startsWith('Predict '), true, view.saveName());
+      cards.rename(current, 'forge-test-name');
+      expect(view.saveName(), 'forge-test-name');
+    } finally {
+      await closeTrainView(view, [iris]);
+    }
+  }), {timeout: TIMEOUT});
 });
 
 /** A text column of [rows] values made by [value]. */

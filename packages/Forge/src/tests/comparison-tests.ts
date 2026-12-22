@@ -484,8 +484,8 @@ category('UI: Model comparison', () => {
     const {probabilities, ...labelsOnly} = validationOf(classifierModel('B', ['F', 'M'], true));
     expect(probabilities !== undefined, true, 'the fixture has no probabilities to drop');
     const [a, b] = [sessionRun(1, {metrics}), sessionRun(2, {metrics})];
-    const pane = new ComparisonPane([{run: a, label: 'A', validation: scored},
-      {run: b, label: 'B', validation: labelsOnly}], 'accuracy', () => {}, () => {});
+    const pane = new ComparisonPane([{run: a, name: 'A', validation: scored},
+      {run: b, name: 'B', validation: labelsOnly}], 'accuracy', () => {}, () => {});
     try {
       expect(pane.chartKind(), 'roc');
       expect(`${pane.shownCurves().length} ${pane.shownCurves().includes(b)}`, '2 true', 'the point is not charted');
@@ -500,9 +500,9 @@ category('UI: Model comparison', () => {
 
   test('The heat map is the content\'s chart grid, which its row fits; curves give none', async () => {
     const metrics = {train: {}, validation: {accuracy: 0.9, auc: 1}};
-    const paneOf = (classes: string[]) => new ComparisonPane(['A', 'B'].map((label, i) => ({
-      run: sessionRun(i + 1, {metrics, twoClasses: classes.length === 2}), label,
-      validation: validationOf(classifierModel(label, classes, true))})), 'accuracy', () => {}, () => {});
+    const paneOf = (classes: string[]) => new ComparisonPane(['A', 'B'].map((name, i) => ({
+      run: sessionRun(i + 1, {metrics, twoClasses: classes.length === 2}), name,
+      validation: validationOf(classifierModel(name, classes, true))})), 'accuracy', () => {}, () => {});
     const heat = paneOf(['x', 'y', 'z']);
     const roc = paneOf(['F', 'M']);
     try {
@@ -564,11 +564,11 @@ category('UI: Model comparison', () => {
       const regression = {train: {}, validation: {mae: 1, rmse: 1}};
       const recRuns = [1, 2].map((n) => sessionRun(n, {metrics: regression, task: 'regression'}));
       const panes = [
-        paneOf([{run: a, label: 'A', validation: scored}, {run: b, label: 'B', validation: labelsOnly}]),
-        paneOf([{run: b, label: 'B', validation: labelsOnly}, {run: a, label: 'A', validation: scored}]),
-        paneOf([{run: a, label: 'A', validation: scored}, {run: b, label: 'B', validation: labelsOnly}], 'f1'),
-        paneOf([{run: c, label: 'C'}, {run: a, label: 'A', validation: scored}]),
-        paneOf(recRuns.map((run, i) => ({run, label: `R${i}`,
+        paneOf([{run: a, name: 'A', validation: scored}, {run: b, name: 'B', validation: labelsOnly}]),
+        paneOf([{run: b, name: 'B', validation: labelsOnly}, {run: a, name: 'A', validation: scored}]),
+        paneOf([{run: a, name: 'A', validation: scored}, {run: b, name: 'B', validation: labelsOnly}], 'f1'),
+        paneOf([{run: c, name: 'C'}, {run: a, name: 'A', validation: scored}]),
+        paneOf(recRuns.map((run, i) => ({run, name: `R${i}`,
           validation: validationOf(regressionModel(`R${i}`, [[1, 2], [3, 4]]))})), 'mae'),
       ];
       try {
@@ -592,9 +592,9 @@ category('UI: Model comparison', () => {
       const runs = [1, 2, 3].map((n) => sessionRun(n, {metrics}));
       const regression = {train: {}, validation: {mae: 1, rmse: 1}};
       const recRuns = [1, 2, 3].map((n) => sessionRun(n, {metrics: regression, task: 'regression'}));
-      const roc = new ComparisonPane(runs.map((run, i) => ({run, label: `C${i}`,
+      const roc = new ComparisonPane(runs.map((run, i) => ({run, name: `C${i}`,
         validation: validationOf(classifierModel(`C${i}`, ['F', 'M'], i !== 1))})), 'accuracy', () => {}, () => {});
-      const rec = new ComparisonPane(recRuns.map((run, i) => ({run, label: `R${i}`,
+      const rec = new ComparisonPane(recRuns.map((run, i) => ({run, name: `R${i}`,
         validation: validationOf(regressionModel(`R${i}`, [[1, 2 + i], [3, 4 + i]]))})), 'mae', () => {}, () => {});
       const colorsOf = (pane: ComparisonPane): {[category: string]: number} =>
         JSON.parse(pane.chartViewer()?.dataFrame.getCol(MODEL).getTag(DG.TAGS.COLOR_CODING_CATEGORICAL) ?? '{}');
@@ -654,7 +654,7 @@ category('UI: Model comparison', () => {
     });
   }, {timeout: TIMEOUT});
 
-  test('A found and a hand model: the optimism insight; same-method labels by origin; a new Find leaves',
+  test('A found and a hand model: the optimism insight; same-method names by order; a new Find leaves',
     async () => {
       const iris = await openIris();
       await withKeptModels({}, async () => {
@@ -673,8 +673,8 @@ category('UI: Model comparison', () => {
           const twin: SessionRun = {...found, number: view.runs.length + 100, search: undefined,
             settingsStatus: 'Default'};
           view.modelCards.pin(twin);
-          expect(`${view.modelCards.labelOf(found)}|${view.modelCards.labelOf(twin)}`,
-            `${found.engine.name} (found)|${found.engine.name}`);
+          expect(`${view.modelCards.nameOf(found)}|${view.modelCards.nameOf(twin)}`,
+            `${found.engine.name}|${found.engine.name} (1)`);
           view.modelCards.unpin(twin);
 
           await toggle(view, hand);

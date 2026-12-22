@@ -162,7 +162,7 @@ export class TrainPanes {
     }, {expanded: false, allowDragOut: false});
     rendered.settingsPane = settingsPane.root;
     const options = {expanded: true, allowDragOut: false};
-    const [wrongTitle, wrongTerm] = PANEL_TEXTS.wrongPredictions;
+    const [wrongTitle] = PANEL_TEXTS.wrongPredictions;
     const wrongPane = accordion.addPane(wrongTitle, () => {
       const state = source.wrongPredictions();
       if (state.kind !== 'regression')
@@ -181,7 +181,7 @@ export class TrainPanes {
       return rendered.runs;
     }, options);
     TrainPanes.bindHeaderTooltip(settingsPane, () => termTooltip('hyperparameters'));
-    TrainPanes.bindHeaderTooltip(wrongPane, () => termTooltip(wrongTerm));
+    TrainPanes.bindHeaderTooltip(wrongPane, () => termTooltip('wrongPredictions'));
     TrainPanes.bindHeaderTooltip(searchPane, () => termTooltip('bestModelSearch'));
     TrainPanes.bindHeaderTooltip(runsPane, RUNS_TEXTS[1]);
     return accordion.root;

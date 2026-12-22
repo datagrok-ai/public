@@ -22,8 +22,9 @@ type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}` |
   'comparisonMetrics'> | 'regressionVsActual' |
   'classifierVsActual' | 'visualize';
 
-/** Each panel's title (`<name>` is the target's or the method's name) and its term, the title's tooltip. */
-export const PANEL_TEXTS: {[key in PanelText]: [title: string, term: TermKey]} = {
+/** Each panel's title (`<name>` is the target's or the method's name) and its term, the title's tooltip; Insights &
+ * Tips has none. */
+export const PANEL_TEXTS: {[key in PanelText]: [title: string, term?: TermKey]} = {
   regressionVsActual: ['Predicted <name> vs Actual', 'regressionVsActual'],
   classifierVsActual: ['Predicted <name> vs Actual', 'classifierVsActual'],
   rocCurve: ['ROC Curve', 'rocCurve'],
@@ -32,7 +33,7 @@ export const PANEL_TEXTS: {[key in PanelText]: [title: string, term: TermKey]} =
   metrics: ['Performance', 'performance'],
   confusions: ['Confusions', 'confusions'],
   wrongPredictions: ['Wrong predictions', 'wrongPredictions'],
-  insights: ['Insights & Tips', 'insightsPanel'],
+  insights: ['Insights & Tips'],
   residuals: ['Residuals', 'residuals'],
   distributions: ['Distributions of predicted and actual <name>', 'distributions'],
   statistics: ['Statistics', 'statisticsPanel'],
@@ -402,10 +403,12 @@ function copyValues(to: DG.Column, from: DG.Column): void {
 }
 
 /** The core's widget title (`d4-dialog-header`) of the panel [key], [name] in place of `<name>`, with the panel's
- * term as the tooltip of its text, [span]. */
+ * term, if any, as the tooltip of its text, [span]. */
 export function resultsTitle(key: PanelText, name = '',
   span = ui.span([PANEL_TEXTS[key][0].replace('<name>', () => name)])): HTMLElement {
-  bindTerm(span, PANEL_TEXTS[key][1]);
+  const term = PANEL_TEXTS[key][1];
+  if (term !== undefined)
+    bindTerm(span, term);
   return titleDiv(span);
 }
 

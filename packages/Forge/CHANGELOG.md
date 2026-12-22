@@ -4,7 +4,7 @@
 
 * GROK-20932: Model comparison: Emphasized the Rank by leader on the ROC and REC charts: its curve on top at full width, the others thinner, all in their colours; a hovered model comes forward while hovered
 * GROK-20932: Tooltips: Said why Predict probability is disabled in its tooltip
-* GROK-20932: Model comparison: Added the breadcrumb to a shown model's heading while two models or more are checked: `Comparing <N> models`, a chevron, then the method; the first part opens the comparison
+* GROK-20932: Model comparison: Added the breadcrumb to a shown model's heading while two models or more are checked: `Comparing <N> models`, a chevron, then the model's name; the first part opens the comparison
 * GROK-20932: Model comparison: Compared two models or more on the Train view's main area in place of one model's rows, which come back at their initial heights after it: the chart (on the ROC chart a model without probabilities is one point in its colour; the per-class heat map's row fits its content, the heat map or Insights & Tips, whichever is taller) and insights in one row, the metrics grid right under them
 * GROK-20932: Results: Dropped the target and the prediction from the Features plot's axes
 * GROK-20932: Results: Listed Insights & Tips as bullets, a lone item too
@@ -12,7 +12,8 @@
 * GROK-20932: Model comparison: Added a corrected paired t-test and comparison insights (different rows and selected models said in an item each)
 * GROK-20932: Model comparison: Showed a verdict next to the heading (Good model found, Good model not proven with its model and reason, No good model) and said when no compared model is good enough to use, naming the state of a poor or suspicious first model
 * GROK-20932: Compared models: Added the Compare column with checks (Ctrl and Shift too) and a header checkbox drawn as the rows' ones
-* GROK-20932: Compared models: Labelled same-named models by origin or order
+* GROK-20932: Compared models: Named each row once when it is added (the method's name, else the smallest free (1), (2), ...), renamed with Rename... or a double click on the current model's name; Remove... (was Remove from the comparison) asks first; Save offers a renamed row's name
+* GROK-20932: Compared models: Made a tuned model's tooltips read like a found one's
 * GROK-20932: Tooltips: Gave the Train view's Table and method settings term-format tooltips, with Forge's own short grey lines for long descriptions
 * GROK-20932: Tooltips: Added space under the title and before the grey line
 * GROK-20932: Train: Named no method in the problems that hold for every method (features not numerical, a target of an unsupported type, very large whole numbers)

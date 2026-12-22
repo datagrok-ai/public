@@ -11,7 +11,7 @@ import {buildShown, markCurves, Mismatches, PANEL_TEXTS, refillShown, releaseLin
   resultsPanel, resultsTitle, Shown, sourceLineOf, updateWrongPredictions, WrongPredictionsState}
   from './results-viewers';
 import {bulletList} from './rich-tooltip';
-import {termTooltip} from './term-tooltip';
+import {termLines} from './term-tooltip';
 import '../../css/forge.css';
 
 /** A slot's preset width per unit of its weight: the splitter derives the slots' growth from the widths it finds once
@@ -313,9 +313,10 @@ export class ResultsPane {
     this.dropMetricsTable();
   }
 
-  /** The insights, the quality's first, each with a tooltip: its term when it names one, else its numbers and, last
-   * and in grey, a pointer to the mounted panel it is about, as bullets (a lone one too). A viewer panel's insights
-   * also become the viewer's description. The panel shows only with a result. */
+  /** The insights, the quality's first, each with a plain tooltip: its term's lines without the title, in the normal
+   * text style, when it names one, else its numbers and, last and in grey, a pointer to the mounted panel it is about,
+   * as bullets (a lone one too). A viewer panel's insights also become the viewer's description. The panel shows only
+   * with a result. */
   private fillInsights(): void {
     ui.empty(this.insightsBody);
     const texts = new Set<string>();
@@ -325,7 +326,7 @@ export class ResultsPane {
       const element = ui.divText(text, 'forge-insight');
       const pointer = panel !== undefined && this.mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [];
       if (term !== undefined || detail !== undefined || items !== undefined || pointer.length > 0) {
-        ui.tooltip.bind(element, () => term !== undefined ? termTooltip(term) :
+        ui.tooltip.bind(element, () => term !== undefined ? ui.divV(termLines(term).map((line) => ui.divText(line))) :
           ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '').map((line) => ui.divText(line)),
             ...ResultsPane.listOf(items ?? []), ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
       }

@@ -299,7 +299,7 @@ export function expectSettings(panes: TrainPanes, run: SessionRun | undefined): 
 
 /** The runs of [view]'s **Compared models** rows in the grid's order, each with ` (found)` while it is a search's. */
 export function comparedRows(view: TrainView): string[] {
-  return view.modelCards.rows.map((r) => `${r.run.engine.name}${r.isFound ? ' (found)' : ''}`);
+  return view.modelCards.rows.map((r) => `${r.run.engine.name}${view.modelCards.isFound(r.run) ? ' (found)' : ''}`);
 }
 
 export const WAIT_MS = 20000;
@@ -398,7 +398,7 @@ export function modelTipLine(view: TrainView, run: SessionRun): string {
   const row = view.modelCards.rows.find((r) => r.run === run);
   if (row === undefined)
     throw new Error(`${run.engine.name} has no row`);
-  const tip = ModelGrid.modelTooltip(row.run, view.modelCards.labelOf(row.run), row.isFound);
+  const tip = ModelGrid.modelTooltip(row.run, view.modelCards.nameOf(row.run));
   return tip.children[1]?.textContent ?? '';
 }
 

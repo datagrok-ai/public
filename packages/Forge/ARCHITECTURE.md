@@ -162,7 +162,9 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   `forge-tooltip-minor`; plain
   in `termText`); nothing follows the term's lines: no rule, no value lines; data a place has to say goes into a
   tooltip of its own without a term. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
-  an `InsightTerm` (one of `INSIGHT_TERMS`) and `results-pane.ts` builds it.
+  an `InsightTerm` (one of `INSIGHT_TERMS`) and `results-pane.ts` builds it in the plain form: `termLines(key)`, the
+  term's lines without its title, every line in the normal text style, as the Insights items' other tooltips (the
+  user's decision of 2026-12-22); every other place shows the term block.
   The same file holds `INPUT_TEXTS`: the texts of the Train view inputs that name no term (only its Table), in the
   term format but not terms and not glossary texts; the inputs of the other dialogs keep their plain tooltips.
   `inputTooltip(text)` and `inputHtml(text)` build that format from a `Term` without the `forge-term`
@@ -858,11 +860,11 @@ measures the rows host against the area plus `scrollTop`, is unaffected); the `h
 15 px regular viewer titles below), weight 500, `line-height: 18px`, `--text-color`; the verdict `forge-card-status` at 15 px with
 `align-items: baseline`, its mark scaled with it) is the first child of the view's results panel
 (`ui.panel([modelCards.heading, resultsPane.root])`), outside the results' `splitV`, so the rows keep their px heights
-and the panel scrolls; it holds the current model's method as the platform's `ui.h2` (tooltip `headingTooltip(run)`,
-two lines: the method bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
+and the panel scrolls; it holds the current model's name (its row's in Compared models, else the method's) as the
+platform's `ui.h2` (tooltip `headingTooltip(run, name)`, two lines: the name bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
 tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
 same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
-quality; tooltip `statusTooltip(run, true)`, the short one: the state line, `qualityText` and `judgedLine` only, no table, notes or
+quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
 estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). With two shown rows
 checked or more, a breadcrumb comes first (`comparisonCrumb`, `forge-heading-crumb`: the `h2` `Comparing <N> models`, the comparison
 heading's size, `forge-compare-link` (`--blue-1`, pointer, underlined on hover), which calls `hooks.compare()`, and the
@@ -914,8 +916,8 @@ own width (no fixed slot: the line is alone, nothing aligns with its word, and a
 `metricsTooltip(run, metric)` is a **Metric** / **Train** / **Validation** table of
 `metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`;
 `statusTooltip(run, isShort = false)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
-`stateMark` in the state's colour class, weight 500), the state's `qualityText`, the split it was judged on
-(`judgedLine`; only these three when `isShort`, the heading's), the table of the `qualityRows` without a `note`
+`stateMark` in the state's colour class, weight 500) and the state's `qualityText` (only these two when `isShort`,
+the heading's; no line names the judged split, the table's bold row shows it), the table of the `qualityRows` without a `note`
 under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
 **Train**, **Naive guess**, indented 8 px under the header; the judged split's row `forge-card-tip-selected`, the
 header being `table.rows[0]`), then one plain line per note of the other rows, in their order:
@@ -928,7 +930,8 @@ no stored dummy (`isEstimated`), the grey `ESTIMATED_COUNTS` (`Row counts estima
 right-aligned), the settings table of a row's Model tooltip and the Method settings pane's table are the exceptions to
 "tables of data are grids" (the user's decisions of 2026-11-05 and 2026-11-23).
 The current model and the rows are entries (`Entry`: the run, its key, its metric ids, `isFound` on a found row,
-`isChecked` on a checked row; `entryOf`): the current model is `currentEntry`, the rows `rowEntries`, the found ones first, then those added with
+`isChecked` on a checked row; `entryOf`): the current model is `currentEntry`, the rows `rowEntries` (`RowEntry`: an
+`Entry` with its `name` and `isRenamed`, see "Names"), the found ones first, then those added with
 "+", newest added first (`pinned` and `found` give their runs; a "+" on a found row moves it to the front of the
 added ones). Every mutator
 (`setCurrent`, `pin`, `unpin`, `replacePinned`, `update`, `clear`) ends with `render()`: the heading and the "+" follow
@@ -954,21 +957,23 @@ model) is the same rule's first. The Score header's tooltip is the metric's term
 by's is `termHtml('rankBy')`. The current run is protected whether
 or not a row has it (`isProtected`: `currentEntry.run`). The rows go to `shownRows` in their rank (`run`,
 `isCurrentModel`: `isSameModel` with the current model's run, `isBest`, `quality`, `qualityOfRun` worked out once
-for the cell's text and colour, `score`, the Score's validation value, and `isFound`, a row of the Find of the form's data not added with "+"); `rows` gives them. `update` with the same key
+for the cell's text and colour, and `score`, the Score's validation value); `rows` gives them. `update` with the same key
 does nothing.
 The grid (`ModelGrid.fill`, through `show` on every `render()` with a listed row) is a `pickableGrid` (`ui/data-grid.ts`:
 a `readOnlyGrid` with the current-row indicator and a click handler, shared with Training runs and the Best model
 search grids; at most `MAX_MODEL_ROWS` 20 rows
 tall, then it scrolls: a Find over every installed method, 17 with Chemprop, fits with a few "+" rows; the fit counts
 the header and the horizontal scroll bar, so the last row is whole) over a new frame each time: **Compare** (`COMPARE`,
-a bool column of the rows' checks, the platform's checkbox cells), **Model** (`MODEL`, `textColumn`, the row's label,
-`labels` of `show`'s `ModelChecks`, else `run.engine.name`),
+a bool column of the rows' checks, the platform's checkbox cells), **Model** (`MODEL`, `textColumn`, the row's name,
+`names` of `show`'s `ModelChecks`, else `run.engine.name`; edited in place only on the current model's row, see
+"Names"),
 **Quality** (`qualityCellText`: `✓ <word>` for a green state, `! <word>` otherwise, '' without a quality) and **Score**
 (`SCORE`, the chosen metric's validation value; `numberColumn`, `0.000`, empty without a value): the frame's column
 names are the headers, fixed whatever the metric. Its props: the current-row indicator on, `allowChangeCurrentObject`,
 sorting, row / block / column selection, column reordering and resizing off, no column grid lines, no current-cell
 outline, `showContextMenu` and `allowContentPanning` false (no platform popup, and a right mouse-down never moves the
-current row). Compare is 32 px, Quality 110 px and the value 90 px (`COMPARE_WIDTH`, `QUALITY_WIDTH`,
+current row); `allowEdit` on with `showReadOnlyNotifications` off, every column `editable = false` but the current
+model's Model cell (see "Names"). Compare is 32 px, Quality 110 px and the value 90 px (`COMPARE_WIDTH`, `QUALITY_WIDTH`,
 `VALUE_WIDTH`), set after each frame; Model takes the rest, at least 60 px (`fitModelColumn`, on each fill and on the
 grid root's `ui.onSizeChanged`, minus the vertical scroll bar's width while it shows), so on a narrow pane Model
 shrinks first and the grid scrolls sideways below 32 + 60 + 110 + 90 px. The frame comes in Forge's rank, with no grid sort and so no sort arrow on a header (the user's
@@ -982,20 +987,20 @@ its header cell (`drawHeaderBox`, then `preventDefault`) a centred checkbox the 
 `headerState()` filled `--blue-1` with a white tick (`all`) or dash (`some`), else white with a `--grey-4` border
 (`none`); a click checks all rows, or none when all are. Tooltips
 through `readOnlyGrid`'s (an element is shown as it is, a function builds one on each hover): `ModelGrid.headers()`
-gives Compare `richTooltip` titled `Compare` with the grey `Check to compare on the main view.`, Model `The method.
-Hover a name for its settings. Right-click a row to remove it.` and Quality `() => termTooltip('quality')`; `show`
-sets Score's `() => termTooltip(metric)`; a Compare cell has none; a Model cell `modelTooltip(run, label, isFound, isCurrent)`
-(`forge-tooltip forge-cards-tip`, also the comparison's metrics grid's: the label bold; then in the normal text colour
-`Found by the best model search` on a found row (no column of its own), else `Settings found by Tune` for a tuned model (`RunInfo.originOf`:
-`found` for a run of a Find, `tuned` for a Tune's or any `Auto-tuned` one, else `hand`), else `headKind(run)` (a
-found row kept with "+" shows its kind again, `Auto-tuned model` for a Find of two methods or more), then
+gives Compare `richTooltip` titled `Compare` with the grey `Check to compare on the main view.`, Model `The model's
+name. Hover it for its settings; right-click a row to rename or remove it.` and Quality `() => termTooltip('quality')`;
+`show` sets Score's `() => termTooltip(metric)`; a Compare cell has none; a Model cell `modelTooltip(run, name, isCurrent)`
+(`forge-tooltip forge-cards-tip`, also the comparison's metrics grid's: the row's name bold; then in the normal text
+colour, by `RunInfo.originOf(run)` (`found` for a run of a Find, `tuned` for a Tune's or any `Auto-tuned` one, else
+`hand`), `Found by the best model search` for a found model (no column of its own; a found row kept with "+" keeps
+it), `Found by the settings search` for a tuned one, else `headKind(run)`, then
 `settingsTable` of `settingsOf(run)` with the descriptions blanked, so no tooltip inside it; for a method without
 settings, `This method has no settings.` (or the origin line) instead of both); last, in grey (`forge-tooltip-minor`),
 `Click to set current.`, except on the current model's row while not comparing (a plain click restores every other
 row); a Quality cell `statusTooltip(run)`
-(none without a quality; it and the heading's short one carry `judgedLine`: `Judged on Test (<n> rows).`, `Judged on
-Validation (<k> folds).` or, for a hold out, `Judged on Validation (<n> rows).`); a value `metricsTooltip(run,
-metric)`, for a `found` run followed by the grey `The simplest settings within one standard error of the best found.`.
+(none without a quality); a value `metricsTooltip(run,
+metric)`, for a `found` or a `tuned` run (both chosen by the one-standard-error rule) followed by the grey
+`The simplest settings within one standard error of the best found.` (`scoreTooltip`).
 A `pin` whose model a row has (`isSameModel`) adds nothing. Every cell click (`onCellClick`, through `pickableGrid`'s
 `onPick(row, cell)`) reads the modifier keys a capture-phase `mousedown` listener on the grid's root recorded
 (`{ctrl: ctrlKey || metaKey, shift}`, cleared on read) and calls `click(row, column, modifiers)`: a Compare cell or a
@@ -1007,8 +1012,13 @@ model's row. A click on the Compare header (`clickHeader`) checks every shown ro
 it never sorts (`isFixed`). A synthetic canvas click does not reach `onCellClick`, so tests drive `click` and
 `clickHeader`. A right-click on the grid
 (`showRowMenu`, a `contextmenu` listener on the grid's root: `preventDefault` and `stopPropagation`, so never the
-browser's menu) finds the row by `grid.hitTest` in the overlay's coordinates and, on a row, shows a `DG.Menu.popup()`
-with one item, `Remove from the comparison` (`removeRow(row)` -> `unpin`); a header or the empty area shows none.
+browser's menu) finds the row by `grid.hitTest` in the overlay's coordinates (`rowAt`) and, on a row, shows a
+`DG.Menu.popup()` with two items, each with a tooltip through `item`'s `description` option: `Rename...` (`Rename
+this model.`, `ModelCards.openRenameDialog(run)`) and `Remove...` (`Remove this model from Compared models.`), which
+opens
+`ModelGrid.confirmRemove(name, onOK)` (title `Remove model`, `Are you sure you want to remove the model "<name>"?`;
+OK -> `unpin` of the run the menu was opened on; nothing on the server changes); a header or the empty area shows
+none.
 Each entry has a key (`ModelCards.keyOf`: the target, its task, the scheme, the folds or the hold-out fraction, stratified, shuffle
 and the seed when shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no
 form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
@@ -1024,17 +1034,49 @@ model's nor a row's (`dropIfUnlisted`): `setCurrent` for the previous current ru
 and its check; `render()` then ranks again. A row's status is `TrainView.keptModels.status(run)`. A row that will
 train again has no sign of its own (the user's decision of 2026-11-30).
 
-**Checks and labels.** A row's check lives on its entry (`isChecked`), so it survives a key change that hides the
+**Checks.** A row's check lives on its entry (`isChecked`), so it survives a key change that hides the
 row, or a found row's search data hiding it (`setSearchKey`), and comes back with it; it goes with the entry (`unpin`, `clearFound`, `showFound`'s new found rows), follows the
 row in `replacePinned` and a found row kept with "+". `setChecked(runs, value)` sets them and renders; the grid's
 `onCheck` (a click or the header) calls it and then, in a microtask (the view's rebuild swaps the grid's frame inside
 its click), `hooks.checksChanged(true)`; the removal of a checked row (`unpin`) calls `checksChanged(false)`, which
 only changes an open comparison. So only a user change reaches the view, never a render. `checked` gives the checked
-runs of the listed rows ranked as the grid ranks them (`ModelGrid.ranked` by Rank by), whatever the grid last showed. `labelOf(run)` names a shown
-row (`labels`: `labelsOf` over the listed rows, read once by `TrainView.showComparison`): the method's name; among two rows or more of one method, ` (found)` or
-` (tuned)` for the only row of that origin (`RunInfo.originOf`); rows whose labels still match get ` (k)` by
-ascending `run.number` among them (the user's decision Q9 of 2026-12-18: a found and a hand Random Forest read
-`Random Forest (found)` and `Random Forest`). No hint is shown under the grid. `setRankBy(metric)` is the user's pick
+runs of the listed rows ranked as the grid ranks them (`ModelGrid.ranked` by Rank by), whatever the grid last showed.
+No hint is shown under the grid.
+
+**Names.** A row's name is stored on its entry (`RowEntry.name`, `isRenamed` once the user renamed it), given once when
+the row is added and changed only by a rename: a removal never renames another row. `freeName(base, taken)` gives
+`base` (the method's name) when no row has it, else `<base> (k)` for the smallest free k >= 1. `taken` is the names of
+every row of the same data (`namesOf(key)`: `e.key === key`), hidden found rows of another search included, so a found
+row kept with "+" never meets a row of its name later; rows of another key are never listed together. `pin` of a new
+row gives `freeName`; `pin` of a found row ("+") and `replacePinned` keep the row's `name` and `isRenamed`;
+`showFound` drops the replaced found rows first (their names, renames too, are free again), then names each new found
+row in the given order against the rows of its key, kept ones and those named before it (`namesOf`, the same rule as
+`renameProblem` and `pin`); `unpin`, `clearFound` and
+`clear` take the name with the row. `nameOf(run)` is the name of the shown row of `run` (`e.run === run`, else
+`isSameModel`), else the method's (the heading's; `TrainView.showComparison` gives it to the comparison's legend,
+Insights and metrics grid as `ComparisonModel.name`); `render` gives the grid the shown rows' names in
+`ModelChecks.names` (its Model cells, tooltips and row menu, through `ModelGrid`'s own `nameOf`). `renameProblem(run, name)`: the trimmed
+name empty -> `Enter a name for the model.` (`NO_NAME`), another row of the same key has it -> `Another model in
+Compared models has this name.`, else null (its own name included; case-sensitive). `rename(run, name)` refuses a
+problem (false, nothing rendered), else stores the trimmed name with `isRenamed`, renders and calls
+`hooks.namesChanged()` when the name changed; the view rebuilds an open comparison from it (`refreshComparison`, as
+for `rankChanged`). The row
+menu's **Rename...** opens `openRenameDialog(run)` (title `Rename model`, **Name** not nullable, `renameProblem` as its
+validator and as OK's `ButtonGate`; it holds the run, so a re-rank does not retarget it, and a row gone meanwhile makes
+OK do nothing). The grid also edits in place: `allowEdit` is on with `showReadOnlyNotifications` and
+`addNewRowOnLastRowEdit` off (an edit of the last row appends no row), `fill` sets
+every grid column's `editable = false`, and the capture-phase `mousedown` listener sets the Model column's `editable`
+to `canRename(row)` of the row under the pointer: the current model's row while not comparing. Only there, because a
+double click is two row clicks first: a row click restores its model, and one that is not kept trains again, whose end
+re-renders the grid and closes the editor. A double click (or Enter, or a typed letter) on the current model's Model
+cell opens the platform's editor; `onCellValueEdited` hands the row and the text, in a microtask (the render swaps the
+grid's frame inside the grid's event), to `edit(row, value)` -> `rename` only while `canRename(row)` (the arrow keys
+move the open editor to another row: that edit is refused, and the Model column is not editable until the next mouse
+down); a refused edit (that, or `rename` returning false) fills the grid again, showing the old name with no message. The heading (with or without the breadcrumb) shows the name of the current model's shown row (`e.run ===
+run`, else `isSameModel`), else the method's, and its tooltip is titled the same. `renamedNameOf(run)` is that row's
+name when `isRenamed`: `TrainView.saveName()` gives it to Save's **Name**, else `Predict <target> by <features>`.
+
+`setRankBy(metric)` is the user's pick
 (as the Rank by input, which goes through it) and calls `hooks.rankChanged()`; `rankMetric` reads the metric.
 `setComparing(heading)` (`ComparingHeading`: `{count, verdict}`; null to stop) makes the heading the `h2`
 `Comparing <count> models` and, when `verdict` is defined, the verdict, styled as a model's status (`RunInfo.verdictOf`, no pill), and leaves the grid
@@ -1042,7 +1084,7 @@ without a current row; it renders again on any change of the whole value (a new 
 otherwise, with two
 shown rows checked or more, the heading of the current model starts with the breadcrumb link `Comparing <N> models`
 (`forge-compare-link` in `forge-heading-crumb`) that calls `hooks.compare()`. The hooks (`ModelCardsHooks`, the fifth
-constructor parameter) default to no-ops.
+constructor parameter: `checksChanged`, `compare`, `rankChanged`, `namesChanged`) default to no-ops.
 
 **Kept models.** `KeptModels<K, V>` (`training/kept-models.ts`, no DOM) keeps values under keys within limits; the
 view's one store for the browser tab is `TrainView.keptModels` (static, `KeptModels<SessionRun, Training>`, limits
@@ -1587,8 +1629,8 @@ no prepared columns. Only a Find with a found model replaces the previous Find's
 already has (`isSameModel`) is not listed again. The rows are
 ranked by Rank by's validation value like the others, Score that value; a found row differs only by its Model tooltip's line
 `Found by the best model search`. "+" on a found row (the current model; its tooltip is then `Keep the model in the
-comparison: the next best model search will not replace it`) moves it to the "+" rows (`pin`): the next Find keeps it
-and the line goes. The group expands at each Find. Then the winner is made current. The winner's training is kept
+comparison: the next best model search will not replace it`) moves it to the "+" rows (`pin`): the next Find keeps it,
+and the line and the row's name stay. The group expands at each Find. Then the winner is made current. The winner's training is kept
 with `keep`, the others' with `keep(..., {evicts: false})` sharing the winner's columns (`keepTraining`'s
 `sharedColumns`), all uncounted while they are shown found rows (`ModelCards.isCounted`; `isProtected` holds for
 them, so none goes while the search is shown); a row the next Find on the same data drops is released, but the
@@ -2114,7 +2156,7 @@ by the statistics insight only; the quality works on the skill scale.
 
 `training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?, term?}`: `term`
 (`InsightTerm`, one of `INSIGHT_TERMS`: `classImbalance`, `featureImbalance`, `correlatedFeatures`, `uniqueValues`,
-`oneSidedErrors`, `pairedTest`, `meanModel`, `quality`) the concept it names, its whole tooltip (`termTooltip(term)`:
+`oneSidedErrors`, `pairedTest`, `meanModel`, `quality`) the concept it names, its whole tooltip (`termLines(term)` as plain lines, no title:
 a termed item carries no `detail` or `items`); an item without one may give the numbers behind it, `detail` (one line
 per `\n`) and `items` (a list); `panel` (`InsightPanel`: `classBalance`, `statistics`, `correlation`, `residuals`,
 `confusions`) the results panel that shows what it says; an insight with none of the four has no tooltip. `InsightText` is an insight without its panel and term (`insightText`), as the API returns it. No DOM: the UI
@@ -2308,7 +2350,7 @@ or more on identical rows; no multiple-comparison correction (said in the term).
   line `<models>: not in the chart (no validation predictions kept).`). Colours by the model's place in the comparison.
   More than two classes: the Rank by metric split by class (`classBreakdown`, `heatMapFrame`; no metric column),
   titled `<cell label> by class`. Two classes: one ROC curve per model with class probabilities (`rocCurve`, legend
-  `<label> (AUC <x>)`, `CurvesChart.curveLabel`, the dashed diagonal), its vertices only: no working-point marks and
+  `<name> (AUC <x>)`, `CurvesChart.curveLabel`, the dashed diagonal), its vertices only: no working-point marks and
   no markers column, so the legend lists the models only. A model without probabilities is one point in its colour
   (`workingPoint` of its labels), named under the chart (`<models>: one point each (no class probabilities or
   scores).`); with one charted, the chart sizes its markers by the `Size` column (`sizeColumnName`, `CIRCLE` markers
@@ -2316,7 +2358,7 @@ or more on identical rows; no multiple-comparison correction (said in the term).
   point) and a hidden anchor row of size 0 at (0, 0) after the curves keeps the sizes' range 0-1. The `Point` column is
   the row tooltip: `<model>: threshold <t>, sensitivity <x>, specificity <y>` for a vertex (`∞` for the first),
   `<model>: labels only, sensitivity <x>, specificity <y> (for '<positive class>')` for a point. Regression: REC
-  curves (`<label> (MAE <x>)`) and the first model's mean model (`dummyOutOfFold`, `CurvesChart.addMeanModel`). Both
+  curves (`<name> (MAE <x>)`) and the first model's mean model (`dummyOutOfFold`, `CurvesChart.addMeanModel`). Both
   curve charts keep the legend in the plot's bottom-right corner. Both emphasize the Rank by leader
   (`ComparisonPane.leader`: the first model, the metrics grid's first row, the grid's tie-break deciding, when it has
   the Rank by value; passed as `CurvesChart`'s `leader`): its curve at `EMPHASIZED_WIDTH` 4, over every other line
@@ -2326,9 +2368,8 @@ or more on identical rows; no multiple-comparison correction (said in the term).
   `onAfterDrawScene` (`worldToScreen` per row, through the viewer's combined `filter`, clipped to `viewBox`). Without a leader (no Rank by value, or the leader not in the chart) every curve is in its colour at width
   3. The Best model search pane's ROC and REC charts emphasize the search's winner the same way (`SearchResults.curvesPlot`: `search.models[0]`, the Leaderboard's first row). A Rank by change rebuilds the comparison, so the new first model is the new
   chart's leader.
-- **Metrics grid** (`pickableGrid`, fixed order = the checked rows' rank order): the title `Metrics`, its tooltip
-  `Validation: <k>-fold cross-validation[, stratified]` (or `hold out of <p>%`) and, only when the split is shuffled, `Split seed: <s>`; Model (tooltip `ModelGrid.modelTooltip`
-  of Compared models, with the row's `isFound` from `ComparisonModel`: the label, the origin or kind line, the settings,
+- **Metrics grid** (`pickableGrid`, fixed order = the checked rows' rank order): the title `Metrics`, without a tooltip; Model (tooltip `ModelGrid.modelTooltip`
+  of Compared models: the row's name (`ComparisonModel.name`), the origin or kind line, the settings,
   `Click to set current.`; no judgement text), then one column per
   recorded metric, the Rank by metric first and the others in `METRIC_IDS` order (`Train` / `Test` in the cell
   tooltip; the term alone on the header), then Rows only when the row sets differ (with the skipped rows and the search's hold out in its
@@ -2364,7 +2405,8 @@ host `forge-results-body` with the `MetricsTable` root; in the hint state the ti
 status and the hint text) and **Insights & Tips** (`forge-insights`: its title, then the body
 `forge-insights-body` with one `div.forge-insight` per insight, its text only, each in an `li` of one `ul`
 (`bulletList`), a lone one too; the tooltip, bound on the
-`.forge-insight` only when there is something to show, is the term alone for an insight with a `term`, else holds
+`.forge-insight` only when there is something to show, is plain lines without a title: the term's lines alone
+(`termLines`, its how-to-read line in the normal text style) for an insight with a `term`, else holds
 the detail lines, the `items` (one item as plain text, two or more as a bulleted list) and,
 last, `See <panel title>.` in grey (`forge-tooltip-minor`) when the insight's `panel` is mounted (the quality's items
 and the evaluated line have no panel, so no pointer); repeated texts once; hidden in the hint state, shown with a
@@ -2390,11 +2432,13 @@ above the viewer. Every panel's title is the built-in tool's widget title, `ui.d
 forge-results-title')`, restyled by `.d4-dialog-header.forge-results-title` as the platform's docked viewer title
 (`dock-manager.css`, the user's size): 15 px, normal weight (400), `--grey-6`, padding `0 8px` (the header's 34 px height kept, so the viewers
 keep theirs); `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with the panel's
-`TermKey`, shown through `termTooltip` as the span's tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
+`TermKey`, shown through `termTooltip` as the span's tooltip; **Insights & Tips** has no term and its title no tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
 host (`forge-results-hint`: the two panels while there is no result, only the hint showing) and the rows host
 (`forge-results-rows`); in the Train view the rows start 12 px under the heading's line and the hint host (only while
-not empty) 20 px, so the hint's text sits 10 px under the line, as the first viewer title's text does; the metrics and insights bodies have an 8 px padding, so the heading's text, every title's text and the hint
-share one left edge (the bulleted insights keep the list's indent).
+not empty) 20 px, so the hint's text sits 10 px under the line, as the first viewer title's text does; the metrics body has an 8 px padding, so the heading's text, every title's text and the hint
+share one left edge. The insights' `ul` (one rule for one model's and a comparison's, `.forge-insights-body > ul`)
+draws its own bullet (`li::before`, `list-style: none`) at that edge, 8 px, with the text and its wrapped lines at
+24 px (16 px right of the bullet), 6 px between items and no top margin (the 34 px title leaves 8 px under its line).
 
 - `setDataInsights(insights)`: the check's `SelectionCheck.insights`, set after every check (also when a problem or a
   hint follows), shown after the quality's items until the next call (with a result only).
@@ -2579,7 +2623,7 @@ it; `isClosed` reads that.
   hidden (its pane's root `display: none`) while the source's `found()` gives no search (`hasSearchPane` reads it; see
   "Found models and Best model search"). Afterwards each pane keeps the state the accordion stored. Header
   tooltips (`bindHeaderTooltip`, a text or an element builder; the terms without value lines): the `hyperparameters`
-  term, the wrong predictions' term of `PANEL_TEXTS`, the `bestModelSearch` term and `The trainings of this view,
+  term, the `wrongPredictions` term, the `bestModelSearch` term and `The trainings of this view,
   newest first; click one to set its inputs again.`; the search's chart pane `termTooltip(SearchResults.chartTermOf(
   search))` and the Leaderboard pane the `leaderboard` term.
 - **Method settings.** Hidden (its pane's root `display: none`, so it comes back in place, first, with its expanded
@@ -3553,7 +3597,7 @@ The views publish their state in the DOM, so a test waits on what a view says in
   child of `.forge-train-results`, `style.display` `none` while it shows neither a current model of the form's data
   nor a not-trained name, `ModelCards.notTrained`) holds, while two shown rows or more are checked, the
   `.forge-heading-crumb` (`h2.forge-compare-link` `Comparing <N> models`, `.forge-heading-separator`), then an `h2`
-  with the method and one `.forge-card-status` (`style.display` `none` without a quality) with `forge-card-ok`,
+  with the model's name (its row's, else the method's) and one `.forge-card-status` (`style.display` `none` without a quality) with `forge-card-ok`,
   `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` (a check icon, or a `!` for the last two), its last
   span the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`,
   `Uncertain`) and `data-forge-quality` the state id (`reliable`, ...); while the results show a hint the `h2` is the
@@ -3567,17 +3611,18 @@ The views publish their state in the DOM, so a test waits on what a view says in
   The compared models are the platform grid `ModelCards.grid` (in `.forge-cards-grid`, inside `ModelCards.group`,
   whose `style.display` is `none` while no row is listed; columns `Compare`, `Model`, `Quality` and `Score`, no sorted column); their state is `ModelCards.rows` in the grid's order (`run`, `isCurrentModel`, `isBest`; a row's kept status is `TrainView.keptModels.status(run)`; the grid frame's
   current row is the `isCurrentModel` one, else -1, and -1 while comparing), a row's quality
-  `RunInfo.qualityOfRun(rows[i].run)`; `ModelCards.removeRow(row)` does what a row's menu item does;
+  `RunInfo.qualityOfRun(rows[i].run)`; `ModelCards.removeRow(row)` does what OK of **Remove...**'s confirmation does;
   `click(row, column, {ctrl, shift})` and `clickHeader()` what a click with those keys and a Compare
-  header click do; `checked` (the checked runs), `headerState()` (`none` / `some` / `all`) and `labelOf(run)` read
-  the checks and the labels.
+  header click do; `checked` (the checked runs), `headerState()` (`none` / `some` / `all`) and `nameOf(run)` read
+  the checks and the names; `rename(run, name)` does what OK of **Rename...** does, `editCell(row, value)` what an
+  edit of the Model cell does, and `canRename(row)` tells whether that cell is edited in place.
 - Insights & Tips: `.forge-insights .forge-insight` per item, in order (the quality's items first), each in an `li` of
   the one `ul` of `.forge-insights-body`, a lone item too. While the results show a hint `.forge-insights` and the
   Performance title `.forge-results-header` are hidden (`style.display` `none`).
 - **Found models**: `TrainView.foundSearch` (a read-only getter: the `FoundSearch` of the last Find with a found model
   on the form's data, kept by a cancel or a Find without a found model, undefined on data without one and after a
   Table change, back when the data is) and `foundShown` (the found model shown at its recorded cut); their rows are `ModelCards`' (`found`,
-  `isFound(run)`, `rows[i].isFound`; `ModelGrid.modelTooltip(run, label, isFound)` builds the Model tooltip with
+  `isFound(run)`; `ModelGrid.modelTooltip(run, name)` builds the Model tooltip with
   `Found by the best model search`);
   **Best model search**: the pane `[name="pane-Best-model-search"]`, `TrainView.panes.hasSearchPane` and
   `panes.searchResults` of the newest render (`leaderboard`, `chart`, `chartTitle`, `highlight(run | undefined, isInChart)`,

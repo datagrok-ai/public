@@ -24,11 +24,14 @@ const MIN_MODEL_WIDTH = 60;
 const HEADER_BOX = 12;
 const HEADER_RADIUS = 2;
 const QUALITY_FONT = '500 13px "Roboto"';
-const REMOVE_ITEM = 'Remove from the comparison';
+const RENAME_ITEM = 'Rename...';
+const REMOVE_ITEM = 'Remove...';
+const RENAME_TOOLTIP = 'Rename this model.';
+const REMOVE_TOOLTIP = 'Remove this model from Compared models.';
 const FOUND_LINE = 'Found by the best model search';
-const TUNED_LINE = 'Settings found by Tune';
+const TUNED_LINE = 'Found by the settings search';
 const SET_CURRENT_LINE = 'Click to set current.';
-const FOUND_SCORE_LINE = 'The simplest settings within one standard error of the best found.';
+const SEARCHED_SCORE_LINE = 'The simplest settings within one standard error of the best found.';
 const QUALITY_TOKENS: Record<QualityColor, string> = {good: '--green-3', warn: '--orange-3',
   bad: '--forge-quality-bad'};
 
@@ -42,14 +45,12 @@ export interface ModelRow {
   quality: Quality | undefined;
   /** The Score: the validation value of the ranking metric; the order is by {@link ModelGrid.scoreOf}. */
   score: number | undefined;
-  /** A row of the last best model search, not added with "+": the next Find replaces it. */
-  isFound: boolean;
 }
 
-/** The checks, the labels and the comparison state a {@link ModelGrid} shows. */
+/** The checks, the names and the comparison state a {@link ModelGrid} shows. */
 export interface ModelChecks {
   checked: ReadonlySet<SessionRun>;
-  labels: ReadonlyMap<SessionRun, string>;
+  names: ReadonlyMap<SessionRun, string>;
   /** The main view compares the checked models: no row is current. */
   isComparing: boolean;
 }
@@ -57,19 +58,22 @@ export interface ModelChecks {
 /** A click's modifier keys. */
 export interface ClickModifiers { ctrl?: boolean; shift?: boolean }
 
-const NO_CHECKS: ModelChecks = {checked: new Set(), labels: new Map(), isComparing: false};
+const NO_CHECKS: ModelChecks = {checked: new Set(), names: new Map(), isComparing: false};
 
 /** The grid of trained models (Compare, Model, Quality, Score: the metric's validation value) of **Compared models**:
  * ranked by the validation value of the metric at three decimals (ties by the method's name), the first row of that
  * order protected, the current model's row current (none while comparing). A Compare cell, a Ctrl click or a Shift
  * click (the range from the last clicked row) hands runs and their new check to [onCheck], the header's checkbox
- * checks or clears them all; another row click hands its run to [onRestore]; a row's menu hands it to [onRemove]. */
+ * checks or clears them all; another row click hands its run to [onRestore]; a row's menu hands it to
+ * [onRenameDialog] or, after a confirmation, to [onRemove]; an edit of the current model's Model cell hands its run
+ * and the new text to [onRename]. */
 export class ModelGrid {
   readonly grid: DG.Grid;
   readonly root: HTMLDivElement;
   private readonly tooltips: GridTooltips = {headers: ModelGrid.headers(), cells: {}};
   private shownRows: ModelRow[] = [];
   private checks: ModelChecks = NO_CHECKS;
+  private metric: MetricId | undefined;
   /** The run of the last row click of any kind: a Shift click checks the rows from it. */
   private anchor: SessionRun | undefined;
   /** The modifier keys of the last mouse down, read by the click after it. */
@@ -77,7 +81,9 @@ export class ModelGrid {
 
   constructor(private readonly onRestore: (run: SessionRun) => void,
     private readonly onRemove: (run: SessionRun) => void,
-    private readonly onCheck: (runs: SessionRun[], value: boolean) => void = () => {}) {
+    private readonly onCheck: (runs: SessionRun[], value: boolean) => void = () => {},
+    private readonly onRename: (run: SessionRun, name: string) => boolean = () => false,
+    private readonly onRenameDialog: (run: SessionRun) => void = () => {}) {
     this.grid = pickableGrid(DG.DataFrame.create(0), this.tooltips, (row, cell) => {
       const modifiers = this.modifiers;
       this.modifiers = {};
@@ -95,6 +101,10 @@ export class ModelGrid {
     props.showCurrentCellOutline = false;
     props.showContextMenu = false;
     props.allowContentPanning = false;
+    // Editable per column: fill turns every column off, the mouse down turns Model on for a row that canRename.
+    props.allowEdit = true;
+    props.addNewRowOnLastRowEdit = false;
+    props.showReadOnlyNotifications = false;
     this.root = ui.div([this.grid.root], 'forge-cards-grid');
     this.grid.onCellPrepare((cell) => this.prepareCell(cell));
     this.grid.sub(this.grid.onCellRender.subscribe((args) => {
@@ -104,9 +114,20 @@ export class ModelGrid {
       args.preventDefault();
     }));
     this.grid.sub(ui.onSizeChanged(this.grid.root).subscribe(() => this.fitModelColumn()));
+    this.grid.sub(this.grid.onCellValueEdited.subscribe((gc) => {
+      const row = gc.tableRowIndex;
+      const value = String(gc.cell.value ?? '');
+      // After the grid's event: the rename renders a new frame.
+      if (row !== null)
+        queueMicrotask(() => this.edit(row, value));
+    }));
     this.grid.root.addEventListener('contextmenu', (e) => this.showRowMenu(e));
     this.grid.root.addEventListener('mousedown', (e) => {
       this.modifiers = {ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey};
+      const row = this.rowAt(e);
+      const col = this.grid.col(MODEL);
+      if (col !== null)
+        col.editable = row !== null && this.canRename(row);
     }, true);
   }
 
@@ -117,7 +138,7 @@ export class ModelGrid {
   private static headers(): {[column: string]: string | (() => HTMLElement)} {
     return {[COMPARE]: () => richTooltip({title: 'Compare', main: [],
       minor: [ui.divText('Check to compare on the main view.', 'forge-tooltip-minor')]}),
-    [MODEL]: 'The method. Hover a name for its settings. Right-click a row to remove it.',
+    [MODEL]: 'The model\'s name. Hover it for its settings; right-click a row to rename or remove it.',
     [QUALITY]: () => termTooltip('quality')};
   }
 
@@ -137,16 +158,14 @@ export class ModelGrid {
   }
 
   /** Shows [runs] ranked by [metric] ({@link ranked}) with their validation values and [checks], the first row
-   * protected (none for one row or without its value), the row of [current] current unless comparing, the rows of
-   * [found] marked as found. */
-  show(runs: SessionRun[], metric: MetricId, current: SessionRun | undefined, found: SessionRun[] = [],
-    checks: ModelChecks = NO_CHECKS): void {
+   * protected (none for one row or without its value), the row of [current] current unless comparing. */
+  show(runs: SessionRun[], metric: MetricId, current: SessionRun | undefined, checks: ModelChecks = NO_CHECKS): void {
     const ranked = ModelGrid.ranked(runs, metric);
     const hasBest = ranked.length > 1 && ranked[0].score !== undefined;
     this.checks = checks;
+    this.metric = metric;
     this.shownRows = ranked.map(({run}, i) => ({run, isCurrentModel: current !== undefined && isSameModel(run, current),
-      isBest: hasBest && i === 0, quality: RunInfo.qualityOfRun(run), score: run.metrics?.validation[metric],
-      isFound: found.includes(run)}));
+      isBest: hasBest && i === 0, quality: RunInfo.qualityOfRun(run), score: run.metrics?.validation[metric]}));
     this.fill(metric);
   }
 
@@ -186,23 +205,42 @@ export class ModelGrid {
       this.onRemove(r.run);
   }
 
+  /** Whether [row]'s Model cell is edited in place: the current model's row, while not comparing. */
+  canRename(row: number): boolean {
+    return this.shownRows[row]?.isCurrentModel === true && !this.checks.isComparing;
+  }
+
+  /** An edit of [row]'s Model cell to [value]: hands its run and [value] to the rename when it {@link canRename} (the
+   * keyboard moves the edit off the clicked row); a refused edit fills the grid again, dropping the value. */
+  edit(row: number, value: string): void {
+    const r = this.shownRows[row];
+    if ((r === undefined || !this.canRename(row) || !this.onRename(r.run, value)) && this.metric !== undefined)
+      this.fill(this.metric);
+  }
+
   clear(): void {
     this.shownRows = [];
     this.checks = NO_CHECKS;
+    this.metric = undefined;
     this.grid.dataFrame = DG.DataFrame.create(0);
   }
 
   /** Fills the grid with the shown rows, already ranked, the Score column and the tooltips. */
   private fill(metric: MetricId): void {
     const rows = this.shownRows;
-    const {checked, labels} = this.checks;
+    const checked = this.checks.checked;
     const frame = DG.DataFrame.fromColumns([
       DG.Column.fromList(DG.COLUMN_TYPE.BOOL, COMPARE, rows.map((r) => checked.has(r.run))),
-      textColumn(MODEL, rows.map((r) => labels.get(r.run) ?? r.run.engine.name)),
+      textColumn(MODEL, rows.map((r) => this.nameOf(r.run))),
       textColumn(QUALITY, rows.map((r) => ModelGrid.qualityCellText(r.quality))),
       numberColumn(SCORE, rows.map((r) => r.score ?? null))]);
     frame.currentRowIdx = this.currentModelRow();
     this.grid.dataFrame = frame;
+    for (const name of [COMPARE, MODEL, QUALITY, SCORE]) {
+      const col = this.grid.col(name);
+      if (col !== null)
+        col.editable = false;
+    }
     for (const [name, width] of [[COMPARE, COMPARE_WIDTH], [QUALITY, QUALITY_WIDTH], [SCORE, VALUE_WIDTH]] as const) {
       const col = this.grid.col(name);
       if (col !== null)
@@ -216,7 +254,7 @@ export class ModelGrid {
     };
     this.tooltips.cells = {
       [COMPARE]: () => null,
-      [MODEL]: byRow((r) => ModelGrid.modelTooltip(r.run, labels.get(r.run) ?? r.run.engine.name, r.isFound,
+      [MODEL]: byRow((r) => ModelGrid.modelTooltip(r.run, this.nameOf(r.run),
         r.isCurrentModel && !this.checks.isComparing)),
       [QUALITY]: byRow((r) => RunInfo.statusTooltip(r.run)),
       [SCORE]: byRow((r) => ModelGrid.scoreTooltip(r.run, metric)),
@@ -227,6 +265,11 @@ export class ModelGrid {
   private static qualityCellText(quality: Quality | undefined): string {
     return quality === undefined ? '' :
       `${QUALITY_COLORS[quality.state] === 'good' ? '✓' : '!'} ${QUALITY_LABELS[quality.state]}`;
+  }
+
+  /** [run]'s row name, else its method's. */
+  private nameOf(run: SessionRun): string {
+    return this.checks.names.get(run) ?? run.engine.name;
   }
 
   private currentModelRow(): number {
@@ -295,16 +338,37 @@ export class ModelGrid {
     g.closePath();
   }
 
-  /** A row's menu with one item, **Remove from the comparison**; no menu off the rows, and never the browser's. */
+  /** A row's menu with two items, **Rename...** and **Remove...** ({@link confirmRemove}), each with its tooltip; no
+   * menu off the rows, and never the browser's. */
   private showRowMenu(e: MouseEvent): void {
     e.preventDefault();
     e.stopPropagation();
+    const row = this.rowAt(e);
+    const r = row === null ? undefined : this.shownRows[row];
+    if (r === undefined)
+      return;
+    const run = r.run;
+    const name = this.nameOf(run);
+    DG.Menu.popup()
+      .item(RENAME_ITEM, () => this.onRenameDialog(run), null, {description: RENAME_TOOLTIP})
+      .item(REMOVE_ITEM, () => ModelGrid.confirmRemove(name, () => this.onRemove(run)), null,
+        {description: REMOVE_TOOLTIP})
+      .show({causedBy: e});
+  }
+
+  /** **Remove model**'s confirmation of the row named [name]; OK calls [onOK]. Returns the shown dialog. */
+  static confirmRemove(name: string, onOK: () => void): DG.Dialog {
+    return ui.dialog('Remove model')
+      .add(ui.divText(`Are you sure you want to remove the model "${name}"?`))
+      .onOK(onOK)
+      .show();
+  }
+
+  /** The table row under the pointer of [e]; null off the rows. */
+  private rowAt(e: MouseEvent): number | null {
     const box = this.grid.overlay.getBoundingClientRect();
     const cell = this.grid.hitTest(e.clientX - box.left, e.clientY - box.top);
-    const row = cell !== null && cell.isTableCell ? cell.tableRowIndex : null;
-    if (row === null || this.shownRows[row] === undefined)
-      return;
-    DG.Menu.popup().item(REMOVE_ITEM, () => this.removeRow(row)).show({causedBy: e});
+    return cell !== null && cell.isTableCell ? cell.tableRowIndex : null;
   }
 
   /** Gives the Model column the width the other columns leave, at least {@link MIN_MODEL_WIDTH}. */
@@ -318,21 +382,24 @@ export class ModelGrid {
       (bar.style.display !== 'none' ? bar.offsetWidth : 0));
   }
 
-  /** [run]'s metrics ({@link RunInfo.metricsTooltip}), for a model of a best model search with how it was chosen. */
+  /** [run]'s metrics ({@link RunInfo.metricsTooltip}), for a model of a best model search or of a settings search with
+   * how it was chosen. */
   private static scoreTooltip(run: SessionRun, metric: MetricId): HTMLElement {
     const metrics = RunInfo.metricsTooltip(run, metric);
-    return RunInfo.originOf(run) !== 'found' ? metrics :
-      ui.divV([metrics, ui.divText(FOUND_SCORE_LINE, 'forge-tooltip-minor')], 'forge-tooltip');
+    return RunInfo.originOf(run) === 'hand' ? metrics :
+      ui.divV([metrics, ui.divText(SEARCHED_SCORE_LINE, 'forge-tooltip-minor')], 'forge-tooltip');
   }
 
-  /** The Model tooltip of **Compared models** and of the comparison's metrics grid: [label] in bold, then
-   * `Found by the best model search` when [isFound], `Settings found by Tune` for a tuned model, else its kind; its
-   * settings without their descriptions; in grey `Click to set current.`, unless [isCurrent]. */
-  static modelTooltip(run: SessionRun, label: string, isFound: boolean, isCurrent = false): HTMLElement {
-    const line = isFound ? FOUND_LINE : RunInfo.originOf(run) === 'tuned' ? TUNED_LINE :
+  /** The Model tooltip of **Compared models** and of the comparison's metrics grid: [name] in bold, then
+   * `Found by the best model search` for a found model (kept with "+" too), `Found by the settings search` for a
+   * tuned one, else its kind; its settings without their descriptions; in grey `Click to set current.`, unless
+   * [isCurrent]. */
+  static modelTooltip(run: SessionRun, name: string, isCurrent = false): HTMLElement {
+    const origin = RunInfo.originOf(run);
+    const line = origin === 'found' ? FOUND_LINE : origin === 'tuned' ? TUNED_LINE :
       RunInfo.headKind(run) ?? RunInfo.NO_SETTINGS;
     const settings = RunInfo.settingsOf(run);
-    return ui.divV([ui.divH([ui.span([label], 'forge-tooltip-title')], 'forge-cards-tip-head'), ui.divText(line),
+    return ui.divV([ui.divH([ui.span([name], 'forge-tooltip-title')], 'forge-cards-tip-head'), ui.divText(line),
       ...(settings.length === 0 ? [] : [RunInfo.settingsTable(settings.map((s) => ({...s, description: ''})))]),
       ...(isCurrent ? [] : [ui.divText(SET_CURRENT_LINE, 'forge-tooltip-minor')])],
     'forge-tooltip forge-cards-tip');

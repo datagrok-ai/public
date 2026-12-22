@@ -7,6 +7,7 @@ import {KeptOwner} from '../training/kept-models';
 import {ValidationSettings} from '../training/k-fold';
 import {ButtonGate} from './button-gate';
 import {CollapsibleGroup} from './collapsible-group';
+import {NO_NAME} from '../storage/model-fields';
 import {metricIdsOf} from './metrics-table';
 import {ClickModifiers, ModelGrid, ModelRow} from './model-grid';
 import {richTooltip} from './rich-tooltip';
@@ -21,6 +22,7 @@ const KEEP_TOOLTIP = 'Keep the model in the comparison: the next best model sear
 const NO_MODEL = 'Train a model first.';
 const NOT_TRAINED = 'Not trained';
 const IN_COMPARISON = 'The model is already in the comparison.';
+const NAME_TAKEN = 'Another model in Compared models has this name.';
 
 /** A model of the comparison: the current model or a grid row's. */
 interface Entry {
@@ -35,15 +37,23 @@ interface Entry {
   isChecked?: boolean;
 }
 
+/** A grid row: its name, given when it was added and changed only by a rename. */
+interface RowEntry extends Entry {
+  name: string;
+  isRenamed?: boolean;
+}
+
 /** What the group tells its view: the checks changed (by the user's check: [isCheck], or by a checked row's removal),
- * the user asked to compare the checked models, or chose a Rank by metric. */
+ * the user asked to compare the checked models, chose a Rank by metric, or renamed a row. */
 export interface ModelCardsHooks {
   checksChanged(isCheck: boolean): void;
   compare(): void;
   rankChanged(): void;
+  namesChanged(): void;
 }
 
-const NO_HOOKS: ModelCardsHooks = {checksChanged: () => {}, compare: () => {}, rankChanged: () => {}};
+const NO_HOOKS: ModelCardsHooks = {checksChanged: () => {}, compare: () => {}, rankChanged: () => {},
+  namesChanged: () => {}};
 
 /** The heading of a comparison: the number of compared models and their verdict, undefined when a model has no
  * quality. */
@@ -52,11 +62,12 @@ export interface ComparingHeading { count: number; verdict: ComparisonVerdict | 
 /** The **Compared models** group (Rank by and a {@link ModelGrid} of the models added with "+" and the found models of
  * each best model search, shown while the form is on the data it searched), the ribbon's "+" and the heading of the
  * current model. The owner of their kept models: the current model's, the shown found ones' and the first row's are
- * protected, and the shown found ones' are not counted. The rows carry checks to compare them. */
+ * protected, and the shown found ones' are not counted. The rows carry names (given once when added, changed only by
+ * a rename) and checks to compare them. */
 export class ModelCards implements KeptOwner<SessionRun> {
   /** The ribbon's "+": adds the current model to the grid. */
   readonly addButton: HTMLElement;
-  /** The current model's method and verdict above the results, or the selected method and `Not trained` while the
+  /** The current model's name and verdict above the results, or the selected method and `Not trained` while the
    * results show a hint; hidden without either. */
   readonly heading = ui.divH([], 'forge-model-heading');
   readonly rankBy: DG.ChoiceInput<string | null>;
@@ -68,7 +79,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
   private isAdded = false;
   /** The grid's rows, hidden ones too: the found ones first (the last Find's first), then those added with "+", newest
    * first. */
-  private rowEntries: Entry[] = [];
+  private rowEntries: RowEntry[] = [];
   private key: string | undefined;
   /** The form's search data ({@link setSearchKey}): the found rows of this data are shown. */
   private searchKey: string | undefined;
@@ -102,6 +113,8 @@ export class ModelCards implements KeptOwner<SessionRun> {
       this.setChecked(runs, value);
       // After the grid's click: the comparison's rebuild swaps the grid's frame.
       queueMicrotask(() => this.hooks.checksChanged(true));
+    }, (run, name) => this.rename(run, name), (run) => {
+      this.openRenameDialog(run);
     });
     this.group = new CollapsibleGroup(GROUP, [this.rankBy.root, this.modelGrid.root], false);
     ui.setDisplay(this.group.root, false);
@@ -179,15 +192,68 @@ export class ModelCards implements KeptOwner<SessionRun> {
     this.render();
   }
 
-  /** [run]'s name in the comparison: its method's, then, among the shown rows of the same method, ` (found)` or
-   * ` (tuned)` for the only one of that origin, and ` (k)` by run number for the rows whose names still match. */
-  labelOf(run: SessionRun): string {
-    return this.labels.get(run) ?? run.engine.name;
+  /** The name of the shown row of [run] (or of its model), else its method's. */
+  nameOf(run: SessionRun): string {
+    return this.listedRowOf(run)?.name ?? run.engine.name;
   }
 
-  /** The names of the shown rows' runs ({@link labelOf}). */
-  get labels(): Map<SessionRun, string> {
-    return ModelCards.labelsOf(this.listed().map((e) => e.run));
+  /** Why [run]'s row cannot be named [name] (trimmed): empty, or another row of the same data has it; null when it
+   * can, its own name included. */
+  renameProblem(run: SessionRun, name: string): string | null {
+    const trimmed = name.trim();
+    if (trimmed === '')
+      return NO_NAME;
+    const row = this.rowEntries.find((e) => e.run === run);
+    return row !== undefined && this.namesOf(row.key, run).has(trimmed) ? NAME_TAKEN : null;
+  }
+
+  /** Names [run]'s row [name], trimmed, and renders; refused ({@link renameProblem}) or without a row of [run],
+   * false. */
+  rename(run: SessionRun, name: string): boolean {
+    const row = this.rowEntries.find((e) => e.run === run);
+    if (row === undefined || this.renameProblem(run, name) !== null)
+      return false;
+    const trimmed = name.trim();
+    const isChanged = trimmed !== row.name;
+    if (isChanged) {
+      row.name = trimmed;
+      row.isRenamed = true;
+    }
+    this.render();
+    if (isChanged)
+      this.hooks.namesChanged();
+    return true;
+  }
+
+  /** **Rename model** of [run]'s row: **Name**, OK disabled with {@link renameProblem} as its tooltip; OK renames.
+   * Returns the shown dialog. */
+  openRenameDialog(run: SessionRun): DG.Dialog {
+    const problem = () => this.renameProblem(run, input.value);
+    const input = ui.input.string('Name', {value: this.nameOf(run), nullable: false,
+      onValueChanged: () => gate.update()});
+    input.addValidator(problem);
+    const dialog = ui.dialog('Rename model')
+      .add(input)
+      .onOK(() => this.rename(run, input.value));
+    const gate = new ButtonGate(dialog.getButton('OK'), problem);
+    gate.update();
+    return dialog.show();
+  }
+
+  /** The name the user gave the shown row of [run] (or of its model); undefined when the row was never renamed. */
+  renamedNameOf(run: SessionRun): string | undefined {
+    const row = this.listedRowOf(run);
+    return row?.isRenamed === true ? row.name : undefined;
+  }
+
+  /** For tests: whether the grid's [row] is renamed in place ({@link ModelGrid.canRename}). */
+  canRename(row: number): boolean {
+    return this.modelGrid.canRename(row);
+  }
+
+  /** For tests: an edit of the grid's [row] Model cell to [value] ({@link ModelGrid.edit}). */
+  editCell(row: number, value: string): void {
+    this.modelGrid.edit(row, value);
   }
 
   /** A click on the grid's [row] cell of [column] with [modifiers] ({@link ModelGrid.click}). */
@@ -242,8 +308,8 @@ export class ModelCards implements KeptOwner<SessionRun> {
     this.refit();
   }
 
-  /** Adds [run] to the grid as a row; nothing while a row has its model. A found row of [run] becomes a permanent
-   * one. The first added model expands the group. */
+  /** Adds [run] to the grid as a row named {@link freeName}; nothing while a row has its model. A found row of [run]
+   * becomes a permanent one with its name. The first added model expands the group. */
   pin(run: SessionRun): void {
     const found = this.rowEntries.find((e) => e.isFound && e.run === run);
     if (found !== undefined) {
@@ -251,23 +317,31 @@ export class ModelCards implements KeptOwner<SessionRun> {
       this.refit();
     } else if (this.rowEntries.some((e) => !e.isFound && isSameModel(e.run, run)))
       return;
+    const entry = ModelCards.entryOf(run);
+    const name = found?.name ?? ModelCards.freeName(run.engine.name, this.namesOf(entry.key));
     this.rowEntries.splice(this.rowEntries.filter((e) => e.isFound).length, 0,
-      {...ModelCards.entryOf(run), isChecked: found?.isChecked === true});
+      {...entry, name, isRenamed: found?.isRenamed, isChecked: found?.isChecked === true});
     this.expandOnce();
     this.render();
   }
 
   /** Lists [runs], the found models of a best model search on [searchKey], in place of the rows of the last search on
    * that data (other searches' rows stay hidden, those added with "+" stay; a model a row has already is not listed
-   * again), makes [searchKey] the form's search data and expands the group. */
+   * again), each named {@link freeName} in the given order (the replaced rows' names are free again), makes
+   * [searchKey] the form's search data and expands the group. */
   showFound(runs: SessionRun[], searchKey: string): void {
     const isReplaced = (e: Entry) => e.isFound === true && e.searchKey === searchKey;
     const previous = this.rowEntries.filter(isReplaced).map((e) => e.run);
     const otherFound = this.rowEntries.filter((e) => e.isFound && !isReplaced(e));
     const pinned = this.rowEntries.filter((e) => !e.isFound);
+    this.rowEntries = [...otherFound, ...pinned];
+    let index = 0;
+    for (const run of runs.filter((r) => !pinned.some((e) => isSameModel(e.run, r)))) {
+      const entry = ModelCards.entryOf(run);
+      this.rowEntries.splice(index++, 0,
+        {...entry, name: ModelCards.freeName(run.engine.name, this.namesOf(entry.key)), isFound: true, searchKey});
+    }
     this.searchKey = searchKey;
-    this.rowEntries = [...runs.filter((run) => !pinned.some((e) => isSameModel(e.run, run)))
-      .map((run): Entry => ({...ModelCards.entryOf(run), isFound: true, searchKey})), ...otherFound, ...pinned];
     this.isAdded = true;
     this.group.setExpanded(true);
     this.render();
@@ -297,12 +371,14 @@ export class ModelCards implements KeptOwner<SessionRun> {
       this.hooks.checksChanged(false);
   }
 
-  /** Shows [run] in the row of [previous], in its place and with its check: the row follows the model it holds. */
+  /** Shows [run] in the row of [previous], in its place, with its name and check: the row follows the model it
+   * holds. */
   replacePinned(previous: SessionRun, run: SessionRun): void {
     const index = this.rowEntries.findIndex((e) => !e.isFound && e.run === previous);
     if (index < 0)
       return;
-    this.rowEntries[index] = {...ModelCards.entryOf(run), isChecked: this.rowEntries[index].isChecked === true};
+    const {name, isRenamed, isChecked} = this.rowEntries[index];
+    this.rowEntries[index] = {...ModelCards.entryOf(run), name, isRenamed, isChecked: isChecked === true};
     this.render();
     this.dropIfUnlisted(previous);
   }
@@ -352,7 +428,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
     this.onDropped(...new Set(runs));
   }
 
-  /** Removes the grid's [row] from the comparison. */
+  /** For tests: removes the grid's [row] from the comparison, without the confirmation. */
   removeRow(row: number): void {
     this.modelGrid.removeRow(row);
   }
@@ -404,7 +480,8 @@ export class ModelCards implements KeptOwner<SessionRun> {
 
   /** The heading: `Comparing <N> models` with the verdict ({@link RunInfo.verdictOf}, none without a verdict)
    * while comparing, the untrained name with its grey status (`Not trained`,
-   * ...), else [run]'s method with {@link headingTooltip}, its verdict with the short
+   * ...), else the name of [run]'s shown row (its method's without one) with {@link headingTooltip}, its verdict with
+   * the short
    * {@link RunInfo.statusTooltip} and, before them, with two shown rows checked or more, the breadcrumb `Comparing <N>
    * models` (a link to the comparison) and the chevron; hidden without any. */
   private showHeading(run: SessionRun | undefined): void {
@@ -426,9 +503,10 @@ export class ModelCards implements KeptOwner<SessionRun> {
     }
     if (run === undefined)
       return;
-    const name = ui.h2(run.engine.name);
+    const text = this.nameOf(run);
+    const name = ui.h2(text);
     const status = RunInfo.statusOf(RunInfo.qualityOfRun(run));
-    ui.tooltip.bind(name, () => ModelCards.headingTooltip(run));
+    ui.tooltip.bind(name, () => ModelCards.headingTooltip(run, text));
     ui.tooltip.bind(status, () => RunInfo.statusTooltip(run, true));
     const checked = this.checked.length;
     if (checked >= 2)
@@ -457,7 +535,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
   }
 
   /** Shows the heading and the ribbon's "+" of the current model, and the rows of the form's data with Rank by of their
-   * metrics, their ranking, labels and checks; the group only while it has a row. Calls [onFoundChanged] last: the view
+   * metrics, their ranking, names and checks; the group only while it has a row. Calls [onFoundChanged] last: the view
    * may render again from it. */
   private render(): void {
     const current = this.shownCurrent();
@@ -476,7 +554,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
       if (this.metric === undefined)
         this.modelGrid.clear();
       else {
-        this.modelGrid.show(runs, this.metric, current?.run, this.found, {labels: ModelCards.labelsOf(runs),
+        this.modelGrid.show(runs, this.metric, current?.run, {names: new Map(listed.map((e) => [e.run, e.name])),
           checked: new Set(listed.filter((e) => e.isChecked === true).map((e) => e.run)),
           isComparing: this.comparing !== null});
       }
@@ -490,31 +568,29 @@ export class ModelCards implements KeptOwner<SessionRun> {
   }
 
   /** The rows trained on the form's data: the found ones only of the form's search data. */
-  private listed(): Entry[] {
+  private listed(): RowEntry[] {
     return this.rowEntries.filter((e) => e.key === this.key && (!e.isFound || e.searchKey === this.searchKey));
   }
 
-  /** The label of each of [runs] ({@link labelOf}). */
-  private static labelsOf(runs: SessionRun[]): Map<SessionRun, string> {
-    const labels = new Map(runs.map((run) => [run, run.engine.name]));
-    const groupsOf = (named: [SessionRun, string][]) => {
-      const groups = new Map<string, SessionRun[]>();
-      for (const [run, name] of named)
-        groups.set(name, [...groups.get(name) ?? [], run]);
-      return [...groups].filter(([, group]) => group.length > 1);
-    };
-    for (const [name, group] of groupsOf([...labels])) {
-      for (const origin of ['found', 'tuned'] as const) {
-        const members = group.filter((run) => RunInfo.originOf(run) === origin);
-        if (members.length === 1)
-          labels.set(members[0], `${name} (${origin})`);
-      }
-    }
-    for (const [name, group] of groupsOf([...labels])) {
-      for (const [i, run] of [...group].sort((a, b) => a.number - b.number).entries())
-        labels.set(run, `${name} (${i + 1})`);
-    }
-    return labels;
+  /** The shown row of [run], else of its model. */
+  private listedRowOf(run: SessionRun): RowEntry | undefined {
+    const listed = this.listed();
+    return listed.find((e) => e.run === run) ?? listed.find((e) => isSameModel(e.run, run));
+  }
+
+  /** The names of the rows of [key], hidden ones too, but [except]'s. */
+  private namesOf(key: string, except?: SessionRun): Set<string> {
+    return new Set(this.rowEntries.filter((e) => e.key === key && e.run !== except).map((e) => e.name));
+  }
+
+  /** [base] when [taken] lacks it, else `<base> (k)` for the smallest k >= 1 not taken. */
+  private static freeName(base: string, taken: ReadonlySet<string>): string {
+    if (!taken.has(base))
+      return base;
+    let k = 1;
+    while (taken.has(`${base} (${k})`))
+      k++;
+    return `${base} (${k})`;
   }
 
   /** Lists [ids] in **Rank by** with the chosen metric, without counting it as the user's pick. */
@@ -532,9 +608,9 @@ export class ModelCards implements KeptOwner<SessionRun> {
     });
   }
 
-  /** The heading's tooltip of [run]'s method: its name in bold and its kind, or {@link RunInfo.NO_SETTINGS}. */
-  private static headingTooltip(run: SessionRun): HTMLElement {
-    return richTooltip({title: run.engine.name, main: [ui.divText(RunInfo.headKind(run) ?? RunInfo.NO_SETTINGS)],
+  /** The heading's tooltip of [run]: [name] in bold and its kind, or {@link RunInfo.NO_SETTINGS}. */
+  private static headingTooltip(run: SessionRun, name: string): HTMLElement {
+    return richTooltip({title: name, main: [ui.divText(RunInfo.headKind(run) ?? RunInfo.NO_SETTINGS)],
       minor: []});
   }
 }
