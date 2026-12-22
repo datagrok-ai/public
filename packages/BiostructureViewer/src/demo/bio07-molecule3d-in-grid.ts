@@ -27,7 +27,6 @@ export async function demoBio07NoScript(): Promise<void> {
         throw new Error('Data file is empty.');
       df = DG.DataFrame.fromCsv(csv);
     } catch (err: any) {
-      // Without structures there is nothing to show
       grok.shell.warning(`Error reading file '${pdbCsvFn}': ${err.toString()}`);
       return;
     }
