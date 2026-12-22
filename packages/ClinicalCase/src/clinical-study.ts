@@ -225,10 +225,10 @@ export class ClinicalStudy {
         validationResStr = await funcs.runCoreValidate(
           this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
           `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
-        await grok.dapi.files
+        grok.dapi.files
           // eslint-disable-next-line max-len
           .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,
-            validationResStr);
+            validationResStr).catch(console.error);
       }
       this.validationResults = JSON.parse(validationResStr) as ValidationResult;
     } catch (e: any) {
