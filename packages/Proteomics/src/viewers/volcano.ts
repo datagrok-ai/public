@@ -15,7 +15,7 @@ import {
   LOCATION_COLORS,
   ProgressCb,
 } from '../analysis/subcellular-location';
-import {categoryReader} from '../utils/string-categories';
+import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 /** -log10 of the smallest representable positive double, used as a sentinel for
  * p-values that underflow to literal 0 (e.g. from t-test extreme inputs).

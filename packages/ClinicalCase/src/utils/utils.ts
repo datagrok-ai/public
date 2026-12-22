@@ -6,7 +6,7 @@ import {ACT_TRT_ARM, AGE, AGETXT, COL_HAS_ERRORS_POSTFIX, DEATH_DATE, ERRORS_POS
   ETHNIC, HAS_VALIDATION_ERRORS_COL, PLANNED_TRT_ARM, RACE, SEX, SPECIES, SUBJ_REF_ENDT,
   SUBJ_REF_STDT, SUBJECT_ID, VIOLATED_RULES_COL} from '../constants/columns-constants';
 import {studies} from './app-utils';
-import {categoryCount} from './string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export function updateDivInnerHTML(div: HTMLElement, content: any) {
   div.innerHTML = '';

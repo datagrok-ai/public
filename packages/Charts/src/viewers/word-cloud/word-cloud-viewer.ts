@@ -11,7 +11,7 @@ import {Observable, Subject} from 'rxjs';
 
 import {ERROR_CLASS, LayoutSettler, MessageHandler, subscribeToColumnRemoval, unsubscribeAll} from '../../utils/utils';
 import {laidOutWordCount, wordCloudStatus} from './word-cloud-status';
-import {categoryCount} from '../../utils/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 
 const MAX_UNIQUE_CATEGORIES_NUMBER = 500;

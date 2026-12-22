@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import $ from 'cash-dom';
-import {categoryCount} from './string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 let view: DG.TableView;
 let table: DG.DataFrame;

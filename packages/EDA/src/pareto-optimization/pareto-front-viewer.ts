@@ -5,7 +5,7 @@ import {AUTO_LABELS_SELECTION, AUTO_AXES_SELECTION, SCATTER_ROW_LIM, SIZE, COL_N
   NumericArray, LABEL, DIFFERENCE} from './defs';
 import {getParetoMask} from './pareto-computations';
 import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
-import {categoryCount, categoryIndex, categoryReader} from '../string-categories';
+import {categoryCount, categoryIndex, categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 export class ParetoFrontViewer extends DG.JsViewer {
   private title: string;

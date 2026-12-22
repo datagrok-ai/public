@@ -4,7 +4,7 @@ import {BestThresholdMetric, ClassProbabilities, classesOf, isAtThreshold, proba
 import {BINARY_CLASSIFICATION, CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, ONE_HOT, PreparationOptions,
   SKIP_UNIQUE_CATEGORIES} from './preparation-options';
 import {isSemTypeFeature} from './semtype-feature';
-import {categoryIndex} from '../string-categories';
+import {categoryIndex} from '@datagrok-libraries/utils/src/string-categories';
 
 /** The preparation steps chosen for a training, applied after the missing values are handled. With
  * [thresholdMetric], the threshold of two classes is the one that maximizes it on the out-of-fold probabilities

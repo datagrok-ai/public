@@ -4,7 +4,7 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE} from '../utils/proteomics-types';
-import {categoryIndex} from '../utils/string-categories';
+import {categoryIndex} from '@datagrok-libraries/utils/src/string-categories';
 
 /** Module-level subscriptions for cleanup on re-open. */
 let activeSubscriptions: rxjs.Subscription[] = [];

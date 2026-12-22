@@ -25,7 +25,7 @@ import {Observable} from 'rxjs';
 import '../../../css/sankey-viewer.css';
 import {MessageHandler, RenderSignals, subscribeToColumnRemoval, unsubscribeAll} from '../../utils/utils';
 import {sankeyStatus} from './sankey-status';
-import {categoryCount} from '../../utils/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 const MAX_CATEGORIES = 50;
 

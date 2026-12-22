@@ -3,7 +3,7 @@ import * as DG from 'datagrok-api/dg';
 
 import $ from 'cash-dom';
 import '../styles/widgets.css';
-import {categoryOf} from '../string-categories';
+import {categoryOf} from '@datagrok-libraries/utils/src/string-categories';
 
 /**
  * Single-option categorical filter that demonstrates the concept of collaborative filtering:

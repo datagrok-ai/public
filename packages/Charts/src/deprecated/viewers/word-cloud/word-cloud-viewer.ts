@@ -4,7 +4,7 @@ import * as d3 from 'd3';
 
 import cloud from 'd3-cloud';
 import $ from 'cash-dom';
-import {categoryCount} from '../../../utils/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 
 export class WordCloudViewer extends DG.JsViewer {

@@ -31,7 +31,7 @@ import {OPT_TYPE} from '../pareto-optimization/defs';
 import {optimizeNM} from './nelder-mead';
 import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
 import {DesirabilityProfile} from '@datagrok-libraries/statistics/src/mpo/mpo';
-import {categoryCount} from '../string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export type PmpoTrainingResult = {
   params: Map<string, PmpoParams>,

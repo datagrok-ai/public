@@ -16,7 +16,7 @@ import {
 import {
   CONCLUSION_COL_NAME, CONCLUSION_HEADER_TOOLTIP, conclusionColumnPerRow, styleConclusionColumn,
 } from '../group-comparison/conclusion-column';
-import {categoryCount, categoryIndex, categoryOf} from '../string-categories';
+import {categoryCount, categoryIndex, categoryOf} from '@datagrok-libraries/utils/src/string-categories';
 
 const FEATURE_TYPES = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT] as string[];
 const FACTOR_TYPES = [DG.COLUMN_TYPE.STRING, DG.COLUMN_TYPE.BOOL] as string[];

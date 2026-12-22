@@ -12,7 +12,7 @@ import {MessageHandler, RenderSignals, subscribeToColumnRemoval, unsubscribeAll}
 import {chordStatus} from './chord-status';
 
 import '../../../css/chord-viewer.css';
-import {categoryCount} from '../../utils/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 
 @grok.decorators.viewer({

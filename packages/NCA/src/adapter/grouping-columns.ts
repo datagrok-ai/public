@@ -33,7 +33,7 @@ import * as DGNS from 'datagrok-api/dg';
 
 import type {ProfileIndex} from './profile-index';
 import type {ColumnContract} from './column-contract';
-import {categoryCount} from '../string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 /** Build the set of source column names that are analysis inputs (never group
  *  keys). subjectId is redundant with SUBJECT; time/concentration vary within a

@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import $ from 'cash-dom';
 
 import '../../css/legend.css';
-import {categoryReader} from './string-categories';
+import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 export enum VISIBILITY_MODE {
   ALWAYS = 'Always',

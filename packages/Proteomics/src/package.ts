@@ -51,7 +51,7 @@ import {ChoiceInput, NumberInput, Form} from '@datagrok-libraries/u2';
 import {buildProteomicsRibbonMenu} from './menu';
 import {runProteomicsDemo} from './demo/proteomics-demo';
 import {runEnrichmentDemo} from './demo/enrichment-demo';
-import {categoryCount} from './utils/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export const _package = new DG.Package();
 export * from './package.g';

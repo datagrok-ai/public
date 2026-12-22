@@ -9,7 +9,7 @@ import {UaToolbox} from '../ua-toolbox';
 import {UaFilter} from '../filter';
 import {queries} from '../package-api';
 import '../../css/usage_analysis.css';
-import {categoryIndex} from '../string-categories';
+import {categoryIndex} from '@datagrok-libraries/utils/src/string-categories';
 
 const COLUMNS = ['time', 'period', 'user', 'uid', 'groups', 'feature', 'model', 'status', 'chat_id', 'turn_id',
   'duration_ms', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'tokens', 'cost'] as const;

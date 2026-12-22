@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import * as tf from '@tensorflow/tfjs';
 import * as JsZip from 'jszip';
 import { base64StringToArrayBuffer } from '@tensorflow/tfjs-core/dist/io/io_utils';
-import {categoryReader} from './string-categories';
+import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 export type activations = 'elu'|'hardSigmoid'|'linear'|'relu'|'relu6'|'selu'|'sigmoid'
   |'softmax'|'softplus'|'softsign'|'tanh'|'swish'|'mish';

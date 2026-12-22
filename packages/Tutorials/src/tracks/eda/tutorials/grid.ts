@@ -5,7 +5,7 @@ import $ from 'cash-dom';
 import {timer} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
-import {categoryIndex} from '../../../string-categories';
+import {categoryIndex} from '@datagrok-libraries/utils/src/string-categories';
 
 
 export class GridTutorial extends Tutorial {

@@ -10,7 +10,7 @@ import {getColumnName, getVisibleProps, setGridColumnsRendering} from '../../../
 import {Observable} from 'rxjs';
 import {getPropViewers} from '../../../shared-utils/utils';
 import {SYNC_FIELD, SyncFields, syncParams, ValidationRequestPayload} from './consts';
-import {categoryCount} from './string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export function isInputBase(input: FuncCallInput): input is DG.InputBase {
   const inputAny = input as any;

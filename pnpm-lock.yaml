@@ -3001,6 +3001,9 @@ importers:
       '@datagrok-libraries/u2':
         specifier: workspace:^
         version: link:../../libraries/u2
+      '@datagrok-libraries/utils':
+        specifier: workspace:^
+        version: link:../../libraries/utils
       datagrok-api:
         specifier: workspace:^
         version: link:../../js-api
@@ -3274,6 +3277,9 @@ importers:
       '@datagrok-libraries/test':
         specifier: workspace:^
         version: link:../../libraries/test
+      '@datagrok-libraries/utils':
+        specifier: workspace:^
+        version: link:../../libraries/utils
       '@tensorflow/tfjs':
         specifier: ^4.21.0
         version: 4.22.0(seedrandom@3.0.5)
@@ -3460,6 +3466,9 @@ importers:
       '@datagrok-libraries/test':
         specifier: workspace:^
         version: link:../../libraries/test
+      '@datagrok-libraries/utils':
+        specifier: workspace:^
+        version: link:../../libraries/utils
       cash-dom:
         specifier: 'catalog:'
         version: 8.1.5

@@ -12,7 +12,7 @@ import {
   SummarySettingsBase
 } from '../sparklines/shared';
 import {GridCellElement, LabelElement, Scene} from './scene';
-import {categoryReader} from '../string-categories';
+import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 type ColumnNamesVisibility = 'Auto' | 'Always' | 'Never';
 enum BoolColumnMode {

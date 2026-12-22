@@ -58,7 +58,7 @@ import type {
 import {richTipEl} from './rich-tooltip';
 import type {RichTipSpec} from './rich-tooltip';
 import {STATUS_ACCEPTED, STATUS_FLAGGED, STATUS_NOT_ESTIMATED} from './status-palette';
-import {categoryCount} from '../string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 /** ARGB integers (Datagrok colour format — alpha-first 32-bit). Pastel-tier
  *  background colours; default text on every tier gives high readability.

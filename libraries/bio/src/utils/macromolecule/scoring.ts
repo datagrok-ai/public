@@ -5,7 +5,7 @@ import {ISeqSplitted} from '../../utils/macromolecule/types';
 import {splitAlignedSequences} from '../splitter';
 import {GAP_SYMBOL} from './consts';
 import {ISeqHelper} from '../seq-helper';
-import {categoryReader} from '../string-categories';
+import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 export enum SCORE {
   IDENTITY = 'identity',
