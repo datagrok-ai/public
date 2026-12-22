@@ -10,7 +10,7 @@ import {markQueryStart, markQueryEnd} from './sync/workspace';
 import {Verifier} from './verify';
 import {GroundingGate, isSmallTalk} from './grounding';
 import {buildSystemPrompt} from './prompts';
-import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
+import {WORKSPACE, apiUrlFromMcpUrl, containerMcpUrl} from './constants';
 import {waitForClaim, endTask} from './tasks';
 import {runTurn as runAgentTurn} from './agent/turn';
 import {hasSession, parkSession} from './agent/pool';
@@ -184,7 +184,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
     // Reset at once: the browser resends the turn with its transcript, and that one waits for admission.
     if (data.resumeExpected && !hasSession(sid))
       return emit(ws, {type: 'session_reset', sessionId: sid});
-    const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
+    const mcpUrl = containerMcpUrl(data.mcpServerUrl);
     const turnCredentials = await credentials;
     // Admission: wait for the celery claim (when the queued route is deployed) — the
     // queue container's concurrency limit is the only cap on concurrent turns.

@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## v.next
+
+* Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends, and passes the organization's CA certificate to the server and the agents
+
 ## 1.1.3 (2026-12-22)
 
 * Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1
