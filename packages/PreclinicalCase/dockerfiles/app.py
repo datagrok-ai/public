@@ -190,7 +190,7 @@ def run_core_validate(
                 f"core validate failed with exit code {proc.returncode}. stderr: {proc.stderr.strip()}"
             )
 
-        # proc.stdout contains the path to the result JSON file in format: "Output: CORE-Report-2025-12-01T18-51-22"
+        # proc.stdout contains the path to the result JSON file in format: "Output: CORE-Report-2025-12-01T18-51-22.json"
         logging.info(f"proc.stdout {proc.stdout}")
         stdout_text = proc.stdout.strip()
         if not stdout_text:
@@ -205,7 +205,7 @@ def run_core_validate(
             raise RuntimeError("No filename found after 'Output: ' in stdout")
 
         # Result file is in the working directory (/app) - use absolute path
-        result_file = Path(f"/app/{result_file_name}.json")
+        result_file = Path("/app") / result_file_name
         if not result_file.exists():
             raise RuntimeError(f"Result file not found: {result_file}")
 

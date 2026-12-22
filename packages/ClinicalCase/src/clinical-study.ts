@@ -14,6 +14,7 @@ import {funcs} from './package-api';
 import {Subject} from 'rxjs';
 import {ValidationResult, IssueDetail} from './types/validation-result';
 import {COLUMN_FROM_DM_TAG} from './constants/constants';
+import {SDTMIG_VERSION} from './sdtm-meta';
 
 export class ClinicalDomains {
   // Domains listed in alphabetical order
@@ -219,9 +220,10 @@ export class ClinicalStudy {
         // eslint-disable-next-line max-len
         .readAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`);
     } else {
-      validationResStr = await funcs.runCoreValidate(
-        this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
-        `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
+      const isSend = this.config.standard === CDISC_STANDARD.SEND;
+      // CORE has no rules for SDTMIG 3.1
+      validationResStr = await funcs.runCoreValidate(isSend ? 'sendig' : 'sdtmig',
+        `ClinicalCase/${this.config.standard!}/${this.studyId}`, isSend ? '3.1' : SDTMIG_VERSION, 'json', undefined);
       grok.dapi.files
         // eslint-disable-next-line max-len
         .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,

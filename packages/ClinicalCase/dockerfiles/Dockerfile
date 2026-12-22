@@ -1,16 +1,18 @@
 # Wolfi (glibc, near-zero CVEs): the CDISC CORE binary is a glibc PyInstaller bundle.
 FROM cgr.dev/chainguard/wolfi-base AS build
 
-RUN apk add --no-cache bash python-3.12 py3.12-pip curl unzip jq
+RUN apk add --no-cache bash python-3.12 py3.12-pip curl unzip
 SHELL ["/bin/bash", "-c"]
 
 COPY requirements.txt /tmp/clinicalcase-requirements.txt
 RUN python3.12 -m venv --without-pip /opt/venv && \
     python3.12 -m pip --python /opt/venv/bin/python install --no-cache-dir -r /tmp/clinicalcase-requirements.txt
 
+# Pinned: app.py prepares CSV studies and reads the report the way this CORE release expects.
+ARG CORE_VERSION=v1.0.0
 RUN set -euo pipefail \
-    && LATEST_RELEASE_URL=$(curl -s --fail --retry 3 https://api.github.com/repos/cdisc-org/cdisc-rules-engine/releases/latest | jq -r '.assets[] | select(.name == "core-ubuntu-latest.zip") | .browser_download_url') \
-    && echo "Downloading from: ${LATEST_RELEASE_URL}" \
+    && CORE_RELEASE_URL="https://github.com/cdisc-org/cdisc-rules-engine/releases/download/${CORE_VERSION}/core-ubuntu-latest.zip" \
+    && echo "Downloading from: ${CORE_RELEASE_URL}" \
     && curl -L \
         --fail \
         --retry 10 \
@@ -21,7 +23,7 @@ RUN set -euo pipefail \
         --connect-timeout 90 \
         -C - \
         -o /tmp/core-ubuntu-latest.zip \
-        "${LATEST_RELEASE_URL}" \
+        "${CORE_RELEASE_URL}" \
     && unzip -q /tmp/core-ubuntu-latest.zip -d /tmp/cdisc-rules-engine \
     && mkdir -p /app \
     && mv /tmp/cdisc-rules-engine/core/* /app \

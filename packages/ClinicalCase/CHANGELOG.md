@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2958: Validation: CSV studies validate with CDISC CORE 1.0.0 (the worker adds the _datasets.csv and _variables.csv it requires, reads its report under its new name, SDTM studies use SDTMIG 3.3); the image pins CORE 1.0.0
 * core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
 * core#2589: Fixed the 'AESTDY_CALCULATED already exists' error when a study is opened again while its validation is still running
 * core#2673: Visits: Shows the missing treatment arm column in DM instead of crashing

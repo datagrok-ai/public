@@ -1,8 +1,10 @@
+import csv
 import json
 import logging
 import os
 import shlex
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -114,6 +116,56 @@ def _sync_directory(remote_path: str, token: str, dest: Path) -> None:
     logging.info("Sync complete: %s", dest)
 
 
+def _is_number(value: str) -> bool:
+    try:
+        float(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _csv_variables(csv_file: Path) -> List[List[object]]:
+    """Describes each column of a domain CSV as a _variables.csv row: Num when every value is a
+    number, Char otherwise, with the length of its longest value (8 for Num, as in SAS)."""
+    with open(csv_file, newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        names = next(reader, [])
+        numeric = [True] * len(names)
+        lengths = [1] * len(names)
+        for row in reader:
+            for i, value in enumerate(row[:len(names)]):
+                if value:
+                    numeric[i] = numeric[i] and _is_number(value)
+                    lengths[i] = max(lengths[i], len(value.encode("utf-8")))
+    return [[csv_file.stem, name, name, "Num" if numeric[i] else "Char", 8 if numeric[i] else lengths[i]]
+            for i, name in enumerate(names)]
+
+
+def _stage_csv_study(data_dir: Path, staging_dir: Path) -> bool:
+    """Links a CSV study into staging_dir with the metadata CORE requires of CSV data.
+
+    CORE reads CSV datasets only with _datasets.csv (Filename, Label) and _variables.csv
+    (dataset, variable, label, type, length) beside them, and exits with code 2 without them.
+    Datagrok studies are plain domain CSVs without labels, so datasets and variables are labeled
+    with their names and variable types and lengths are taken from the data.
+    Returns False, staging nothing, for studies that are not CSV or carry their own _datasets.csv.
+    """
+    csv_files = sorted(p for p in data_dir.iterdir() if p.is_file() and p.suffix.lower() == ".csv")
+    if not csv_files or any(p.name.lower() == "_datasets.csv" for p in csv_files):
+        return False
+    for csv_file in csv_files:
+        (staging_dir / csv_file.name).symlink_to(csv_file.resolve())
+    with open(staging_dir / "_datasets.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["Filename", "Label"])
+        writer.writerows([p.stem, p.stem.upper()] for p in csv_files)
+    with open(staging_dir / "_variables.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["dataset", "variable", "label", "type", "length"])
+        for csv_file in csv_files:
+            writer.writerows(_csv_variables(csv_file))
+    return True
+
 #name: Run CDISC CORE Validation
 #input: string standard
 #input: string version { optional: true }
@@ -180,17 +232,18 @@ def run_core_validate(
                 raise RuntimeError(f"Invalid JSON in options parameter: {e}")
 
         logging.info(f"local_data_path {local_data_path}")
-        args = _build_validation_args(standard, version, local_data_path, output_format, options_dict)
-
         self.update_state(meta={"description": "Running validation inside container."})
-        proc = _run_core(args)
+        with tempfile.TemporaryDirectory(prefix="core-csv-") as staging_dir:
+            core_data_path = staging_dir if _stage_csv_study(local_dir, Path(staging_dir)) else local_data_path
+            args = _build_validation_args(standard, version, core_data_path, output_format, options_dict)
+            proc = _run_core(args)
 
         if proc.returncode not in (0, 1):
             raise RuntimeError(
                 f"core validate failed with exit code {proc.returncode}. stderr: {proc.stderr.strip()}"
             )
 
-        # proc.stdout contains the path to the result JSON file in format: "Output: CORE-Report-2025-12-01T18-51-22"
+        # proc.stdout contains the path to the result JSON file in format: "Output: CORE-Report-2025-12-01T18-51-22.json"
         logging.info(f"proc.stdout {proc.stdout}")
         stdout_text = proc.stdout.strip()
         if not stdout_text:
@@ -205,7 +258,7 @@ def run_core_validate(
             raise RuntimeError("No filename found after 'Output: ' in stdout")
 
         # Result file is in the working directory (/app) - use absolute path
-        result_file = Path(f"/app/{result_file_name}.json")
+        result_file = Path("/app") / result_file_name
         if not result_file.exists():
             raise RuntimeError(f"Result file not found: {result_file}")
 
