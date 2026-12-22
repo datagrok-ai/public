@@ -1,5 +1,9 @@
 # Flow changelog
 
+## v.next
+
+* core#2963: Fixed a flow with an unconnected output failing to run with "is not defined"
+
 ## 1.0.5 (2026-12-15)
 
 * Canvas: A step added from the toolbox goes to the nearest free spot in view (centered, else just past the steps in its way); the canvas pans only when nothing fits, and then only as far as it takes, so the steps already there stay in sight
