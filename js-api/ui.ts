@@ -1870,7 +1870,7 @@ export class ObjectHandler<T = any> {
    * @param name - function name
    * @param run - a function that takes exactly one parameter */
   registerParamFunc(name: string, run: (param: any) => any): void {
-    new Functions().registerParamFunc(name, this.type, run, this.isApplicable);
+    new Functions().registerParamFunc(name, this.type, run, (x) => this.isApplicable(x));
   }
 }
 

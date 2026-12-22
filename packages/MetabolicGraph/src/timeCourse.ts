@@ -224,7 +224,6 @@ function addStepFluxView(cobraModel: CobraModelData, steps: TimeCourseStep[], hi
     yColumnNames,
     multiAxis: true,
     yAxisTitle: `${aggregation} flux`,
-    multiAxisLegendPosition: 'RightCenter',
   });
   // ratio 1 => the chart takes the whole view, hiding the grid underneath
   view.dockManager.dock(chart, DG.DOCK_TYPE.FILL, null, title, 1);

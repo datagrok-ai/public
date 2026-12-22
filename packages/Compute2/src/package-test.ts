@@ -39,6 +39,7 @@ import './test/keyboard';
 import './test/run-control';
 import './test/tree-wizard';
 import './test/rfv-view';
+import './test/sensitivity-analysis';
 
 export const _package = new DG.Package();
 export {tests};

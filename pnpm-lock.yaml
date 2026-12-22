@@ -2229,7 +2229,7 @@ importers:
         specifier: workspace:^
         version: link:../../libraries/test
       datagrok-api:
-        specifier: workspace:^
+        specifier: ^1.28.1
         version: link:../../js-api
       dayjs:
         specifier: 'catalog:'
