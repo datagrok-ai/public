@@ -508,8 +508,8 @@ async function loadView(study: ClinicalStudy, viewName: string, parentNode: DG.T
   currentOpenedView = grok.shell.addPreview(view);
   const openedView = currentOpenedView;
   if (viewName === VALIDATION_VIEW_NAME && !study.validated && !study.validationError) {
-    const sub = study.validationCompleted.subscribe(() => {
-      sub.unsubscribe();
+    const unsubscribe = ViewHost.of(openedView).subscribe(study.validationCompleted, () => {
+      unsubscribe();
       if (currentOpenedView === openedView && grok.shell.preview?.root === openedView.root &&
         openedView.root.isConnected)
         loadView(study, viewName, parentNode);

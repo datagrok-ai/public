@@ -91,7 +91,7 @@ category('clinicalCase', () => {
             expect(view.type === DG.TYPE.TABLE_VIEW, false);
             expect(view.root.textContent.includes('Validation in progress'), true);
             // validation failed
-            (study as any).validationError = 'There is no _datasets.csv file';
+            study.validationError = 'There is no _datasets.csv file';
             view = createClinCaseTableView(study.studyId, VALIDATION_VIEW_NAME).view;
             expect(view.root.textContent.includes('Validation failed: There is no _datasets.csv file'), true);
         } finally {

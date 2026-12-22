@@ -214,6 +214,7 @@ export class ClinicalStudy {
 
   async validate(): Promise<void> {
     let validationResStr = '';
+    this.validationError = null;
     try {
       if (await grok.dapi.files
         .exists(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`)) {
@@ -224,7 +225,7 @@ export class ClinicalStudy {
         validationResStr = await funcs.runCoreValidate(
           this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
           `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
-        grok.dapi.files
+        await grok.dapi.files
           // eslint-disable-next-line max-len
           .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,
             validationResStr);
