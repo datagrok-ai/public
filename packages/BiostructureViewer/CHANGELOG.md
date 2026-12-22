@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2972: Biostructure cells: a browser giving no WebGL context fails the cell render once with 'WebGL is not available' and drops later tasks instead of breaking all later renders; recreated NGL stages release their WebGL context
 * core#2571: Proteins and Docking Conformations demos no longer fail with 'timeout' when the grid or 3D structures render slowly; the late render is logged
 
 ## 1.5.0 (2026-11-27)
