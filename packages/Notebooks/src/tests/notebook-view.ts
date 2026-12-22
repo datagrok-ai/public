@@ -27,18 +27,37 @@ category('Notebook view', () => {
       `error: ${error?.message ?? error}`);
   });
 
-  test('Kernel socket of a missing kernel never opens', async () => {
+  test('Kernel socket opens on the proxy CONNECTED message', async () => {
     const view = await createView();
     const settings = (view.constructor as any).getSettings();
     view.close();
-    // what JupyterLab opens for a kernel the container no longer has
-    const url = new URL(`api/kernels/${crypto.randomUUID()}/channels?session_id=${crypto.randomUUID()}`, settings.wsUrl);
-    const ws = new settings.WebSocket(url.toString());
-    let opened = false;
-    const closed = new Promise((resolve) => ws.onclose = resolve);
-    ws.onopen = () => opened = true;
-    await closed;
-    expect(opened, false, 'the socket opened though the proxy could not reach the kernel');
-    // without a running container the proxy gives up on its start, which can take two minutes
-  }, {timeout: 180000});
+    // the browser socket the proxy hands out: open as soon as the proxy accepts it, before it dials the container
+    const socket: any = new EventTarget();
+    socket.sent = [];
+    socket.send = (m: any) => socket.sent.push(m);
+    const receive = (data: string) => {
+      const event = new MessageEvent('message', {data});
+      socket.dispatchEvent(event);
+      socket.onmessage?.(event);
+    };
+    // a new data source on every access: stand in on its class
+    const containers = Object.getPrototypeOf(grok.dapi.docker.dockerContainers);
+    const webSocketProxySync = containers.webSocketProxySync;
+    containers.webSocketProxySync = () => socket;
+    try {
+      const ws = new settings.WebSocket('ws://localhost/notebook/api/kernels/k/channels');
+      const received: string[] = [];
+      let sentWhenOpened: any[] | null = null;
+      ws.onmessage = (e: MessageEvent) => received.push(e.data);
+      ws.onopen = () => sentWhenOpened = [...socket.sent];
+      ws.send('queued');
+      socket.onopen?.(new Event('open'));
+      expect(sentWhenOpened, null, 'the socket opened before the proxy reached the container');
+      receive('CONNECTED');
+      expect(JSON.stringify(sentWhenOpened), JSON.stringify(['queued']), 'queued messages are sent before the socket opens');
+      expect(received.length, 0, 'CONNECTED reached the kernel connection');
+    } finally {
+      containers.webSocketProxySync = webSocketProxySync;
+    }
+  });
 });
