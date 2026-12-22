@@ -472,8 +472,7 @@ export class Column<T = any, TInit = T> {
 
 /** A column of strings: each distinct value (a category) is kept once, sorted, and every row holds the index of its
  * category ({@link getRawData}). Reading one category does not create the others, so prefer {@link getCategory},
- * {@link categoryCount} and {@link getCategoryIndex} to {@link getCategories} when not every value is needed.
- * Sample: {@link https://public.datagrok.ai/js/samples/data-frame/string-column} */
+ * {@link categoryCount} and {@link getCategoryIndex} to {@link getCategories} when not every value is needed. */
 export class StringColumn extends Column<string> {
   /** All distinct values in sorted order (the empty string last); every string is created. */
   getCategories(): string[] {
