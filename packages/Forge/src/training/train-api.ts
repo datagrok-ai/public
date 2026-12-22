@@ -10,7 +10,7 @@ import {imputeFunction, imputeSettings, imputeSettingsOf, MISSING_VALUES_MODES, 
   from '../preparation/missing-values';
 import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, defaultOneHot, PreparationSteps, thresholdProblem}
   from '../preparation/pipeline';
-import {isRecord} from '../preparation/preparation-options';
+import {isRecord, predictsProbability} from '../preparation/preparation-options';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {datasetRefOf} from '../storage/dataset-ref';
 import {modelNameOf, StorageChoice, tagsOf, trainingRunOf} from '../storage/model-fields';
@@ -25,7 +25,7 @@ import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, def
   SEARCH_METRICS, SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, searchedRequest, SearchRecord,
   searchTitle, TOP_K, tuneSearch}
   from './search';
-import {runQualityOf} from './stored-quality';
+import {insightContextOf, runQualityOf} from './stored-quality';
 import {classesOfTask, isModelTask, TASKS} from './target-task';
 import {checkSelection, hasDataProblems, MAX_SEED, MetricsRecord, prepareTraining, problemMessages,
   selectedTask, SelectionCheck, trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
@@ -233,7 +233,9 @@ async function trainAndSave(selection: TrainingSelection, datasetName: string, s
     return {modelId, runId, name: save?.name ?? null, method: engine.name, task: result.task, target: target.name,
       features: features.map((c) => c.name), rowCount: result.rowCount,
       skippedRows: result.options.missingValues?.skippedRows ?? 0, seed: result.seed, metrics: result.metrics,
-      quality: qualityReportOf(runQualityOf(result.metrics, result.search), target.name),
+      quality: qualityReportOf(runQualityOf(result.metrics, result.search), target.name, insightContextOf({
+        splitting: result.splitting, search: result.search, predictProbability: predictsProbability(result.options),
+        thresholdMetric: result.options.thresholdMetric})),
       ...(result.search === undefined ? {} : {search: result.search})};
   } finally {
     progress?.close();

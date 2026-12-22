@@ -5,7 +5,7 @@ import {textColumn} from '../columns';
 import {ModelRow} from '../generated/db';
 import {ClassValues, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, roundTo3} from '../metrics/metrics';
 import {MeasuredSplit, MetricFinding, Quality, qualityFindings} from '../metrics/quality';
-import {CLASS_PROBABILITIES, preparationOptionsOf} from '../preparation/preparation-options';
+import {predictsProbability, preparationOptionsOf} from '../preparation/preparation-options';
 import {featuresHadGaps} from '../storage/dataset-fingerprint';
 import {heldOutCount} from '../training/k-fold';
 import {directionOf, limitCaption, SEARCH_CAPTIONS, SearchRecord, searchRecordOf}
@@ -46,6 +46,8 @@ export interface MetricsSummary {
   threshold?: number;
   /** The metric the threshold was optimized for; absent for a threshold set by hand. */
   thresholdMetric?: MetricId;
+  /** The model gives class probabilities (Predict probability was on). */
+  predictProbability?: boolean;
   /** The model's quality state, whose evidence the grid marks. */
   quality?: Quality;
   /** The model's target, which the quality's texts name; the shown target's name when absent. */
@@ -255,10 +257,11 @@ export function storedSummary(model: ModelRow): MetricsSummary | null {
     return null;
   const options = preparationOptionsOf(model.options);
   const {missingValues} = options;
+  const predictProbability = predictsProbability(options);
   return {metrics, rowCount: model.row_count ?? 0, seed: model.seed, skippedRows: missingValues?.skippedRows ?? 0,
     keepsMissingValues: missingValues?.mode === 'keep' && featuresHadGaps(model.dataset_fingerprint),
     splitting: splittingOf(model.splitting), search: searchRecordOf(model.search),
-    threshold: options.postprocessingInfo.includes(CLASS_PROBABILITIES) ? options.binaryClassificationThreshold :
-      undefined, thresholdMetric: options.thresholdMetric, quality: storedQualityOf(model),
-    targetName: model.target_name};
+    threshold: predictProbability ? options.binaryClassificationThreshold : undefined,
+    thresholdMetric: options.thresholdMetric, predictProbability,
+    quality: storedQualityOf(model), targetName: model.target_name};
 }

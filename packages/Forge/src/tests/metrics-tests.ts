@@ -4,13 +4,14 @@ import {category, expect, expectArray, expectExceptionAsync, expectFloat, test}
   from '@datagrok-libraries/test/src/test';
 import {ForgeError} from '../forge-error';
 import {dummyOf, dummyOutOfFold} from '../metrics/dummy';
-import {areValuesSimilar, aucOf, aucOfProbabilities, BEST_THRESHOLD_METRICS, bestThreshold, CLASS_METRIC_IDS,
+import {aucOf, aucOfProbabilities, BEST_THRESHOLD_METRICS, bestThreshold, CLASS_METRIC_IDS,
   ClassProbabilities, classificationMetrics, defaultMetricOf, measuredRows, METRIC_IDS,
   METRIC_LABELS, MetricId, MetricValues, metricsOf, probabilityMetrics, probabilityOf, r2StandardError,
   regressionMetrics} from '../metrics/metrics';
 import {targetProxyOf} from '../metrics/proxy';
-import {allowanceMargin, metricMargin, percentDown, PrimaryMetric, Quality, QualityContext, qualityFindings,
-  QualityFacts, qualityOf, qualityRows, qualityRowTexts, qualityText, TargetProxy} from '../metrics/quality';
+import {allowanceMargin, metricMargin, percentDown, percentText, PrimaryMetric, Quality, QualityContext,
+  qualityFindings, QualityFacts, qualityOf, qualityRows, qualityRowTexts, qualityText, TargetProxy}
+  from '../metrics/quality';
 import {ClassificationReport, classificationReport, curvesOf} from '../metrics/report';
 import {defaultMetric, directionOf, SEARCH_METRICS} from '../training/search';
 import {metricsRecordOf} from '../training/train-model';
@@ -142,13 +143,6 @@ category('Metrics', () => {
     await expectExceptionAsync(async () => {
       classificationMetrics(labels(['a', 'b']), DG.Column.fromList(DG.COLUMN_TYPE.STRING, 's', [null, null]), 'a');
     }, isForgeError);
-  });
-
-  test('areValuesSimilar: an absolute tolerance for small values, a relative one otherwise', async () => {
-    expect(areValuesSimilar(0.5, 0.55), true);
-    expect(areValuesSimilar(0.5, 0.7), false);
-    expect(areValuesSimilar(10, 20), true);
-    expect(areValuesSimilar(10, 30), false);
   });
 
   test('dummyOf and dummyOutOfFold: the most frequent class with the shares, the mean, fitted per fold', async () => {
@@ -428,6 +422,21 @@ category('Metrics', () => {
       'No Balanced accuracy or R2');
     expect(qualityOf({train: {balancedAccuracy: 0.9}, validation: {balancedAccuracy: 0.9}}) === undefined, true,
       'A classifier without classes');
+  });
+
+  test('qualityOf: the Accuracy of always answering a class is its share of the evaluated rows', async () => {
+    const facts: QualityFacts = {...factsOf('balancedAccuracy', 0.9, 0.8, {classRows: [700, 300]}),
+      majorityClass: 'c0'};
+    facts.train.accuracy = 0.9;
+    facts.validation.accuracy = 0.85;
+    facts.dummy = {train: {balancedAccuracy: 0.5, accuracy: 0.7}, validation: {balancedAccuracy: 0.5, accuracy: 0.64}};
+    expect(judged(facts).accuracy?.dummy, 0.7, 'The class share, not the measured dummy');
+    const unnamed = judged({...facts, majorityClass: undefined, classRows: {train: {a: 1, b: 3}, validation: {a: 1,
+      b: 3}}});
+    expect(unnamed.accuracy?.dummy, 0.75, 'The largest class without a stored one');
+    expect(percentText(0.009), 'under 1%');
+    expect(percentText(0), 'under 1%');
+    expect(percentText(0.927), '92%');
   });
 
   test('qualityText, qualityRows and qualityFindings', async () => {

@@ -53,6 +53,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                        ui/apply-model-dialog.ts, ui/data-grid.ts
            ├─> ui/train-view.ts ──> training/ ──> preparation/, engines/, metrics/, apply/ (evaluation.ts)
            │                    ├─> ui/results-pane.ts ──> training/insights.ts (qualityInsights, evaluatedLine),
+           │                    │                      │   training/stored-quality.ts (insightContextOf),
            │                    │                      │   ui/metrics-table.ts, ui/results-layout.ts,
            │                    │                      │   the method's visualize (preparation/shared-frame.ts)
            │                    │                      └─> ui/results-viewers.ts ──> metrics/, preparation/shared-frame.ts,
@@ -63,7 +64,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    │                       ui/tune-settings.ts (TuneStatus)
            │                    ├─> ui/comparison-pane.ts ──> training/comparison.ts (comparisonInsights, comparisonVerdict ──>
            │                    │                        training/kept-validation.ts, training/search.ts, metrics/,
-           │                    │                        training/insights.ts (Insight),
+           │                    │                        training/insights.ts (Insight, ModelOrigin, uncertainAction),
            │                    │                        sci-comp stats), training/kept-validation.ts, metrics/search-charts.ts,
            │                    │                        metrics/dummy.ts, ui/model-charts.ts, ui/model-grid.ts, ui/run-info.ts,
            │                    │                        ui/results-viewers.ts (curve constants), ui/data-grid.ts
@@ -164,7 +165,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   tooltip of its own without a term. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
   an `InsightTerm` (one of `INSIGHT_TERMS`) and `results-pane.ts` builds it in the plain form: `termLines(key)`, the
   term's lines without its title, every line in the normal text style, as the Insights items' other tooltips (the
-  user's decision of 2026-12-22); every other place shows the term block.
+  user's decision of 2026-12-22), followed only by the grey `See <Panel>.` pointer of a mounted panel; every other
+  place shows the term block.
   The same file holds `INPUT_TEXTS`: the texts of the Train view inputs that name no term (only its Table), in the
   term format but not terms and not glossary texts; the inputs of the other dialogs keep their plain tooltips.
   `inputTooltip(text)` and `inputHtml(text)` build that format from a `Term` without the `forge-term`
@@ -863,9 +865,15 @@ measures the rows host against the area plus `scrollTop`, is unaffected); the `h
 and the panel scrolls; it holds the current model's name (its row's in Compared models, else the method's) as the
 platform's `ui.h2` (tooltip `headingTooltip(run, name)`, two lines: the name bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
 tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
-same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
-quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
-estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). With two shown rows
+same line, the verdict `statusOf(quality)` (the status below, with `data-forge-quality`, hidden without a
+quality; tooltip `statusTooltip(run, true, quality)`, the short one: the state line and `qualityText` only, no table,
+notes or estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). `quality`
+is the shown result's (`setShownQuality(run, quality)`, from `TrainView.showResults`: the quality the Insights items
+use, which a re-cut by Predict probability or the threshold changes), else `qualityOfRun(run)` until the first show;
+`setCurrent` forgets it. `qualityOf(run)` gives it, and the context pane's quality under its title reads it too
+(`TrainPanesSource.quality`), so the heading, the pane and Insights agree after a re-cut; the grid's Quality cell keeps
+the run's recorded quality (it sits next to Score, the record's). With two
+shown rows
 checked or more, a breadcrumb comes first (`comparisonCrumb`, `forge-heading-crumb`: the `h2` `Comparing <N> models`, the comparison
 heading's size, `forge-compare-link` (`--blue-1`, pointer, underlined on hover), which calls `hooks.compare()`, and the
 platform breadcrumbs' `chevron-right`, `forge-heading-separator`; the chevron 10 px bold `--grey-3`, 12 px apart and
@@ -915,7 +923,7 @@ own width (no fixed slot: the line is alone, nothing aligns with its word, and a
 `Uncertain`; `data-forge-quality` holds the state id.
 `metricsTooltip(run, metric)` is a **Metric** / **Train** / **Validation** table of
 `metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`;
-`statusTooltip(run, isShort = false)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
+`statusTooltip(run, isShort = false, quality = qualityOfRun(run))` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
 `stateMark` in the state's colour class, weight 500) and the state's `qualityText` (only these two when `isShort`,
 the heading's; no line names the judged split, the table's bold row shows it), the table of the `qualityRows` without a `note`
 under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
@@ -1021,7 +1029,9 @@ OK -> `unpin` of the run the menu was opened on; nothing on the server changes);
 none.
 Each entry has a key (`ModelCards.keyOf`: the target, its task, the scheme, the folds or the hold-out fraction, stratified, shuffle
 and the seed when shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no
-form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
+form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`; `createForm` takes the
+group's root out of the old form first, since `ui.empty` kills the widgets under it and the kept grid would never resize
+its canvas again (one row and a scroll bar after a Table change). Nothing is written: the
 current model, the rows and the Rank by pick live with the view.
 The current model and every row keep their run's trained model (see "Kept models"): `ModelCards` takes the store's
 release as its constructor's `onDropped(...runs)` and the store's `refit` as its `refit()`, and is the owner
@@ -2122,7 +2132,8 @@ So the level decides the colour band; the gap only chooses inside a band. `QUALI
 `train`, `dummy`, `dummyTrain`, `skill` (less the allowance when `allowance` is set), `trainSkill`, `gap`,
 `isGapShown`, `allowance` (when above 0 and the state is not `uncertain`: a `rowsUnknown` or `fewRows` skill is the raw
 one), `halfWidth`,
-`rows`, `classRows`, `testRows`, `isTestTooSmall`, `majorityClass`, `proxy`, `accuracy` and `rmse` with the dummy's,
+`rows`, `classRows`, `testRows`, `isTestTooSmall`, `majorityClass`, `proxy`, `accuracy` with the dummy's (the
+evaluated split's share of the majority class from its class rows, else the stored dummy's), `mae` with the dummy's,
 `auc` with a positive class) and `isEstimated` (no stored dummy or row count for the evaluated split).
 
 **Old records.** `storedQualityOf(row)` (a model or run row) gives `qualityOf(metricsRecordOf(row.metrics), context)`
@@ -2147,20 +2158,20 @@ model.`; `qualityRowTexts(q)` the rows as `<caption> <value>` text, the judged c
 both Validation and Test are listed (the finding's detail).
 `qualityFindings(q)` is the one `MetricFinding` (`id`, `kind`: the state, `color`, `splits`, `text`, `detail`) of an
 orange or red state: the primary metric's evaluated value (Train for `lowTrain`); none for a green state.
-
-`areValuesSimilar(a, b)` is the built-in tool's closeness: within 0.1 when the mean magnitude of the two is below 1,
-otherwise a relative difference (to that mean) of at most 0.9, so only values several times apart differ. It is used
-by the statistics insight only; the quality works on the skill scale.
+`percentText(share)` is a share in the items' texts: whole percent rounded down (`percentDown`), `under 1%` below
+0.01; `isGapWide(q)` a gap of `GAP_MID` or more; `limitMargin(q)` the largest margin a Quality allows on the metric's
+scale, `HALF_WIDTH_LIMIT * (1 - dummy)`.
 
 ## Insights
 
-`training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?, term?}`: `term`
-(`InsightTerm`, one of `INSIGHT_TERMS`: `classImbalance`, `featureImbalance`, `correlatedFeatures`, `uniqueValues`,
-`oneSidedErrors`, `pairedTest`, `meanModel`, `quality`) the concept it names, its whole tooltip (`termLines(term)` as plain lines, no title:
-a termed item carries no `detail` or `items`); an item without one may give the numbers behind it, `detail` (one line
-per `\n`) and `items` (a list); `panel` (`InsightPanel`: `classBalance`, `statistics`, `correlation`, `residuals`,
-`confusions`) the results panel that shows what it says; an insight with none of the four has no tooltip. `InsightText` is an insight without its panel and term (`insightText`), as the API returns it. No DOM: the UI
-shows them.
+`training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, note?, panel?, term?}`:
+`term` (`InsightTerm`, one of `INSIGHT_TERMS`: `classImbalance`, `correlatedFeatures`, `uniqueValues`, `pairedTest`,
+`meanModel`) the concept it names, whose lines (`termLines(term)`, no title) the tooltip gives; an item without one may
+give the numbers behind it, `detail` (one line per `\n`); `items` (a list); `note` a grey line after the numbers;
+`panel` (`InsightPanel`: `classBalance`, `statistics`, `correlation`, `residuals`, `confusions`, `metrics`) the results
+panel that shows what it says, the tooltip's last grey line (`ResultsPane.tooltipOf`, see "Results"); an insight with
+none of them has no tooltip. `InsightText` is an insight without its panel and term (`insightText`), as the API
+returns it. A share in a text is `percentText` (`92%`, `under 1%`). No DOM: the UI shows them.
 
 `dataInsights({features, columns, target, oneHotCategories})` runs on the selected features before encoding (those Skip
 unique categories left out aside), the columns a method gets (the prepared ones, with the one-hot record of
@@ -2169,64 +2180,100 @@ that is the text target, not the 0/1 one, so its classes are checked too):
 
 | Check | Columns | Text |
 |---|---|---|
-| Unbalanced classes | text and yes/no among the target and the selected features (those Skip unique categories left out aside; a feature with a semantic type, such as a molecule column, is not checked), the target first; a class whose rows are more than 20% off the average per class (empty cells and unused categories aside); the first four such columns | the target: `The classes are unbalanced.` (panel `classBalance`, term `classImbalance`); a feature: `The categories of <column> are unbalanced.` (term `featureImbalance`); no detail (the shares are in Class balance) |
-| Highly correlated | 2 to 99 prepared numerical columns (one-hot columns included; not dates, not the target); pairs with \|r\| above 0.9, the one-hot columns of one feature not paired with each other | one insight naming the pair with the largest \|r\| at three decimals (the first in scan order): `<a> and <b> are highly correlated.` for one pair, `Features are highly correlated, such as <a> and <b>.` for more; no items; panel `correlation`, term `correlatedFeatures` |
-| Almost unique | the selected text and yes/no features (those Skip unique categories left out aside; never the target: an ID-like target is the Target problem 5b) without a semantic type, more than 80% of the values different | `Almost every value of <column> is different; it will not help the model.` (term `uniqueValues`); no detail |
+| Unbalanced classes | the target only (a feature's categories are not checked); a class whose rows are more than 20% off the average per class (empty cells and unused categories aside) | `The classes of <target> differ in size: '<largest>' has 40% of the rows, '<smallest>' 9%.` (the largest and the smallest class, equal counts by name); panel `classBalance`, term `classImbalance` |
+| Highly correlated | 2 to 99 prepared numerical columns (one-hot columns included, named `<column> = <category>`; not dates, not the target); pairs with \|r\| above 0.9, the one-hot columns of one feature not paired with each other | one insight naming the pair with the largest \|r\| at three decimals (the first in scan order) with its signed r: `<a> and <b> are highly correlated (0.963).` for one pair, `<n> pairs of features are highly correlated; the strongest is <a> and <b> (-1.000).` for more; no items; panel `correlation`, term `correlatedFeatures` |
+| Almost unique | the selected text and yes/no features (those Skip unique categories left out aside; never the target: an ID-like target is the Target problem 5b) without a semantic type, more than 80% of the values different | `<column> has a different value in almost every row (<n> values in <m> rows), like an id.` (the distinct values and the non-empty rows; term `uniqueValues`); no detail |
 
 The built-in tool's `<column> is text` tip is gone: rule 7 already reports such a feature, and the insights are
 computed only when no target or features rule fails.
 
-`resultInsights({values, target, prediction, positiveClass?})` checks a trained model's predictions of `target` (the
-kept rows), `values` being its metrics:
+`resultInsights({values, target, prediction, positiveClass?, rows, targetName})` (`ResultInput`; `rows`, a
+`PredictedRows`: `training` for the final model's training rows, `evaluation` for an evaluation's; `targetName` the
+model's target) checks a trained model's predictions of `target`, `values` being the metrics a classifier's item reads
+(the validation values in the Train view, the evaluated ones in an evaluation):
 
 - text or yes/no target: with sensitivity and specificity, one ratio of them below 0.6 ->
-  `The model finds <negative> much better than <positive>.` or the other way round (detail `Recall (Sensitivity)
-  0.900, Specificity 0.300.`, panel `confusions`);
-- numerical target: the residuals' quartiles: the top quarter more than four times as wide as the middle half ->
-  `Large errors are mostly on one side: the model over-predicts.`, the bottom quarter -> `... under-predicts.` (term
-  `oneSidedErrors`, no detail, panel `residuals`); then one insight for the
-  statistics of `statisticsOf` whose predicted value is not similar to the actual one (`areValuesSimilar`; a value that
-  is not finite is skipped): `The predictions' statistics deviate significantly from the actual ones.`, `items`
-  `variance: predicted 0.214, actual 0.762` per such statistic, panel `statistics`.
+  `Recognizes 90% of '<negative>' but only 30% of '<positive>' on new data.` (`on the evaluated data.` in an evaluation;
+  no `only` before `under 1%`) or the other way round (detail `Recall, the share of a class predicted correctly:
+  '<negative>' 0.900, '<positive>' 0.300.`, panel `metrics` in training, `confusions` in an evaluation);
+- numerical target: the errors' (predicted minus actual) quartiles, each tail on its own: the top quarter more than
+  four times as wide as the middle half -> `Predicts far too high for some rows of its training data: up to 5.200 above
+  the actual <target>.`, the bottom quarter -> `Predicts far too low for some rows of its training data: up to 4.100
+  below the actual <target>.` (`the evaluated data` in an evaluation; detail `Half of the errors lie between -0.500 and
+  0.600; the largest is 5.200.` and `An error is the predicted minus the actual value.`, panel `residuals`, no term);
+  then, when the predictions' mean is off the actual one by more than 0.2 of the actual standard deviation (every value
+  finite, the deviation above 0): `Its predictions for its training data are on average 0.300 higher than the actual
+  <target>.` (`lower`), detail `Mean: predicted 3.300, actual 3.000.` and `Median: predicted 3.200, actual 3.100.`,
+  panel `statistics`.
 
 (The built-in tool's accuracy check, `Only 15% of the rows are predicted correctly.`, is gone: the quality replaced
-it.) The quality is not part of `resultInsights`: `qualityInsights(quality, targetName)` (`targetName` the model's
-target) gives the quality as a few short items, one thought each, no state word and no panel (so no `See ...`
-pointer), the numbers in each item's `detail`; an action item has no detail and so no tooltip:
+it.) The quality is not part of `resultInsights`: `qualityInsights(quality, targetName, context?)` (`targetName` the
+model's target) gives the quality as a few short items, one thought each, no state word and no panel (so no `See ...`
+pointer), the numbers in each item's `detail`; an action item has no detail and so no tooltip, except the leak check of a
+proxy (`Check '<f>' for a leak, ...`). The advice follows
+`context` (`InsightContext`: `scheme`, `origin` (`ModelOrigin`: `found`, `tuned`, `hand`), `predictProbability`,
+`thresholdMetric`), which `insightContextOf(source)` (`training/stored-quality.ts`) builds from the `splitting`, the
+`search` (none: `hand`; `best`: `found`; `tune`: `tuned`), Predict probability and Best threshold by of a run or a model
+row (`storedInsightContextOf(row)` parses a model row's); an unknown fact gives the neutral form:
 
-1. the items of the rule (`ruleItems`), a classification and a regression variant each: the level on new rows (`Gets
-   92% of each class right on new rows.` / `Explains 72% of the variation on new rows.`, `only` for `largeGap` and
-   `lowLevel`, `none of the variation` for a regression share of 0 or less; detail `Balanced accuracy 0.927 on the
-   validation rows.`, then `The 100 test rows are too few to judge, so the validation rows are used.` when the test
-   rows were rejected, `Less 0.041 for the search: the best of many trials looks better on the rows it was chosen by.`
-   with a search allowance, and `A naive guess gets 0.333, a perfect model 1.000.` / `Always predicting the average
-   gets 0.000, a perfect model 1.000.`), then the rule's own items: for example `Fits its training rows more closely:
-   on new rows it keeps 89% of its gain over a naive guess.` (detail `Balanced accuracy: train 1.000, validation
-   0.927.` and `Skill over a naive guess (0 is a naive guess, 1 a perfect model): train 1.000, validation 0.891 (89%
-   kept).`: `trainSkill` and `skill`, the evaluated one less the search allowance, so the kept share is exactly their
-   ratio for both tasks), `Its typical error on new rows is 4.100.` (a Reliable regressor with RMSE), `No better than always
-   answering 'Caucasian'.` (`Not clearly better than ...` when the skill is at least `MIN_GAIN`; detail the value, the
-   naive model's, the accuracies) and `This model found no usable signal in these features.` (left out when the
-   ranking tip follows), `'PL2' alone almost gives Petal.Length away.` and `Check the data for leaks: ...`, `Checked
-   on only 30 rows, too few to judge.` (detail the five smallest classes `10 of 'setosa', ...`, equal ones by name,
-   `, ...` past five, the test rows too few as well, `Row counts estimated from the saved model.`
-   (`ESTIMATED_COUNTS`) for recovered counts), `Balanced accuracy 0.933 may be off by up to 0.179.` (`may be far off:
-   a class has no validation rows.` for an infinite half-width) and `Use more rows or k-fold cross-validation.`;
-   every rule's items and their details: `ruleItems` in `src/training/insights.ts` and the `Training`
-   test `qualityInsights: the items of every state and rule` (MODEL-QUALITY.md lists the states' texts and the quality
-   tooltip);
-2. for Ineffective or Weak with an evaluated AUC-ROC whose skill `2 AUC - 1` is at least 0.4, the ranking tip `The
-   model ranks the classes well: turn on Predict probability and optimize the threshold.` (detail `AUC-ROC 0.750 on
-   the validation rows.`).
+1. the items of the rule (`ruleItems`), a classification and a regression variant each: the level on new data
+   (`levelItem`: `Gets on average 92% of each class right on new data.` / `Explains 72% of the variation of <target> on
+   new data.`, `only` for `largeGap` and `lowLevel`, `Predicts <target> worse than always predicting its average on new
+   data.` for a regression share below 0; detail `Balanced accuracy 0.927 on the validation rows.`, then `The 100 test
+   rows are too few for a reliable measurement, so the validation rows are used.` when the test rows were rejected,
+   `Find or Tune chose it as the best of several models, so this value may be too high.` and `Quality counts it as
+   0.886 (0.041 less).` with a search allowance, `Always answering the same class gets 0.333, a perfect model 1.000.` /
+   `Always predicting the average gets 0.000, a perfect model 1.000.`, and `New data: the validation rows, predicted by
+   a model trained without them.` (`New data: the test rows, held out before Find or Tune ran.` on Test)), then the
+   rule's own items: for example `Does about as well on new data as on its training data.` (detail `Balanced accuracy:
+   train 0.987, validation 0.980.`), `Does slightly worse on new data than on its training data.` (a gap of `FIT_GAP`
+   0.1 or more), `Does worse on new data than on its training data, but still well.` (Reliable with `isGapWide`) or
+   `..., but the difference is within the error of the measurement.` (Decent with `isGapWide`), each gap item's detail
+   then `On a scale from always answering the same class (0) to a perfect model (1): train 1.000, validation 0.891, that
+   is 89% of the train value.` (`trainSkill` and `skill`, ` after the correction for Find or Tune` with an allowance);
+   `Is off by 4.100 on average on new data.` (a Reliable regressor with MAE; detail `MAE 4.100 on the validation rows,
+   in the units of <target>.` and `Always predicting the average: 6.300.`); `Does clearly worse on new data than on its
+   training data: it is overtrained.` / `Does far worse on new data than on its training data: it is too overtrained to
+   rely on.`; `Even on its training data gets on average only 45% of each class right.`; `Gets on average only 35% of
+   each class right on new data: no more than always answering 'Caucasian' (36%).` (`little more` when its percent is
+   above the base's; `this may be no more than always answering 'Caucasian' (36%), within the error of the
+   measurement.` when the skill is at least `MIN_GAIN`; detail the value, the base's, `Accuracy 0.610; always answering
+   'Caucasian' gets 0.640.`, and `The measurement may be off by up to 0.050.` when unclear) and `Could not use these
+   features to predict <target>.` with the find advice (both left out when the ranking tip follows); `'PL2' alone predicts Petal.Length almost
+   exactly.` and `Check 'PL2' for a leak, a column that contains the answer, and remove it from Features if it is
+   one.`; `Measured on new data of only 30 rows, 10 in the smallest class: too few to rate its quality.` (detail
+   `Validation rows of each class: 10 'setosa', 10 'versicolor', 10 'virginica'.` (`Test rows ...` on a model rated on
+   its test rows; `The five smallest classes:` past five, equal counts by name), `A Quality needs Balanced accuracy known within ± 0.133; here it is ± 0.179.`
+   (`limitMargin`), the test rows too few as well, `Saved by an older version of Forge: the row counts are estimated.`
+   for recovered counts), `Balanced accuracy 0.933 may be off by up to 0.179.` (`may be far off: a class has no
+   validation rows.` for an infinite half-width); the advice by the origin: `To improve it, click Find to try other
+   methods, or add features that tell more about <target>.` (Decent), `Click Tune to search for better settings.`
+   (`moderateGap`; `..., or add rows to the table.` for `largeGap`; `Add rows to the table.` when Find chose the model,
+   `Try another Method, or add rows to the table.` when Tune set the settings), `Add features that tell more about <target>, or click Find to try other
+   methods.` (Weak, Ineffective unless the ranking tip follows; a found model gets the features part alone); an Uncertain rule's `uncertainAction(rule,
+   scheme)` (also the comparison's): `fewRows` `Add rows to the table.` (K-fold), `Set Scheme to K-fold, so that every
+   row is used for validation, or add rows to the table.` (Hold-out), `Add rows to the table; after Hold-out, set Scheme
+   to K-fold.` (unknown); `notChecked` `Train it again with Scheme set to K-fold or Hold-out.`; `rowsUnknown` `Train it
+   again to get a Quality.`; every rule's items and their details: `ruleItems` in `src/training/insights.ts` and the
+   `Training` test `qualityInsights: the items of every state and rule` (MODEL-QUALITY.md lists the states' texts and
+   the quality tooltip);
+2. for Ineffective or Weak with an evaluated AUC-ROC whose skill `2 AUC - 1` is at least 0.4, unless Predict
+   probability is on with Best threshold by Balanced accuracy, the ranking tip `Its probabilities separate the two
+   classes better than its predicted classes do: turn on Predict probability and set Best threshold by to Balanced
+   accuracy.` (`...: set Best threshold by to Balanced accuracy.` with Predict probability on; detail `AUC-ROC 0.750 on
+   the validation rows: 0.5 is a random order, 1.000 a perfect one.` and `A better Classification threshold can raise
+   Balanced accuracy.`).
 
-`evaluatedLine(values, target)` is the evaluation's neutral item: `Gets 85% of each class right on the evaluated
-rows.` (detail `Balanced accuracy 0.850 on the evaluated rows.` and `A naive guess gets 0.333, a perfect model
-1.000.`, 1/K over the classes of `target` with rows) or `Explains 80% of the variation on the evaluated rows.` (detail
-`R2 0.800 on the evaluated rows.` and `Always predicting the average gets 0.000, a perfect model 1.000.`); no panel;
-undefined without either metric. `evaluationInsights(result, quality, targetName)` joins the stored quality's items
-(of the model's target, even when the evaluated column is named otherwise), the evaluated line and
-`resultInsights(result)`, in this order, for `Forge:evaluateModel`; the Results pane builds the same list.
-`qualityReportOf(quality, targetName)` is the API's `quality` object (`QualityReport`: `state`, `label`, `text`,
+`evaluatedLine(values, target, quality?, targetName?)` is the evaluation's neutral item: `Gets on average 85% of each
+class right on the evaluated data.` (detail `Balanced accuracy 0.850 on the evaluated rows.`, `At training: 0.927 on
+the validation rows.` when `quality` has the same metric, and `Always answering the same class gets 0.333, a perfect
+model 1.000.`, 1/K over the classes of `target` with rows) or `Explains 80% of the variation of <target> on the
+evaluated data.` (detail `R2 0.800 on the evaluated rows.`, the training line, and `Always predicting the average gets
+0.000, a perfect model 1.000.`); no panel; undefined without either metric. `evaluationInsights(result, quality,
+targetName, context?)` joins the stored quality's items (of the model's target, even when the evaluated column is
+named otherwise), the evaluated line and `resultInsights(result)` (`rows: 'evaluation'`), in this order, for
+`Forge:evaluateModel`; the Results pane builds the same list.
+`qualityReportOf(quality, targetName, context?)` is the API's `quality` object (`QualityReport`: `state`, `label`, `text`,
 `sentence` (the items' texts joined by a space), `insights` (the items as `InsightText`s, `detail` only when set; the
 ranking tip included), `metric`, `split`, `evaluated`, `validation`, `test`, `train`, `dummy`, `skill`, `gap`,
 `isGapShown`, `allowance` (on the skill scale), `halfWidth`, `isEstimated`; a missing or infinite number is null,
@@ -2242,7 +2289,7 @@ run's kept validation (see "Kept validation"), never from a training; the test s
 or more on identical rows; no multiple-comparison correction (said in the term).
 - **Models** (`ComparedModel`: the label, the method, the origin (`ModelOrigin`: `found`, `tuned`, `hand`), the
   recorded `MetricsRecord`, the quality, the kept validation if any) in the ranked order, and `ComparisonFacts` (the
-  task and two classes or not; not the target).
+  task, two classes or not, and `targetName`, the first run's target).
 - **Testability** (`canTest`): every model has a kept validation of k-fold with `folds >= 5` whose evaluated table rows
   and folds (`evaluatedRowsOf`) equal the first model's. `rowSetsDiffer` compares the evaluated row sets (not their
   counts).
@@ -2257,37 +2304,51 @@ or more on identical rows; no multiple-comparison correction (said in the term).
   (the states: R13, reversing decision 7 item 2; red `isRed`, the `bad` colour of `QUALITY_COLORS`: Ineffective, Weak,
   Unreliable; usable `USABLE_STATES` Overtrained, Decent, Reliable; the first-ranked model decides). No item is red
   or starts with `!`:
-  0. `stateInsights`, only when every model has a state. Every one Uncertain: `No model can be judged: <cause>.`, the
-     lower-cased `cause` of `AMBER_REASONS` (see **Verdict**) of the first model's rule (`too few rows`, `not
-     validated`, `row count unknown`, `constant target`; the verdict's reason names the same model), `No model can be
-     judged.` without an entry. Every one red (`redInsights`): all Ineffective `No model is clearly better than always
-     answering '<majority class>'.` (`a naive guess` without one; regression `... always predicting the average.`, term
-     `meanModel`), then `No model found a usable signal in these features.`; any other all-red set (all Unreliable
-     too) `No model is good enough to use.` with the term `quality` and no detail.
-     Then the action: `Different methods did not help: add more informative features.` when a found model is in the
-     set and it has more than one method, else `Add informative features or try another method.`
+  0. `stateInsights`, only when every model has a state. Every one Uncertain: one rule for all gives `No model's
+     quality can be rated: <cause>.` (`fewRows` `every model was measured on too few rows`, `notChecked` `no model was
+     checked on new data`, `rowsUnknown` `the saved models do not record how many rows of new data they were measured
+     on`, `constantTarget` `<target> has one value in all rows`), then `uncertainAction(rule, scheme)` (see "Insights";
+     the scheme when every model's kept validation shares one, else the neutral form); several rules give `No model's
+     quality can be rated.` with the detail `Hover a model's Quality in Compared models for its reason.` and no action.
+     Every one red (`redInsights`): all Ineffective `No model is clearly better than always answering '<majority
+     class>'.` (`always answering the same class` without one; regression `... always predicting the average.`; term
+     `meanModel`), then `None of these models could use these features to predict <target>.`; any other all-red set
+     (all Unreliable too) `Every model is rated Unreliable, Weak or Ineffective.` with the same detail as above and no
+     term. Then the action: `No method did well on these features: add features that tell more about <target>.` when
+     the set has more than one method, else `Add features that tell more about <target>, or try another Method.`
   1. `<first> ranks first by <metric>.`, or for models tied with it at three decimals `<A> and <B> tie for first by
      <metric>.` / `<A>, <B> and <C> tie ...` / `<A>, <B> and <n> more tie ...` (`namesOf`: names a lone third, `<n> more`
      from 2 on); `leadNote` before the full stop when the first model is red
-     (`, but it is <State>`, `but <A> is <State>` when tied, then `; <B> is <State>` of the first usable model) or
-     Suspicious (`, but its score may come from a leak`); when `canTest` and some are not clearly worse, a second item
-     `<X> is not clearly worse than <first>.` (three names at most, else two and `and <n> more`; `are` for more than one) with
-     the term `pairedTest` and no items; when `canTest` and none is, a second item `<X> is clearly worse than
-     <first>.` (`are` for more than one) of the tested models with the same term, none when no model was tested. The
-     first item never has a term.
-  3. Two items without a detail or a term: `Models used different rows: compare with care.` when the row sets
-     differ; `Found and tuned models may look better than they are.` when selected and hand models are mixed.
+     (`, but it is <State>`, `but <A> is <State>` when tied, `but both are <State>` / `but all are <State>` when every
+     tied model has that state, then `; <B> is <State>` of the first usable model) or
+     Suspicious (`, but its score may come from a leak`). Without `canTest`, for two models or more, `The differences
+     between the models were not tested: that needs the same K-fold split, 5 or more folds, for every model.`. Under
+     `canTest`, of the tested models: `<X> may be as good as <first>: the difference is within the error of the
+     measurement.` (`differences are` for more than one; `namesOf`) with the term `pairedTest`, then, only while the
+     first model's Quality is usable (Reliable, Decent or Overtrained), `Choose between them by speed or simplicity.`;
+     then `<X> is clearly worse than <first>: by more than the error of the
+     measurement.` (`are` for more than one) with the same term. The first item never has a term.
+  3. The models checked on other rows than the first (their evaluated table rows differ from its): `<X> was checked on
+     other rows than <first>, so a higher score may come from easier rows.` (`were` for more than one), the detail `The
+     rows differ when one of these differs:` with the items `the table or its skipped rows`, `the Scheme, the Hold-out
+     fraction or the Split seed`, `the origin: Find and Tune set test rows aside`; then `To compare them, train them
+     again on the same table with the same Scheme and Split seed.`. Then, whenever a model is not trained by hand:
+     `<names> came from Find or Tune and may score too high: it is the best of several models tried on the same new
+     data.` (`each is` for more than one), the detail `Quality allows for this; the ranking by <Rank by> does not.`.
   4. Under `canTest`, the leader by another metric when it is better by it and the first is better by Rank by, both
-     significantly (the user's decision Q4): a classification ranked by Accuracy, F1, Balanced accuracy or MCC against
-     the AUC-ROC leader (`<L> ranks first by AUC-ROC: it ranks the rows better by class probability, but its predicted
-     labels score lower by <Rank by>.`); a regression ranked by RMSE, MSE or R2 against the MAE leader (`<L> ranks
-     first by MAE: its typical error is smaller, but its large errors weigh more by <Rank by>.`) and ranked by MAE
-     against the RMSE leader (`<L> ranks first by RMSE: it makes fewer large errors, but its typical error is larger
-     by MAE.`); term `pairedTest`, no detail.
+     significantly (the user's decision Q4), each with the detail `Both differences are larger than the error of the
+     measurement.` and no term: a classification ranked by Accuracy, F1, Balanced accuracy or MCC against the AUC-ROC
+     leader (`<L> is first by AUC-ROC but not by <Rank by>: its probabilities separate the classes better, its predicted
+     classes score lower.`, for two classes then `A better Classification threshold may put <L> first.`); a regression
+     ranked by RMSE, MSE or R2 against the MAE leader (`<L> is first by MAE but not by <Rank by>: its typical error is
+     smaller, its largest errors are worse.`) and ranked by MAE against the RMSE leader (`<L> is first by RMSE but not by
+     MAE: its largest errors are smaller, its typical error is larger.`), both with the note `Choose by what costs
+     more: many small errors or a few large ones.`.
   5. Two classes whose smaller class is under 10% of the first model's evaluated rows (its kept validation, else its
-     record's validation class rows): `Minority class '<x>': <n>% of the rows. ROC hides the false alarms per hit
-     here; compare by Average precision.`, the detail `Average precision is of the positive class '<positive>'.` when
-     the minority is not the positive class.
+     record's validation class rows): `'<x>' is rare: 6% of the new data.`; then, when it is the positive class, Rank by
+     is not Average precision and a model has it, `AUC-ROC can stay high while most rows predicted as '<x>' are wrong:
+     set Rank by to Average precision.`, else, when the positive class is the other one, `The metrics of one class
+     (Recall, Precision, Average precision) describe '<positive>', not the rare class.`.
 - **Verdict** (`comparisonVerdict(models)`, `ComparisonVerdict`: `color`, `text`, `reason`), from the same ranked
   models as the insights; undefined without models or when a model has no quality. The colour is the best
   `QUALITY_COLORS` among the models: `good` when any is green, else `warn` when any is amber, else `bad`; the text
@@ -2404,16 +2465,17 @@ the row). Two panels are built once and never rebuilt: the **Performance** panel
 host `forge-results-body` with the `MetricsTable` root; in the hint state the title is hidden and the host holds the
 status and the hint text) and **Insights & Tips** (`forge-insights`: its title, then the body
 `forge-insights-body` with one `div.forge-insight` per insight, its text only, each in an `li` of one `ul`
-(`bulletList`), a lone one too; the tooltip, bound on the
-`.forge-insight` only when there is something to show, is plain lines without a title: the term's lines alone
-(`termLines`, its how-to-read line in the normal text style) for an insight with a `term`, else holds
-the detail lines, the `items` (one item as plain text, two or more as a bulleted list) and,
-last, `See <panel title>.` in grey (`forge-tooltip-minor`) when the insight's `panel` is mounted (the quality's items
-and the evaluated line have no panel, so no pointer); repeated texts once; hidden in the hint state, shown with a
-result whenever it is mounted, which is always). Each viewer of
+(`bulletList`), a lone one too; the tooltip (`ResultsPane.tooltipOf(insight, mounted)`: `{lines, items, minor}`,
+undefined when all are empty), bound on the `.forge-insight` only when there is something to show, is plain lines
+without a title: the term's two lines (`termLines`, its how-to-read line in the normal text style) for an insight with
+a `term`, else the detail lines; then the `items` (one item as plain text, two or more as a bulleted list) and, last,
+in grey (`forge-tooltip-minor`), the `note` and `See <panel title>.` when the insight's `panel` is mounted (a term
+gets the pointer too; the quality's items and the evaluated line have no panel, so no pointer; **Recognizes ...** points
+to **Performance** in the Train view, to **Confusions** in an evaluation); repeated texts once; hidden in the hint
+state, shown with a result whenever it is mounted, which is always). Each viewer of
 `Shown.viewers` gets one `description` (`descriptionVisibilityMode: 'Always'`), refreshed with the list:
-`ResultsPane.descriptionOf(texts, line)`, the texts of the insights about its panel joined by a space and escaped as
-literal Markdown, then, as the next paragraph (`\n\n`), the panel's
+`ResultsPane.descriptionOf(texts, line)`: the texts of the insights about its panel joined by a space and escaped as
+literal Markdown when there are any (they name the rows), else the panel's
 `sourceLineOf(source, rows)` (`results-viewers.ts`, no DOM), which says whose predictions it shows: `source` is the
 panel's `PanelSource` (`prediction` or `validation`, kept in `Shown.sources`; none for a panel without one), `rows`
 is `ResultsData.rows` (`PredictedRows`: `training` from the Train view, `evaluation` from the Evaluation view):
@@ -2426,7 +2488,7 @@ is `ResultsData.rows` (`PredictedRows`: `training` from the Train view, `evaluat
 
 Every viewer panel (the two grids included) is registered by one function, `addViewer(shown, title, viewer, {source,
 name, span})`: the title key (`classifierVsActual` / `regressionVsActual` make the panel `predictedVsActual`), and a
-panel with a `source` gets `descriptionPosition: 'Bottom'`, so its insights sit at the bottom with the line
+panel with a `source` gets `descriptionPosition: 'Bottom'`, so its insights, or else the line, sit at the bottom
 (**Features** asks for it in its own options); **Class balance** and **Features correlation** keep theirs
 above the viewer. Every panel's title is the built-in tool's widget title, `ui.div([span], 'd4-dialog-header d4-dialog-title
 forge-results-title')`, restyled by `.d4-dialog-header.forge-results-title` as the platform's docked viewer title
@@ -2450,9 +2512,11 @@ draws its own bullet (`li::before`, `list-style: none`) at that edge, 8 px, with
   `positiveClass`, `threshold` (Predict probability: the Train view's `binaryClassificationThreshold` of the result, the
   evaluation's of the model, circled as the current **Classification threshold**), `blob`, `summary`, `rows` (whose
   predictions `prediction` holds, `PredictedRows`: the source line under each panel). The grid is the `MetricsTable` in place at once (see "Components");
-  the result insights are `resultInsights` of `summary.evaluation?.values ?? summary.metrics.train`; both they and
+  the result insights are `resultInsights` of `summary.evaluation?.values ?? summary.metrics.validation` with `rows`
+  and the model's target; both they and
   the quality lines are computed once per show (`shownResult`, dropped by `showHint`). `fillInsights` shows, in this
-  order, `resultLines(summary, target)` (`qualityInsights(summary.quality, summary.targetName ?? target.name)`: `MetricsSummary.targetName`
+  order, `resultLines(summary, target)` (`qualityInsights(summary.quality, summary.targetName ?? target.name,
+  insightContextOf(summary))`, `MetricsSummary.predictProbability` from `predictsProbability(options)`: `MetricsSummary.targetName`
   is the model's target, set by `storedSummary`, so an evaluated column named otherwise does not rename it; with
   `summary.evaluation`, then `evaluatedLine` of its values), the data insights and the result insights: the
   Evaluation view shows the stored model's quality items, then the line; a model without stored metrics only the line
@@ -2605,8 +2669,10 @@ it; `isClosed` reads that.
   area (`addTitle`, so the platform's title style and indent: an 18 px grey label) holds the model icon and
   `<Method>: <table>` (`<table>` while no model is shown) and, under it, the shown run's quality as the results
   heading's verdict shows it: `RunInfo.statusOf(quality)` (the state's check or `!` and word in the state's
-  `forge-card-ok|warn|bad` colour) and `qualityText` (the quality tooltip's text), the quality taken once by
-  `RunInfo.qualityOfRun(run)` as the verdict does, and rebuilt only when the shown run changes; no quality (no model, no
+  `forge-card-ok|warn|bad` colour) and `qualityText` (the quality tooltip's text), the quality the source's
+  `quality(run)` gives (the Train view passes `ModelCards.qualityOf`: the heading's, so after a re-cut it is the shown
+  result's; `RunInfo.qualityOfRun` without one), and rebuilt only when the shown run or its quality changes; no
+  quality (no model, no
   Training runs row, no state), no lines. The structure follows NCA's context panel
   (`packages/NCA/src/views/nca-mapping-pane.ts`: the title and a status host in one `addTitle(ui.divV(...))`, the
   host's margin `8px 0`), hence `forge-train-status` (that margin, a 4 px gap; the status
@@ -2990,7 +3056,8 @@ without the view (`runTrainModel` in `training/train-api.ts`; the view and the f
 It returns `TrainModelResult` (`modelId` or null, `runId`, `name`, `method`, `task`, `target`, `features`, `rowCount`,
 `skippedRows`, `seed`, `metrics` with the quality's facts (`dummy`, `rows`, `classRows`, `majorityClass`, `proxy`,
 `r2Se`), for a classifier `classes`, and `test` after a search with a hold out, `quality`
-(`qualityReportOf(qualityOf(metrics, {searchTrials}), target)` with `sentence` and `insights`, see "Insights"; null
+(`qualityReportOf(runQualityOf(metrics, search), target, insightContextOf(...))` of the run's splitting, search, Predict
+probability and Best threshold by, with `sentence` and `insights`, see "Insights"; null
 without a state), and `search` after a search) and adds nothing to the table. Errors are rethrown unchanged (`trainAndSave` records
 a failed or cancelled run first): `ForgeError` texts reach the caller as they are.
 
@@ -3062,7 +3129,8 @@ and `classes` (`targetSchemaOf`; null without them), `features` (in training ord
 from one `featureSchemasOf`, `applicableTo` (the names of the open tables that fit, `applicableTables`), `hyperparameters`,
 `preparation` (`preparationOptionsOf` of `options`), `metrics` (`metricsRecordOf` with `classes`, `test`, the
 quality's facts and an old record's `baseline`, null without them), `search` (`searchRecordOf`, null without one),
-`quality` (`qualityReportOf(storedQualityOf(row), target)` with `sentence` and `insights`, null without a state),
+`quality` (`qualityReportOf(storedQualityOf(row), target, storedInsightContextOf(row))`, from the row's splitting,
+search and options, with `sentence` and `insights`, null without a state),
 `findings` (`{text, detail}` of
 `qualityFindings`: the one evidence of an orange or red state, see "Metrics > Quality"; none otherwise), `seed`, `splitting`, `storage` (`mode`, with a reference
 its `source`, `datasetRefCaption`, with a copy its `tableId`), `dataset` (`name`, `rows`, `summary`: the stored
@@ -3104,11 +3172,12 @@ version}` after the write. `Forge:deleteModel` fires it too: the panel showing t
 It returns `EvaluateModelResult`: `id`, `name`, `table` (the evaluated table's name), `target`, `rowCount`,
 `skippedRows`, `positiveClass` (when there is one), `metrics` (`train` and `validation` from the stored record, `{}`
 each without one, and `evaluation`), `classes` (the evaluation's per-class values, a classifier with EDA's report)
-`insights`: `evaluationInsights` of the evaluation, the stored model's `storedQualityOf(row)` and the model's target
-`row.target_name` (the quality's items and the ranking tip, the evaluated line `Gets 100% of each class right on the
-evaluated rows.`, then the result insights), as the Evaluation view's Insights & Tips, as `{text, detail?, items?}`
-(no `panel`), and `quality` (`qualityReportOf` of the stored model's state with `sentence` and `insights`, null
-without one). No column is added and no application is recorded.
+`insights`: `evaluationInsights` of the evaluation (`rows: 'evaluation'`), the stored model's `storedQualityOf(row)`,
+the model's target `row.target_name` and `storedInsightContextOf(row)`, computed once
+(the quality's items and the ranking tip, the evaluated line `Gets on average 100% of each class right on the evaluated
+data.`, then the result insights), as the Evaluation view's Insights & Tips, as `{text, detail?, items?, note?}` (no
+`panel`), and `quality` (`qualityReportOf` of the stored model's state with the same context, `sentence` and
+`insights`, null without one). No column is added and no application is recorded.
 
 ## `Forge:shareModel`
 
@@ -3498,8 +3567,9 @@ widths by weight and resizable (the built-in previews were cards of 300 to 600 p
 kept with their viewers while a retrain keeps the data (the built-in previews were built again), with the
 **Performance** title over the metrics panel, a tooltip on every title and a **Class balance** bar chart of the
 target's classes (the built-in tool's stacked target and prediction chart was never shown); an insight about a panel
-points to it and is that viewer's description, the unbalanced classes are one line with the shares, and the deviating
-prediction statistics are one line instead of one per statistic (the built-in tool listed each); the threshold is tested on both splits (the built-in tool tested the train value), and **Wrong predictions** shows the
+points to it and is that viewer's description, the unbalanced classes of the target are one line with the shares
+(a feature's categories are not checked), and the statistics item reports only a shifted average (the built-in tool
+listed each deviating statistic); the threshold is tested on both splits (the built-in tool tested the train value), and **Wrong predictions** shows the
 table's own columns and the prediction (the built-in tool cloned the target and the prediction); in the Train view it
 is a context pane, next to the run history **Training runs** (the built-in Train view put nothing in the context
 panel). The panel

@@ -4,7 +4,8 @@ import {visibleHyperparametersOf} from '../engines/engine';
 import {METRIC_LABELS, MetricId} from '../metrics/metrics';
 import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows,
   qualityText} from '../metrics/quality';
-import {ComparisonVerdict, ModelOrigin} from '../training/comparison';
+import {ComparisonVerdict} from '../training/comparison';
+import {ModelOrigin} from '../training/insights';
 import {runQualityOf} from '../training/stored-quality';
 import {metricIdsOf, valueColumns} from './metrics-table';
 import {SessionRun} from './runs-panel';
@@ -89,9 +90,9 @@ export class RunInfo {
 
   /** The quality of [run]: the state's mark and word in its colour and its text, then, unless [isShort], the table of
    * its values under the primary metric's label (the judged split's row bold), the rows' notes and, in grey, a note
-   * when the counts are estimated; null without a quality. */
-  static statusTooltip(run: SessionRun, isShort = false): HTMLElement | null {
-    const quality = RunInfo.qualityOfRun(run);
+   * when the counts are estimated; null without a quality. [quality] is the run's {@link qualityOfRun} unless given. */
+  static statusTooltip(run: SessionRun, isShort = false,
+    quality: Quality | undefined = RunInfo.qualityOfRun(run)): HTMLElement | null {
     if (quality === undefined)
       return null;
     const head = [ui.divH(RunInfo.stateMark(quality),

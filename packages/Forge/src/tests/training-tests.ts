@@ -10,8 +10,8 @@ import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
 import {defaultFeatures} from '../training/default-features';
 import {DEFAULT_VALIDATION, heldOutCount, holdOutFold, kFold, minimumRows} from '../training/k-fold';
-import {aucOf, aucOfProbabilities, classesOf, metricsOf, MetricValues, probabilityMetrics, probabilityOf, roundTo3}
-  from '../metrics/metrics';
+import {aucOf, aucOfProbabilities, classesOf, fixed, metricsOf, MetricValues, probabilityMetrics, probabilityOf,
+  roundTo3} from '../metrics/metrics';
 import {Quality, qualityOf} from '../metrics/quality';
 import {classificationReport} from '../metrics/report';
 import {MissingValuesSettings, prepareMissingValues} from '../preparation/missing-values';
@@ -20,11 +20,11 @@ import {isRecord, PreparationOptions, preparationOptionsOf, stringsOf} from '../
 import {forgeDb, ModelTask} from '../generated/db';
 import {deleteModel} from '../storage/model-store';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
-import {dataInsights, evaluatedLine, evaluationInsights, Insight, qualityInsights, resultInsights}
-  from '../training/insights';
+import {dataInsights, evaluatedLine, evaluationInsights, Insight, InsightContext, PredictedRows, qualityInsights,
+  resultInsights} from '../training/insights';
 import {isMemoryError, KeptLimits, keptLimits, KeptModels, KeptOwner, trainingBytes} from '../training/kept-models';
-import {holdOutSplit, quickEngines, searchableEngines, searchRecordOf} from '../training/search';
-import {storedQualityOf} from '../training/stored-quality';
+import {holdOutSplit, quickEngines, searchableEngines, SearchRecord, searchRecordOf} from '../training/search';
+import {insightContextOf, storedQualityOf} from '../training/stored-quality';
 import {autoEngines, runListMethods, runTrainModel, TrainModelInput} from '../training/train-api';
 import {targetTasksOf} from '../training/target-task';
 import {measureOf} from '../training/measure-column';
@@ -73,8 +73,8 @@ function qualityWith(fields: Partial<Quality> & Pick<Quality, 'state' | 'rule'>)
     skill: roundTo3(skillOf(base.evaluated, base.dummy) - (base.allowance ?? 0)), ...base};
 }
 
-const itemsOf = (quality: Quality, target = 'RACE') =>
-  qualityInsights(quality, target).map((i) => `${i.text}|${i.detail ?? ''}`);
+const itemsOf = (quality: Quality, target = 'RACE', context: InsightContext = {}) =>
+  qualityInsights(quality, target, context).map((i) => `${i.text}|${i.detail ?? ''}`);
 
 /** A selection of [engine] with its default hyperparameters. */
 function engineSelection(engine: Engine, features: DG.Column[], target: DG.Column,
@@ -1191,36 +1191,59 @@ category('Training', () => {
     const balanced = text('t', (i) => i % 2 === 0 ? 'a' : 'b');
 
     const unbalanced = insightsOf([text('f', (i) => i < 1 ? 'c' : 'd')], text('t', (i) => i < 8 ? 'a' : 'b'));
-    expect(JSON.stringify(unbalanced), JSON.stringify([
-      {text: 'The classes are unbalanced.', panel: 'classBalance', term: 'classImbalance'},
-      {text: 'The categories of f are unbalanced.', term: 'featureImbalance'}]));
+    expect(JSON.stringify(unbalanced), JSON.stringify([{text: 'The classes of t differ in size: \'a\' has 80% of the ' +
+      'rows, \'b\' 20%.', panel: 'classBalance', term: 'classImbalance'}]));
+    const tiny = insightsOf([x], DG.Column.fromStrings('t', [...Array<string>(200).fill('a'), 'b']));
+    expect(tiny[0]?.text, 'The classes of t differ in size: \'a\' has 99% of the rows, \'b\' under 1%.');
     const molecules = smilesColumn('m', Array.from({length: rows}, (_, i) => i < 1 ? 'CO' : 'CCO'));
     expectArray(insightsOf([molecules], balanced).map((i) => i.text), []);
     const correlated = insightsOf([x, float('y', (i) => 2 * i), float('w', (i) => -i), float('v', (i) => 3 * i)],
       balanced);
-    expectArray(correlated.map((i) => i.text), ['Features are highly correlated, such as x and y.']);
+    expectArray(correlated.map((i) => i.text),
+      ['6 pairs of features are highly correlated; the strongest is x and y (1.000).']);
     expect(correlated[0].items === undefined && correlated[0].detail === undefined, true);
     expect(correlated[0].panel, 'correlation');
+    expectArray(insightsOf([x, float('y', (i) => 2 * i), float('w', (i) => -i)], balanced).map((i) => i.text),
+      ['3 pairs of features are highly correlated; the strongest is x and y (1.000).']);
+    expectArray(insightsOf([x, float('w', (i) => -i)], balanced).map((i) => i.text),
+      ['x and w are highly correlated (-1.000).']);
     expectArray(insightsOf([x], float('y', (i) => 2 * i)).filter(isCorrelated), []);
     expectArray(insightsOf([x], float('y', (i) => -i)).filter(isCorrelated), []);
     const siblings = [int('s=a', (i) => i % 2), int('s=b', (i) => 1 - i % 2)];
     expectArray(insightsOf(siblings, balanced, {s: ['a', 'b']}).filter(isCorrelated), []);
-    expect(insightsOf(siblings, balanced).find(isCorrelated)?.text, 's=a and s=b are highly correlated.');
+    expect(insightsOf(siblings, balanced).find(isCorrelated)?.text, 's=a and s=b are highly correlated (-1.000).');
+    expect(insightsOf([...siblings, float('u', (i) => 2 * (i % 2))], balanced, {s: ['a', 'b']}).find(isCorrelated)
+      ?.text, '2 pairs of features are highly correlated; the strongest is s = a and u (1.000).');
     const unique = insightsOf([z, text('f', (i) => `v${Math.min(i, 8)}`)], balanced);
     const uniqueInsight = unique.find((i) =>
-      i.text === 'Almost every value of f is different; it will not help the model.');
+      i.text === 'f has a different value in almost every row (9 values in 10 rows), like an id.');
     expect(`${uniqueInsight?.term} ${uniqueInsight?.detail}`, 'uniqueValues undefined');
     expectArray(insightsOf([z], text('t', (i) => `v${Math.min(i, 8)}`)).filter((i) => i.term === 'uniqueValues'),
       []);
     expectArray(insightsOf([x, z], balanced), []);
   });
 
+  test('dataInsights: a constant column is never paired', async () => {
+    const rows = 10;
+    const float = (name: string, value: (i: number) => number) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, valuesOf(rows, value));
+    const constant = float('c', () => 1);
+    const target = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 't',
+      Array.from({length: rows}, (_, i) => i % 2 === 0 ? 'a' : 'b'));
+    const correlated = (columns: DG.Column[]) => dataInsights({features: columns, columns, target})
+      .filter((i) => i.term === 'correlatedFeatures').map((i) => i.text);
+    expectArray(correlated([constant, float('x', (i) => i)]), []);
+    expectArray(correlated([constant, float('x', (i) => i), float('y', (i) => 2 * i)]),
+      ['x and y are highly correlated (1.000).']);
+  });
+
   test('checkSelection gives the data insights of iris', async () => {
     const iris = await openIris();
     const check = await checkSelection(selectionOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species')),
       [xgboost()]);
+    const r = fixed(roundTo3(DG.Stats.fromColumn(iris.getCol('Petal.Length')).corr(iris.getCol('Petal.Width'))));
     expect(check.insights.find((i) => i.term === 'correlatedFeatures')?.text,
-      'Petal.Length and Petal.Width are highly correlated.', JSON.stringify(check.insights));
+      `Petal.Length and Petal.Width are highly correlated (${r}).`, JSON.stringify(check.insights));
     const failed = await checkSelection(selectionOf([], iris.getCol('Species')), [xgboost()]);
     expectArray(failed.insights, []);
   }, {timeout: TIMEOUT});
@@ -1233,8 +1256,8 @@ category('Training', () => {
       DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', valuesOf(rows, (i) => i))];
     const check = await checkSelection({...selectionOf(features, text('t', (i) => i < 10 ? 'p' : 'q')),
       steps: ONE_HOT_STEPS}, [xgboost()]);
-    const imbalance = check.insights.find((i) => i.text === 'The categories of f are unbalanced.');
-    expect(imbalance?.term, 'featureImbalance', JSON.stringify(check.insights));
+    expect(check.insights.some((i) => i.text.includes('categories of')), false,
+      JSON.stringify(check.insights));
     expect(check.insights.some((i) => i.term === 'correlatedFeatures'), false, JSON.stringify(check.insights));
   }, {timeout: TIMEOUT});
 
@@ -1244,152 +1267,207 @@ category('Training', () => {
       const labels = (value: (i: number) => string) =>
         DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'c', Array.from({length: rows}, (_, i) => value(i)));
       const classes = labels((i) => i % 2 === 0 ? 'a' : 'b');
-      const texts = (values: MetricValues, positiveClass?: string) =>
-        resultInsights({values, target: classes, prediction: classes, positiveClass}).map((i) => i.text);
+      const insightsOfClasses = (values: MetricValues, positiveClass?: string, rows: PredictedRows = 'training') =>
+        resultInsights({values, target: classes, prediction: classes, positiveClass, rows, targetName: 'c'});
+      const texts = (values: MetricValues, positiveClass?: string, rows: PredictedRows = 'training') =>
+        insightsOfClasses(values, positiveClass, rows).map((i) => i.text);
       expectArray(texts({accuracy: 0.1}), []);
-      expectArray(texts({sensitivity: 0.9, specificity: 0.3}, 'a'), ['The model finds a much better than b.']);
-      expectArray(texts({sensitivity: 0.3, specificity: 0.9}, 'a'), ['The model finds b much better than a.']);
+      expectArray(texts({sensitivity: 0.9, specificity: 0.3}, 'a'),
+        ['Recognizes 90% of \'a\' but only 30% of \'b\' on new data.']);
+      expectArray(texts({sensitivity: 0.3, specificity: 0.9}, 'a'),
+        ['Recognizes 90% of \'b\' but only 30% of \'a\' on new data.']);
+      expectArray(texts({sensitivity: 0.3, specificity: 0.9}, 'a', 'evaluation'),
+        ['Recognizes 90% of \'b\' but only 30% of \'a\' on the evaluated data.']);
+      const [train] = insightsOfClasses({sensitivity: 0.9, specificity: 0.3}, 'a');
+      expect(`${train.detail}|${train.panel}`, 'Recall, the share of a class predicted correctly: \'a\' 0.900, \'b\' ' +
+        '0.300.|metrics');
+      expect(insightsOfClasses({sensitivity: 0.9, specificity: 0.3}, 'a', 'evaluation')[0].panel, 'confusions');
+      expectArray(texts({sensitivity: 0.005, specificity: 0.9}, 'a'),
+        ['Recognizes 90% of \'b\' but under 1% of \'a\' on new data.']);
       expectArray(texts({accuracy: 1, sensitivity: 1, specificity: 1}, 'a'), []);
 
       const target = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', valuesOf(rows, (i) => i));
       const predicted = (value: (i: number) => number) =>
         DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'p', valuesOf(rows, value));
       const near = (i: number) => i + (i % 2 === 0 ? 0.1 : -0.1);
-      const insightsOf = (prediction: DG.Column) => resultInsights({values: {}, target, prediction});
-      const regression = (prediction: DG.Column) => insightsOf(prediction).map((i) => i.text);
-      expect(regression(predicted((i) => i === 5 ? 100 : near(i))).includes(
-        'Large errors are mostly on one side: the model over-predicts.'), true);
-      expect(regression(predicted((i) => i === 5 ? -100 : near(i))).includes(
-        'Large errors are mostly on one side: the model under-predicts.'), true);
-      expect(insightsOf(predicted((i) => i === 5 ? 100 : near(i))).find((i) => i.term === 'oneSidedErrors')?.detail ===
-        undefined, true);
-      const constant = insightsOf(predicted(() => 9.5));
-      const deviations = constant.filter((i) => i.panel === 'statistics');
-      expectArray(deviations.map((i) => i.text),
-        ['The predictions\' statistics deviate significantly from the actual ones.']);
-      const items = deviations[0].items ?? [];
-      expect(items.length > 1 && items.some((item) => item.startsWith('variance: predicted 0.000, actual ')), true,
-        items.join(' | '));
+      const insightsOf = (prediction: DG.Column, rows: PredictedRows = 'training') =>
+        resultInsights({values: {}, target, prediction, rows, targetName: 'y'});
+      const regression = (prediction: DG.Column, rows: PredictedRows = 'training') =>
+        insightsOf(prediction, rows).map((i) => i.text);
+      const tails = (prediction: DG.Column, rows: PredictedRows = 'training') =>
+        insightsOf(prediction, rows).filter((i) => i.panel === 'residuals').map((i) => i.text);
+      const high = 'Predicts far too high for some rows of its training data: up to 95.000 above the actual y.';
+      const low = 'Predicts far too low for some rows of its training data: up to 105.000 below the actual y.';
+      expectArray(tails(predicted((i) => i === 5 ? 100 : near(i))), [high]);
+      expectArray(tails(predicted((i) => i === 5 ? -100 : near(i))), [low]);
+      expectArray(regression(predicted((i) => i === 5 ? 100 : i === 7 ? -98 : near(i))), [high, low]);
+      expectArray(tails(predicted((i) => i === 5 ? 100 : near(i)), 'evaluation'),
+        ['Predicts far too high for some rows of the evaluated data: up to 95.000 above the actual y.']);
+      const [tail] = insightsOf(predicted((i) => i === 5 ? 100 : near(i)));
+      expect(`${tail.term} ${tail.panel} ${tail.detail?.endsWith('; the largest is 95.000.\nAn error is the ' +
+        'predicted minus the actual value.')}`, 'undefined residuals true', tail.detail);
+      const shifted = insightsOf(predicted((i) => i + 2));
+      expectArray(shifted.map((i) => i.text),
+        ['Its predictions for its training data are on average 2.000 higher than the actual y.']);
+      expect(`${shifted[0].panel} ${shifted[0].detail?.startsWith('Mean: predicted 11.500, actual 9.500.\nMedian: ' +
+        'predicted ')}`, 'statistics true', shifted[0].detail);
+      expectArray(regression(predicted((i) => i - 2), 'evaluation'),
+        ['Its predictions for the evaluated data are on average 2.000 lower than the actual y.']);
+      expectArray(regression(predicted((i) => i + 1)), []);
       expectArray(regression(target), []);
     });
 
   test('qualityInsights: the items of every state and rule', async () => {
     const regression = {metric: 'r2' as const, dummy: 0, dummyTrain: 0};
-    const naive = 'A naive guess gets 0.500, a perfect model 1.000.';
+    const naive = 'Always answering the same class gets 0.500, a perfect model 1.000.';
+    const naive333 = 'Always answering the same class gets 0.333, a perfect model 1.000.';
     const average = 'Always predicting the average gets 0.000, a perfect model 1.000.';
-    const skills = (train: string, evaluated: string, kept: number, split = 'validation') =>
-      `Skill over a naive guess (0 is a naive guess, 1 a perfect model): train ${train}, ${split} ${evaluated} ` +
-      `(${kept}% kept).`;
-    const allowance = 'Less 0.041 for the search: the best of many trials looks better on the rows it was chosen by.';
-    const level85 = 'Gets 85% of each class right on new rows.|Balanced accuracy 0.850 on the validation ' +
-      `rows.\n${naive}`;
-    const sameFit = 'Does about as well as on its training rows.|Balanced accuracy: train 0.900, validation 0.850.';
-    const improve = 'Add informative features or try another method.|';
-    const toImprove = 'To improve: try Find best model or more informative features.|';
-    const noSignal = 'This model found no usable signal in these features.|';
-    const unclear = 'Its gain over the naive guess is within the uncertainty of the measurement.';
-    const typicalError = 'Its typical error on new rows is 4.100.|RMSE on the validation rows, in the units of ' +
+    const newData = 'New data: the validation rows, predicted by a model trained without them.';
+    const scale = (train: string, evaluated: string, kept: number, split = 'validation', isRegression = false,
+      corrected = '') => `On a scale from ${isRegression ? 'always predicting the average' : 'always answering the ' +
+      'same class'} (0) to a perfect model (1): train ${train}, ${split} ${evaluated}${corrected}, that is ${kept}% ` +
+      'of the train value.';
+    const allowance = 'Find or Tune chose it as the best of several models, so this value may be too high.\nQuality ' +
+      'counts it as 0.809 (0.041 less).';
+    const level85 = 'Gets on average 85% of each class right on new data.|Balanced accuracy 0.850 on the validation ' +
+      `rows.\n${naive}\n${newData}`;
+    const sameFit = 'Does about as well on new data as on its training data.|Balanced accuracy: train 0.900, ' +
+      'validation 0.850.';
+    const slightly = 'Does slightly worse on new data than on its training data.|';
+    const improve = 'Add features that tell more about RACE, or click Find to try other methods.|';
+    const toImprove = 'To improve it, click Find to try other methods, or add features that tell more about RACE.|';
+    const noSignal = 'Could not use these features to predict RACE.|';
+    const typicalError = 'Is off by 4.100 on average on new data.|MAE 4.100 on the validation rows, in the units of ' +
       'RACE.\nAlways predicting the average: 9.800.';
-    const duplicates = 'Check that no feature gives the target away and that rows are not duplicated.|';
-    const moreRows = 'Use more rows or k-fold cross-validation.|';
-    const iris = 'Checked on only 30 rows, too few to judge.|10 of \'setosa\', 10 of \'versicolor\', 10 of ' +
-      '\'virginica\'.';
+    const duplicates = 'Check that no feature is a copy of RACE or known only after it, and that the table has no ' +
+      'repeated rows.|';
+    const moreRows = 'Add rows to the table; after Hold-out, set Scheme to K-fold.|';
+    const iris = 'Measured on new data of only 30 rows, 10 in the smallest class: too few to rate its ' +
+      'quality.|Validation rows of each class: 10 \'setosa\', 10 \'versicolor\', 10 \'virginica\'.\nA Quality needs ' +
+      'Balanced accuracy known within ± 0.133; here it is ± 0.179.';
+    const tune = 'Click Tune to search for better settings.|';
+    const tuneRows = 'Click Tune to search for better settings, or add rows to the table.|';
+    const proxyLines = (skill: string) => `On the training rows it reaches ${skill} on a scale from always ` +
+      'predicting the average (0) to an exact prediction (1).\nSuch a column is often a copy of RACE or known only ' +
+      'after it.';
+    const r2Few = 'Measured on new data of only 30 rows: too few to rate its quality.|A Quality needs R2 known ' +
+      'within ± ' +
+      '0.200; here it is ± 0.275.';
     const cases: [Quality, string[]][] = [
       [qualityWith({state: 'reliable', rule: 'high'}), [level85, sameFit]],
       [qualityWith({state: 'reliable', rule: 'high', gap: 0.099}), [level85, sameFit]],
-      [qualityWith({state: 'reliable', rule: 'high', gap: 0.109}), [level85, 'Fits its training rows more closely: ' +
-        'on new rows it keeps 89% of its gain over a naive guess.|Balanced accuracy: train 0.900, validation ' +
-        `0.850.\n${skills('0.800', '0.700', 89)}`]],
+      [qualityWith({state: 'reliable', rule: 'high', gap: 0.109}), [level85, `${slightly}Balanced accuracy: train ` +
+        `0.900, validation 0.850.\n${scale('0.800', '0.700', 89)}`]],
       [qualityWith({state: 'reliable', rule: 'high', ...regression, evaluated: 0.72, train: 0.75,
-        rmse: {model: 4.1, dummy: 9.8}}), [`Explains 72% of the variation on new rows.|R2 0.720 on the validation ` +
-        `rows.\n${average}`, 'Does about as well as on its training rows.|R2: train 0.750, validation 0.720.',
-      typicalError]],
+        mae: {model: 4.1, dummy: 9.8}}), ['Explains 72% of the variation of RACE on new data.|R2 0.720 on the ' +
+        `validation rows.\n${average}\n${newData}`, 'Does about as well on new data as on its training data.|R2: ' +
+        'train 0.750, validation 0.720.', typicalError]],
       [qualityWith({state: 'reliable', rule: 'high', ...regression, evaluated: 0.72, train: 0.9, gap: 0.2,
-        rmse: {model: 4.1, dummy: 9.8}}), [`Explains 72% of the variation on new rows.|R2 0.720 on the validation ` +
-        `rows.\n${average}`, 'Fits its training rows more closely: on new rows it keeps 80% of its gain over a naive ' +
-        `guess.|R2: train 0.900, validation 0.720.\n${skills('0.900', '0.720', 80)}`, typicalError]],
-      [qualityWith({state: 'decent', rule: 'level', dummy: 0.333, allowance: 0.061}), ['Gets 85% of each class right ' +
-        `on new rows.|Balanced accuracy 0.850 on the validation rows.\n${allowance}\nA naive guess gets 0.333, a ` +
-        'perfect model 1.000.', toImprove]],
+        mae: {model: 4.1, dummy: 9.8}}), ['Explains 72% of the variation of RACE on new data.|R2 0.720 on the ' +
+        `validation rows.\n${average}\n${newData}`, 'Does worse on new data than on its training data, but still ' +
+        `well.|R2: train 0.900, validation 0.720.\n${scale('0.900', '0.720', 80, 'validation', true)}`,
+      typicalError]],
+      [qualityWith({state: 'decent', rule: 'level', dummy: 0.333, allowance: 0.061}), ['Gets on average 85% of each ' +
+        `class right on new data.|Balanced accuracy 0.850 on the validation rows.\n${allowance}\n${naive333}\n` +
+        newData, toImprove]],
       [qualityWith({state: 'decent', rule: 'level', dummy: 0.333, allowance: 0.061, isTestTooSmall: true,
-        testRows: 100}), ['Gets 85% of each class right on new rows.|Balanced accuracy 0.850 on the validation ' +
-        'rows.\nThe 100 test rows are too few to judge, so the validation rows are used.\n' +
-        `${allowance}\nA naive guess gets 0.333, a perfect model 1.000.`, toImprove]],
-      [qualityWith({state: 'decent', rule: 'level', isTestTooSmall: true, testRows: 100}), ['Gets 85% of each class ' +
-        'right on new rows.|Balanced accuracy 0.850 on the validation rows.\nThe 100 test rows are too few to judge, ' +
-        `so the validation rows are used.\n${naive}`, toImprove]],
-      [qualityWith({state: 'decent', rule: 'level', isTestTooSmall: true}), ['Gets 85% of each class right on new ' +
-        'rows.|Balanced accuracy 0.850 on the validation rows.\nThe test rows are too few to judge, so the ' +
-        `validation rows are used.\n${naive}`, toImprove]],
+        testRows: 100}), ['Gets on average 85% of each class right on new data.|Balanced accuracy 0.850 on the ' +
+        'validation rows.\nThe 100 test rows are too few for a reliable measurement, so the validation rows are ' +
+        `used.\n${allowance}\n${naive333}\n${newData}`, toImprove]],
+      [qualityWith({state: 'decent', rule: 'level', isTestTooSmall: true, testRows: 100}), ['Gets on average 85% of ' +
+        'each class right on new data.|Balanced accuracy 0.850 on the validation rows.\nThe 100 test rows are too ' +
+        `few for a reliable measurement, so the validation rows are used.\n${naive}\n${newData}`, toImprove]],
+      [qualityWith({state: 'decent', rule: 'level', isTestTooSmall: true}), ['Gets on average 85% of each class ' +
+        'right on new data.|Balanced accuracy 0.850 on the validation rows.\nThe test rows are too few for a ' +
+        `reliable measurement, so the validation rows are used.\n${naive}\n${newData}`, toImprove]],
       [qualityWith({state: 'decent', rule: 'level'}), [level85, toImprove]],
-      [qualityWith({state: 'decent', rule: 'level', gap: 0.15}), [level85, 'On new rows it keeps 85% of its gain ' +
-        `over a naive guess.|Balanced accuracy: train 0.900, validation 0.850.\n${skills('0.800', '0.700', 85)}`,
-      toImprove]],
+      [qualityWith({state: 'decent', rule: 'level', gap: 0.15}), [level85, `${slightly}Balanced accuracy: train ` +
+        `0.900, validation 0.850.\n${scale('0.800', '0.700', 85)}`, toImprove]],
       [qualityWith({state: 'decent', rule: 'level', ...regression, evaluated: 0.45, train: 0.5}), ['Explains 45% of ' +
-        `the variation on new rows.|R2 0.450 on the validation rows.\n${average}`, toImprove]],
-      [qualityWith({state: 'overtrained', rule: 'moderateGap', gap: 0.3}), [level85, 'On new rows it keeps 70% of ' +
-        'its gain over a naive guess: it may be overfitting.|Balanced accuracy: train 0.900, validation ' +
-        `0.850.\n${skills('0.800', '0.700', 70)}`, 'Try Tune or simpler settings.|']],
+        `the variation of RACE on new data.|R2 0.450 on the validation rows.\n${average}\n${newData}`, toImprove]],
+      [qualityWith({state: 'overtrained', rule: 'moderateGap', gap: 0.3}), [level85, 'Does clearly worse on new data ' +
+        'than on its training data: it is overtrained.|Balanced accuracy: train 0.900, validation ' +
+        `0.850.\n${scale('0.800', '0.700', 70)}`, tune]],
       [qualityWith({state: 'overtrained', rule: 'moderateGap', gap: 0.3, ...regression}), ['Explains 85% of the ' +
-        `variation on new rows.|R2 0.850 on the validation rows.\n${average}`, 'On new rows it keeps 70% of its ' +
-        `gain over a naive guess: it may be overfitting.|R2: train 0.900, validation 0.850.\n` +
-        skills('0.900', '0.850', 70), 'Try Tune or simpler settings.|']],
+        `variation of RACE on new data.|R2 0.850 on the validation rows.\n${average}\n${newData}`, 'Does clearly ' +
+        'worse on new data than on its training data: it is overtrained.|R2: train 0.900, validation 0.850.\n' +
+        scale('0.900', '0.850', 70, 'validation', true), tune]],
       [qualityWith({state: 'overtrained', rule: 'moderateGap', gap: 0.3, dummy: 0.333, dummyTrain: 0.333,
-        allowance: 0.061}), ['Gets 85% of each class right on new rows.|Balanced accuracy 0.850 on the validation ' +
-        `rows.\n${allowance}\nA naive guess gets 0.333, a perfect model 1.000.`, 'On new rows it keeps 70% of its ' +
-        'gain over a naive guess: it may be overfitting.|Balanced accuracy: train 0.900, validation ' +
-        `0.850.\n${skills('0.850', '0.714', 70)}`, 'Try Tune or simpler settings.|']],
-      [qualityWith({state: 'unreliable', rule: 'largeGap', gap: 0.5, split: 'test'}), ['Gets only 85% of each class ' +
-        `right on new rows.|Balanced accuracy 0.850 on the test rows.\n${naive}`, 'On new rows it keeps only 50% of ' +
-        'its gain over a naive guess: it fits its training rows far better.|Balanced accuracy: train 0.900, test ' +
-        `0.850.\n${skills('0.800', '0.700', 50, 'test')}`, 'Try Tune, simpler settings or more rows.|']],
+        allowance: 0.061}), ['Gets on average 85% of each class right on new data.|Balanced accuracy 0.850 on the ' +
+        `validation rows.\n${allowance}\n${naive333}\n${newData}`, 'Does clearly worse on new data than on its ' +
+        'training data: it is overtrained.|Balanced accuracy: train 0.900, validation 0.850.\n' +
+        scale('0.850', '0.714', 70, 'validation', false, ' after the correction for Find or Tune'), tune]],
+      [qualityWith({state: 'unreliable', rule: 'largeGap', gap: 0.5, split: 'test'}), ['Gets on average only 85% of ' +
+        `each class right on new data.|Balanced accuracy 0.850 on the test rows.\n${naive}\nNew data: the test ` +
+        'rows, held out before Find or Tune ran.', 'Does far worse on new data than on its training data: it is too ' +
+        'overtrained to rely on.|Balanced accuracy: train 0.900, test 0.850.\n' +
+        scale('0.800', '0.700', 50, 'test'), tuneRows]],
       [qualityWith({state: 'unreliable', rule: 'largeGap', gap: 0.6, ...regression}), ['Explains only 85% of the ' +
-        `variation on new rows.|R2 0.850 on the validation rows.\n${average}`, 'On new rows it keeps only 40% of ' +
-        'its gain over a naive guess: it fits its training rows far better.|R2: train 0.900, validation ' +
-        `0.850.\n${skills('0.900', '0.850', 40)}`, 'Try Tune, simpler settings or more rows.|']],
-      [qualityWith({state: 'weak', rule: 'lowTrain', train: 0.6}), ['Even on its training rows gets only 60% of each ' +
-        `class right.|Balanced accuracy 0.600 on the training rows.\n${naive}`, improve]],
-      [qualityWith({state: 'weak', rule: 'lowTrain', ...regression, train: 0.25}), ['Even on its training rows ' +
-        `explains only 25% of the variation.|R2 0.250 on the training rows.\n${average}`, improve]],
-      [qualityWith({state: 'weak', rule: 'lowTrain', ...regression, train: -0.05}), ['Even on its training rows ' +
-        `explains none of the variation.|R2 -0.050 on the training rows.\n${average}`, improve]],
-      [qualityWith({state: 'weak', rule: 'lowLevel', evaluated: 0.6}), ['Gets only 60% of each class right on new ' +
-        `rows.|Balanced accuracy 0.600 on the validation rows.\n${naive}`, improve]],
+        `variation of RACE on new data.|R2 0.850 on the validation rows.\n${average}\n${newData}`, 'Does far worse ' +
+        'on new data than on its training data: it is too overtrained to rely on.|R2: train 0.900, validation ' +
+        `0.850.\n${scale('0.900', '0.850', 40, 'validation', true)}`, tuneRows]],
+      [qualityWith({state: 'weak', rule: 'lowTrain', train: 0.6}), ['Even on its training data gets on average only ' +
+        `60% of each class right.|Balanced accuracy 0.600 on the training rows.\n${naive}`, improve]],
+      [qualityWith({state: 'weak', rule: 'lowTrain', ...regression, train: 0.25}), ['Even on its training data ' +
+        `explains only 25% of the variation of RACE.|R2 0.250 on the training rows.\n${average}`, improve]],
+      [qualityWith({state: 'weak', rule: 'lowTrain', ...regression, train: -0.05}), ['Even on its training data ' +
+        `predicts RACE worse than always predicting its average.|R2 -0.050 on the training rows.\n${average}`,
+      improve]],
+      [qualityWith({state: 'weak', rule: 'lowLevel', evaluated: 0.6}), ['Gets on average only 60% of each class ' +
+        `right on new data.|Balanced accuracy 0.600 on the validation rows.\n${naive}\n${newData}`, improve]],
       [qualityWith({state: 'weak', rule: 'lowLevel', ...regression, evaluated: 0.2}), ['Explains only 20% of the ' +
-        `variation on new rows.|R2 0.200 on the validation rows.\n${average}`, improve]],
+        `variation of RACE on new data.|R2 0.200 on the validation rows.\n${average}\n${newData}`, improve]],
+      [qualityWith({state: 'weak', rule: 'lowLevel', ...regression, evaluated: 0.005}), ['Explains under 1% of the ' +
+        `variation of RACE on new data.|R2 0.005 on the validation rows.\n${average}\n${newData}`, improve]],
+      [qualityWith({state: 'weak', rule: 'lowLevel', ...regression, evaluated: -0.2}), ['Predicts RACE worse than ' +
+        `always predicting its average on new data.|R2 -0.200 on the validation rows.\n${average}\n${newData}`,
+      improve]],
       [qualityWith({state: 'ineffective', rule: 'noGain', evaluated: 0.252, dummy: 0.25, majorityClass: 'Caucasian',
-        accuracy: {model: 0.9, dummy: 0.9}}), ['No better than always answering \'Caucasian\'.|Balanced accuracy ' +
-        '0.252 on the validation rows.\nA naive guess gets 0.250, a perfect model 1.000.\nAccuracy 0.900; always ' +
-        'answering \'Caucasian\' gets 0.900.', noSignal]],
+        accuracy: {model: 0.9, dummy: 0.9}}), ['Gets on average only 25% of each class right on new data: no more ' +
+        'than always answering \'Caucasian\' (25%).|Balanced accuracy 0.252 on the validation rows.\nAlways ' +
+        'answering \'Caucasian\' gets 0.250, a perfect model 1.000.\nAccuracy 0.900; always answering \'Caucasian\' ' +
+        'gets 0.900.', noSignal, improve]],
       [qualityWith({state: 'ineffective', rule: 'noGain', evaluated: 0.252, dummy: 0.25, skill: 0.003}),
-        ['No better than a naive guess.|Balanced accuracy 0.252 on the validation rows.\nA naive guess gets 0.250, a ' +
-        'perfect model 1.000.', noSignal]],
+        ['Gets on average only 25% of each class right on new data: no more than always answering the same class ' +
+        '(25%).|Balanced accuracy 0.252 on the validation rows.\nAlways answering the same class gets 0.250, a ' +
+        'perfect model 1.000.', noSignal, improve]],
       [qualityWith({state: 'ineffective', rule: 'noGain', evaluated: 0.252, dummy: 0.25, skill: 0.003,
-        accuracy: {model: 0.9, dummy: 0.9}}), ['No better than a naive guess.|Balanced accuracy 0.252 on the ' +
-        'validation rows.\nA naive guess gets 0.250, a perfect model 1.000.\nAccuracy 0.900; a naive guess gets ' +
-        '0.900.', noSignal]],
-      [qualityWith({state: 'ineffective', rule: 'noGain', evaluated: 0.6, skill: 0.2, halfWidth: 0.25}), ['Not ' +
-        'clearly better than a naive guess.|Balanced accuracy 0.600 on the validation rows.\n' +
-        `${naive}\n${unclear}`, noSignal]],
-      [qualityWith({state: 'ineffective', rule: 'noGain', dummy: 0.333, allowance: 0.061}), ['No better than a naive ' +
-        `guess.|Balanced accuracy 0.850 on the validation rows.\n${allowance}\nA naive guess gets 0.333, a perfect ` +
-        'model 1.000.', noSignal]],
-      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: 0.05}), ['No better than always ' +
-        `predicting the average.|R2 0.050 on the validation rows.\n${average}`, noSignal]],
-      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: 0.15, skill: 0.15}), ['Not ' +
-        `clearly better than always predicting the average.|R2 0.150 on the validation rows.\n${average}\n${unclear}`,
-      noSignal]],
+        accuracy: {model: 0.9, dummy: 0.9}}), ['Gets on average only 25% of each class right on new data: no more ' +
+        'than always answering the same class (25%).|Balanced accuracy 0.252 on the validation rows.\nAlways ' +
+        'answering the same class gets 0.250, a perfect model 1.000.\nAccuracy 0.900; always answering the largest ' +
+        'class gets 0.900.', noSignal, improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', evaluated: 0.6, skill: 0.2, halfWidth: 0.25}), ['Gets on ' +
+        'average 60% of each class right on new data: this may be no more than always answering the same class ' +
+        '(50%), within the error of the measurement.|Balanced accuracy 0.600 on the validation rows.\n' +
+        `${naive}\nThe measurement may be off by up to 0.125.`, noSignal, improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', dummy: 0.333, allowance: 0.061}), ['Gets on average only ' +
+        '85% of each class right on new data: little more than always answering the same class (33%).|Balanced ' +
+        `accuracy 0.850 on the validation rows.\n${allowance}\n${naive333}`, noSignal, improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: 0.05}),
+        ['Explains only 5% of the ' +
+        'variation of RACE on new data: little more than always predicting the average.|R2 0.050 on the validation ' +
+        `rows.\n${average}`, noSignal, improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: 0}), ['Predicts RACE no better ' +
+        `than always predicting its average on new data.|R2 0.000 on the validation rows.\n${average}`, noSignal,
+      improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: -0.1}), ['Predicts RACE worse ' +
+        `than always predicting its average on new data.|R2 -0.100 on the validation rows.\n${average}`, noSignal,
+      improve]],
+      [qualityWith({state: 'ineffective', rule: 'noGain', ...regression, evaluated: 0.15, skill: 0.15}), ['Explains ' +
+        '15% of the variation of RACE on new data: this may be no more than always predicting the average, within ' +
+        `the error of the measurement.|R2 0.150 on the validation rows.\n${average}`, noSignal, improve]],
       [qualityWith({state: 'suspicious', rule: 'tooGood', evaluated: 1}), ['Makes almost no errors on new ' +
-        'rows.|Balanced accuracy 1.000 on the validation rows.', duplicates]],
+        'data.|Balanced accuracy 1.000 on the validation rows.', duplicates]],
       [qualityWith({state: 'suspicious', rule: 'tooGood', dummy: 0.333, allowance: 0.061, isTestTooSmall: true,
-        testRows: 20, evaluated: 1}), ['Makes almost no errors on new rows.|Balanced accuracy 1.000 on the ' +
-        'validation rows.\nThe 20 test rows are too few to judge, so the validation rows are used.', duplicates]],
-      [qualityWith({state: 'suspicious', rule: 'tooGood', ...regression, evaluated: 1}), ['Is almost perfect on new ' +
-        'rows.|R2 1.000 on the validation rows.', duplicates]],
+        testRows: 20, evaluated: 1}), ['Makes almost no errors on new data.|Balanced accuracy 1.000 on the ' +
+        'validation rows.\nThe 20 test rows are too few for a reliable measurement, so the validation rows are used.',
+      duplicates]],
+      [qualityWith({state: 'suspicious', rule: 'tooGood', ...regression, evaluated: 1}), ['Predicts RACE almost ' +
+        'exactly on new data.|R2 1.000 on the validation rows.', duplicates]],
       [qualityWith({state: 'suspicious', rule: 'proxy', ...regression, evaluated: 0.6, proxy: {feature: 'PL2',
-        skill: 1}}), ['\'PL2\' alone almost gives RACE away.|On the training rows \'PL2\' alone predicts RACE with ' +
-        'skill 1.000.\nSkill: 0 is a naive guess, 1 a perfect prediction.', 'Check the data for leaks: a copy of the ' +
-        'target, an id ordered by it, or a value recorded afterwards.|']],
+        skill: 1}}), [`'PL2' alone predicts RACE almost exactly.|${proxyLines('1.000')}`, 'Check \'PL2\' for a leak, ' +
+        'a column that contains the answer, and remove it from Features if it is one.|A leak can be a copy of RACE, ' +
+        'a row number of a table sorted by RACE, or a value recorded after RACE was known.']],
       [qualityWith({state: 'uncertain', rule: 'fewRows', dummy: 0.333, halfWidth: 0.268, rows: 30,
         classRows: {setosa: 10, versicolor: 10, virginica: 10}}), [iris, 'Balanced accuracy 0.850 may be off by up ' +
         'to 0.179.|', moreRows]],
@@ -1397,73 +1475,150 @@ category('Training', () => {
         classRows: {virginica: 10, setosa: 10, versicolor: 10}}), [iris, 'Balanced accuracy 0.850 may be off by up ' +
         'to 0.179.|', moreRows]],
       [qualityWith({state: 'uncertain', rule: 'fewRows', halfWidth: 0.4, rows: 30, isEstimated: true,
-        classRows: {a: 9, b: 3, c: 5, d: 7, e: 4, f: 2}}), ['Checked on only 30 rows, too few to judge.|2 of ' +
-        '\'f\', 3 of \'b\', 4 of \'e\', 5 of \'c\', 7 of \'d\', ...\nRow counts estimated from the saved model.',
-      'Balanced accuracy 0.850 may be off by up to 0.200.|', moreRows]],
+        classRows: {a: 9, b: 3, c: 5, d: 7, e: 4, f: 2}}), ['Measured on new data of only 30 rows, 2 in the smallest ' +
+        'class: too few to rate its quality.|The five smallest classes: 2 \'f\', 3 \'b\', 4 \'e\', 5 \'c\', 7 ' +
+        '\'d\'.\nA Quality needs Balanced accuracy known within ± 0.100; here it is ± 0.200.\nSaved by an older ' +
+        'version of Forge: the row counts are estimated.', 'Balanced accuracy 0.850 may be off by up to 0.200.|',
+      moreRows]],
       [qualityWith({state: 'uncertain', rule: 'fewRows', halfWidth: Infinity, classRows: {a: 10, b: 10}}),
-        ['Checked on only 20 rows, too few to judge.|10 of \'a\', 10 of \'b\'.', 'Balanced accuracy 0.850 may be far ' +
-        'off: a class has no validation rows.|', moreRows]],
+        ['Measured on new data of only 20 rows, 10 in the smallest class: too few to rate its quality.|Validation ' +
+        'rows of each class: 10 \'a\', 10 \'b\'.', 'Balanced accuracy 0.850 may be far off: a class has no ' +
+        'validation rows.|', moreRows]],
       [qualityWith({state: 'uncertain', rule: 'fewRows', ...regression, evaluated: 0.8, halfWidth: 0.275, rows: 30}),
-        ['Checked on only 30 rows, too few to judge.|', 'R2 0.800 may be off by up to 0.275.|', moreRows]],
+        [r2Few, 'R2 0.800 may be off by up to 0.275.|', moreRows]],
       [qualityWith({state: 'uncertain', rule: 'fewRows', ...regression, evaluated: 0.8, halfWidth: 0.275, rows: 30,
-        isTestTooSmall: true, testRows: 20}), ['Checked on only 30 rows, too few to judge.|The 20 test rows are too ' +
-        'few as well.', 'R2 0.800 may be off by up to 0.275.|', moreRows]],
-      [qualityWith({state: 'uncertain', rule: 'fewRows', ...regression, evaluated: 0.8, halfWidth: 0.275, rows: 30,
-        isTestTooSmall: true}), ['Checked on only 30 rows, too few to judge.|The test rows are too few as well.',
+        isTestTooSmall: true, testRows: 20}), [`${r2Few}\nThe 20 test rows are too few as well.`,
         'R2 0.800 may be off by up to 0.275.|', moreRows]],
       [qualityWith({state: 'uncertain', rule: 'fewRows', ...regression, evaluated: 0.8, halfWidth: 0.275, rows: 30,
-        proxy: {feature: 'id', skill: 0.995}}), ['Checked on only 30 rows, too few to judge.|', 'R2 0.800 may be off ' +
-        'by up to 0.275.|', moreRows, '\'id\' alone almost gives RACE away: check it for leaks.|On the training rows ' +
-        '\'id\' alone predicts RACE with skill 0.995.']],
-      [qualityWith({state: 'uncertain', rule: 'rowsUnknown'}), ['Its quality cannot be judged: the saved model does ' +
-        'not record how many rows it was checked on.|', 'Train it again to get a state.|']],
-      [qualityWith({state: 'uncertain', rule: 'notChecked', evaluated: undefined}), ['Not checked on rows it did not ' +
-        'see.|', 'Train it with k-fold cross-validation or a hold out.|']],
+        isTestTooSmall: true}), [`${r2Few}\nThe test rows are too few as well.`,
+        'R2 0.800 may be off by up to 0.275.|', moreRows]],
+      [qualityWith({state: 'uncertain', rule: 'fewRows', ...regression, evaluated: 0.8, halfWidth: 0.275, rows: 30,
+        proxy: {feature: 'id', skill: 0.995}}), [r2Few, 'R2 0.800 may be off by up to 0.275.|', moreRows,
+        `'id' alone predicts RACE almost exactly: check it for a leak.|${proxyLines('0.995')}`]],
+      [qualityWith({state: 'uncertain', rule: 'rowsUnknown'}), ['Its quality cannot be rated: the saved model does ' +
+        'not record how many rows of new data it was measured on.|', 'Train it again to get a Quality.|']],
+      [qualityWith({state: 'uncertain', rule: 'notChecked', evaluated: undefined}),
+        ['Was not checked on new data: it ' +
+        'was measured only on its training data.|', 'Train it again with Scheme set to K-fold or Hold-out.|']],
       [qualityWith({state: 'uncertain', rule: 'constantTarget', ...regression}),
-        ['RACE does not vary, so there is nothing to judge.|']],
+        ['RACE has one value in all rows, so there is nothing to predict.|']],
     ];
     for (const [quality, items] of cases)
       expectArray(itemsOf(quality), items);
     const [reliable] = qualityInsights(qualityWith({state: 'reliable', rule: 'high'}), 'RACE');
     expect(`${reliable.panel} ${reliable.detail}`,
-      `undefined Balanced accuracy 0.850 on the validation rows.\n${naive}`);
+      `undefined Balanced accuracy 0.850 on the validation rows.\n${naive}\n${newData}`);
     expect(qualityInsights(undefined, 'RACE').length, 0);
+  });
+
+  test('qualityInsights: the gap item by the 20% border, Reliable and Decent', async () => {
+    const gapItem = (fields: Partial<Quality> & Pick<Quality, 'state' | 'rule'>) =>
+      qualityInsights(qualityWith(fields), 'y')[1]?.text;
+    expect(gapItem({state: 'reliable', rule: 'high', gap: 0.15}),
+      'Does slightly worse on new data than on its training data.');
+    expect(gapItem({state: 'reliable', rule: 'high', gap: 0.25}),
+      'Does worse on new data than on its training data, but still well.');
+    expect(gapItem({state: 'decent', rule: 'level', gap: 0.15}),
+      'Does slightly worse on new data than on its training data.');
+    expect(gapItem({state: 'decent', rule: 'level', gap: 0.25}), 'Does worse on new data than on its training data, ' +
+      'but the difference is within the error of the measurement.');
+  });
+
+  test('qualityInsights: the advice follows the origin and the scheme', async () => {
+    const lastOf = (fields: Partial<Quality> & Pick<Quality, 'state' | 'rule'>, context: InsightContext) =>
+      itemsOf(qualityWith(fields), 'y', context).pop();
+    const origins: (InsightContext['origin'])[] = ['hand', 'found', 'tuned', undefined];
+    const advice = (fields: Partial<Quality> & Pick<Quality, 'state' | 'rule'>) =>
+      origins.map((origin) => lastOf(fields, origin === undefined ? {} : {origin}));
+    expectArray(advice({state: 'decent', rule: 'level'}), ['To improve it, click Find to try other methods, or add ' +
+      'features that tell more about y.|', 'To improve it, add features that tell more about y.|', 'To improve it, ' +
+      'click Find to try other methods, or add features that tell more about y.|', 'To improve it, click Find to try ' +
+      'other methods, or add features that tell more about y.|']);
+    const another = 'Try another Method, or add rows to the table.|';
+    const rows = 'Add rows to the table.|';
+    expectArray(advice({state: 'overtrained', rule: 'moderateGap', gap: 0.3}),
+      ['Click Tune to search for better settings.|', rows, another, 'Click Tune to search for better settings.|']);
+    expectArray(advice({state: 'unreliable', rule: 'largeGap', gap: 0.5}), ['Click Tune to search for better ' +
+      'settings, or add rows to the table.|', rows, another, 'Click Tune to search for better settings, or add ' +
+      'rows to the table.|']);
+    const find = 'Add features that tell more about y, or click Find to try other methods.|';
+    const found = 'Add features that tell more about y.|';
+    expectArray(advice({state: 'weak', rule: 'lowLevel', evaluated: 0.6}), [find, found, find, find]);
+    expectArray(advice({state: 'weak', rule: 'lowTrain', train: 0.6}), [find, found, find, find]);
+    expectArray(advice({state: 'ineffective', rule: 'noGain', evaluated: 0.52}), [find, found, find, find]);
+    const few = {state: 'uncertain', rule: 'fewRows', halfWidth: 0.4, rows: 30} as const;
+    expectArray([lastOf(few, {scheme: 'kfold'}), lastOf(few, {scheme: 'holdout'}), lastOf(few, {})],
+      ['Add rows to the table.|', 'Set Scheme to K-fold, so that every row is used for validation, or add rows to ' +
+      'the table.|', 'Add rows to the table; after Hold-out, set Scheme to K-fold.|']);
   });
 
   test('qualityInsights: the ranking tip only for Ineffective or Weak with an AUC-ROC skill of 0.4 or more',
     async () => {
-      const tip = 'The model ranks the classes well: turn on Predict probability and optimize the threshold.';
-      const tipOf = (quality: Quality) => itemsOf(quality, 'y').filter((i) => i.startsWith(tip));
-      const noSignal = (quality: Quality) =>
-        itemsOf(quality, 'y').includes('This model found no usable signal in these features.|');
+      const tip = 'Its probabilities separate the two classes better than its predicted classes do: ';
+      const tipOf = (quality: Quality, context: InsightContext = {}) =>
+        itemsOf(quality, 'y', context).filter((i) => i.startsWith(tip));
+      const noSignal = (quality: Quality, context: InsightContext = {}) =>
+        itemsOf(quality, 'y', context).includes('Could not use these features to predict y.|');
+      const advice = (quality: Quality, context: InsightContext = {}) => itemsOf(quality, 'y', context)
+        .includes('Add features that tell more about y, or click Find to try other methods.|');
+      const lines = (auc: string, split = 'validation') => `AUC-ROC ${auc} on the ${split} rows: 0.5 is a random ` +
+        'order, 1.000 a perfect one.\nA better Classification threshold can raise Balanced accuracy.';
+      const turnOn = 'turn on Predict probability and set Best threshold by to Balanced accuracy.';
       expectArray(tipOf(qualityWith({state: 'weak', rule: 'lowLevel', auc: 0.75})),
-        [`${tip}|AUC-ROC 0.750 on the validation rows.`]);
+        [`${tip}${turnOn}|${lines('0.750')}`]);
       expectArray(tipOf(qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.7, split: 'test'})),
-        [`${tip}|AUC-ROC 0.700 on the test rows.`]);
+        [`${tip}${turnOn}|${lines('0.700', 'test')}`]);
       expectArray(tipOf(qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.69})), []);
-      expect(noSignal(qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.75})), false,
-        'The no-signal item with the ranking tip');
+      const ranking = qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.75});
+      expectArray(tipOf(ranking, {predictProbability: true}),
+        [`${tip}set Best threshold by to Balanced accuracy.|${lines('0.750')}`]);
+      expectArray(tipOf(ranking, {predictProbability: true, thresholdMetric: 'f1'}),
+        [`${tip}set Best threshold by to Balanced accuracy.|${lines('0.750')}`]);
+      const done: InsightContext = {predictProbability: true, thresholdMetric: 'balancedAccuracy'};
+      expectArray(tipOf(ranking, done), []);
+      expect(`${noSignal(ranking)} ${advice(ranking)}`, 'false false', 'The no-signal item and N2 with the tip');
+      expect(`${noSignal(ranking, done)} ${advice(ranking, done)}`, 'true true', 'Both back without the tip');
       expect(noSignal(qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.69})), true,
         'The no-signal item without the tip');
-      expect(itemsOf(qualityWith({state: 'ineffective', rule: 'noGain', auc: 0.75}), 'y').pop()?.startsWith(tip),
-        true, 'The tip last');
+      expect(itemsOf(ranking, 'y').pop()?.startsWith(tip), true, 'The tip last');
       expect(tipOf(qualityWith({state: 'weak', rule: 'lowTrain'})).length, 0, 'A tip without an AUC-ROC');
       expect(tipOf(qualityWith({state: 'reliable', rule: 'high', auc: 0.95})).length, 0, 'A tip for a reliable model');
     });
 
-  test('evaluatedLine: Balanced accuracy with 1/K, R2', async () => {
+  test('insightContextOf: the origin from the search, the scheme and the threshold', async () => {
+    const search = (mode: 'best' | 'tune'): SearchRecord => ({mode, metric: 'balancedAccuracy', maxTrials: 3, seed: 1,
+      trials: 3, completed: 3, pruned: 0, failed: 0, elapsedMs: 1, stopped: 'trials', leaders: []});
+    expect(insightContextOf({}).origin, 'hand');
+    expect(insightContextOf({search: search('best')}).origin, 'found');
+    expect(insightContextOf({search: search('tune')}).origin, 'tuned');
+    const context = insightContextOf({splitting: {scheme: 'holdout', trainFraction: 0.8}, predictProbability: true,
+      thresholdMetric: 'balancedAccuracy'});
+    expect(`${context.scheme} ${context.predictProbability} ${context.thresholdMetric}`,
+      'holdout true balancedAccuracy');
+  });
+
+  test('evaluatedLine: Balanced accuracy with 1/K, R2, the value at training', async () => {
     const target = DG.Column.fromStrings('t', ['a', 'b', 'c', 'a']);
     const lineOf = (values: MetricValues, column: DG.Column) => {
       const line = evaluatedLine(values, column);
       return `${line?.text}|${line?.detail}|${line?.panel}`;
     };
-    expect(lineOf({balancedAccuracy: 0.9, accuracy: 0.8}, target), 'Gets 90% of each class right on the evaluated ' +
-      'rows.|Balanced accuracy 0.900 on the evaluated rows.\nA naive guess gets 0.333, a perfect model ' +
-      '1.000.|undefined');
+    expect(lineOf({balancedAccuracy: 0.9, accuracy: 0.8}, target), 'Gets on average 90% of each class right on the ' +
+      'evaluated data.|Balanced accuracy 0.900 on the evaluated rows.\nAlways answering the same class gets 0.333, a ' +
+      'perfect model 1.000.|undefined');
     const y = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', [1, 2]);
-    expect(lineOf({r2: 0.5}, y), 'Explains 50% of the variation on the evaluated rows.|R2 0.500 on the evaluated ' +
-      'rows.\nAlways predicting the average gets 0.000, a perfect model 1.000.|undefined');
-    expect(evaluatedLine({r2: -0.2}, y)?.text, 'Explains none of the variation on the evaluated rows.');
+    expect(lineOf({r2: 0.5}, y), 'Explains 50% of the variation of y on the evaluated data.|R2 0.500 on the ' +
+      'evaluated rows.\nAlways predicting the average gets 0.000, a perfect model 1.000.|undefined');
+    expect(evaluatedLine({r2: -0.2}, y)?.text,
+      'Predicts y worse than always predicting its average on the evaluated data.');
+    const trained = qualityWith({state: 'reliable', rule: 'high', metric: 'r2', evaluated: 0.72, dummy: 0,
+      dummyTrain: 0});
+    expect(evaluatedLine({r2: 0.5}, y, trained, 'WEIGHT')?.detail, 'R2 0.500 on the evaluated rows.\nAt training: ' +
+      '0.720 on the validation rows.\nAlways predicting the average gets 0.000, a perfect model 1.000.');
+    expect(evaluatedLine({r2: 0.5}, y, trained, 'WEIGHT')?.text,
+      'Explains 50% of the variation of WEIGHT on the evaluated data.');
+    expect(evaluatedLine({balancedAccuracy: 0.9}, target, trained)?.detail?.includes('At training'), false,
+      'No value at training for another metric');
     expect(evaluatedLine({accuracy: 0.8}, target) === undefined, true, 'A line without either metric');
   });
 
@@ -1471,10 +1626,10 @@ category('Training', () => {
     async () => {
       const renamed = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'renamed', [1, 2, 3, 4]);
       const quality = qualityWith({state: 'uncertain', rule: 'constantTarget', metric: 'r2', dummy: 1, dummyTrain: 1});
-      const texts = evaluationInsights({values: {r2: 0.5}, target: renamed, prediction: renamed}, quality, 'y')
-        .map((i) => i.text);
-      expectArray(texts.slice(0, 2), ['y does not vary, so there is nothing to judge.',
-        'Explains 50% of the variation on the evaluated rows.']);
+      const texts = evaluationInsights({values: {r2: 0.5}, target: renamed, prediction: renamed, rows: 'evaluation',
+        targetName: 'y'}, quality, 'y').map((i) => i.text);
+      expectArray(texts.slice(0, 2), ['y has one value in all rows, so there is nothing to predict.',
+        'Explains 50% of the variation of y on the evaluated data.']);
     });
 
   test('storedQualityOf recovers the evaluated rows of a stored row', async () => {

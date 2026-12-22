@@ -218,6 +218,15 @@ export class ModelGrid {
       this.fill(this.metric);
   }
 
+  /** For tests: whether the grid shows every row without a vertical scroll bar: its root as tall as the drawn header
+   * and the rows at least, its canvas as tall as its root. */
+  isFitted(): boolean {
+    const grid = this.grid;
+    const height = grid.root.offsetHeight;
+    return grid.colHeaderHeight > 0 && height >= grid.colHeaderHeight + this.shownRows.length * grid.props.rowHeight &&
+      grid.canvas.offsetHeight === height && grid.vertScroll.root.style.display === 'none';
+  }
+
   clear(): void {
     this.shownRows = [];
     this.checks = NO_CHECKS;

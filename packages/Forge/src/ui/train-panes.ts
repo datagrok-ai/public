@@ -1,6 +1,6 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {qualityText} from '../metrics/quality';
+import {Quality, qualityText} from '../metrics/quality';
 import {isRecord} from '../preparation/preparation-options';
 import {modelIcon} from './model-panes';
 import {reportError} from './report-error';
@@ -31,6 +31,8 @@ export interface TrainPanesSource {
   wrongPredictions: () => WrongPredictionsState;
   /** The **Training runs** row of the model the results show; undefined while none is shown or it has no row. */
   shownRun: () => SessionRun | undefined;
+  /** The quality the heading shows for the shown run (a re-cut changes it); the run's own without it. */
+  quality?: (run: SessionRun) => Quality | undefined;
   /** The Find best model **Best model search** shows; none (or undefined) hides the pane. */
   found?: () => FoundSearch | undefined;
   /** The found model the results show at its recorded cut: its rows are current. */
@@ -76,8 +78,8 @@ export class TrainPanes {
   /** The search the newest **Best model search** shows; null before it is filled. */
   private searchShown: FoundSearch | undefined | null = null;
   private wrongLine: HTMLElement | null = null;
-  /** The run whose quality the newest header shows; null before the header is filled. */
-  private headerRun: SessionRun | undefined | null = null;
+  /** The run and the quality the newest header shows; null before the header is filled. */
+  private header: {run: SessionRun | undefined; quality: Quality | undefined} | null = null;
   /** The run whose settings the newest **Method settings** lists; null before it is filled. */
   private settingsRun: SessionRun | undefined | null = null;
 
@@ -233,7 +235,7 @@ export class TrainPanes {
     this.dropSearch();
     this.searchShown = null;
     this.wrongLine = null;
-    this.headerRun = null;
+    this.header = null;
     this.settingsRun = null;
   }
 
@@ -243,16 +245,19 @@ export class TrainPanes {
     this.leaderboardPane = null;
   }
 
-  /** The title, and under it the shown run's quality as its card shows it: the state (`RunInfo.statusOf`), then
-   * its text; nothing without a quality, and nothing rebuilt for the run it shows already. */
+  /** The title, and under it the shown run's quality as the heading shows it ({@link TrainPanesSource.quality}): the
+   * state (`RunInfo.statusOf`), then its text; nothing without a quality, and nothing rebuilt while the run and its
+   * quality stay. */
   private fillHeader({title, status}: Rendered, source: TrainPanesSource): void {
     title.textContent = source.title();
     const run = source.shownRun();
-    if (run === this.headerRun)
+    const qualityOf = source.quality ?? RunInfo.qualityOfRun;
+    const quality = run === undefined ? undefined : qualityOf(run);
+    const header = this.header;
+    if (header !== null && header.run === run && JSON.stringify(header.quality) === JSON.stringify(quality))
       return;
-    this.headerRun = run;
+    this.header = {run, quality};
     ui.empty(status);
-    const quality = run === undefined ? undefined : RunInfo.qualityOfRun(run);
     if (quality !== undefined)
       status.append(RunInfo.statusOf(quality), ui.divText(qualityText(quality), 'forge-train-status-text'));
     ui.setDisplay(status, quality !== undefined);

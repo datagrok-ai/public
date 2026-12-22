@@ -8,7 +8,7 @@ import {tagsOf} from '../storage/model-fields';
 import {findModelRow, ownBlob} from '../storage/model-store';
 import {QualityReport, qualityReportOf} from '../training/insights';
 import {SearchRecord, searchRecordOf} from '../training/search';
-import {storedQualityOf} from '../training/stored-quality';
+import {storedInsightContextOf, storedQualityOf} from '../training/stored-quality';
 import {MetricsRecord, metricsRecordOf} from '../training/train-model';
 import {applicableTables} from './applicable-tables';
 import {loginsOf} from './list-models';
@@ -70,6 +70,9 @@ export async function runGetModel(idOrName: string, tables: DG.DataFrame[]): Pro
   const target = targetSchemaOf(row.target);
   const metrics = metricsRecordOf(row.metrics);
   const quality = storedQualityOf(row);
+  const options = preparationOptionsOf(row.options);
+  const search = searchRecordOf(row.search);
+  const context = storedInsightContextOf(row);
   const storage: ModelDetails['storage'] = {mode: row.storage_mode};
   const ref = storedDatasetRef(row.dataset_ref);
   if (ref !== null)
@@ -91,10 +94,10 @@ export async function runGetModel(idOrName: string, tables: DG.DataFrame[]): Pro
     features: schemas.map((f) => f.name),
     featureTypes: Object.fromEntries(schemas.map((f) => [f.name, f.type])),
     hyperparameters: row.hyperparameters ?? {},
-    preparation: preparationOptionsOf(row.options),
+    preparation: options,
     metrics,
-    search: searchRecordOf(row.search) ?? null,
-    quality: qualityReportOf(quality, row.target_name),
+    search: search ?? null,
+    quality: qualityReportOf(quality, row.target_name, context),
     findings: qualityFindings(quality).map(({text, detail}) => ({text, detail})),
     seed: row.seed ?? null,
     splitting: row.splitting ?? null,

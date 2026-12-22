@@ -19,8 +19,8 @@ import {missingColumnsOf, MissingValuesSettings, missingValuesProblems, prepareM
 import {twoClasses} from '../preparation/class-column';
 import {DEFAULT_THRESHOLD, PreparationSteps, PreparedFeatures, prepareFeatures, replayPostprocessing,
   withoutUniqueCategories} from '../preparation/pipeline';
-import {CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, isRecord, MissingValuesRecord, PreparationOptions}
-  from '../preparation/preparation-options';
+import {CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, isRecord, MissingValuesRecord, predictsProbability,
+  PreparationOptions} from '../preparation/preparation-options';
 import {isSemTypeFeature} from '../preparation/semtype-feature';
 import {bigIntProblem} from './default-features';
 import {dataInsights, Insight} from './insights';
@@ -481,7 +481,7 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
     outOfFold: {prediction: outOfFold, probabilities: validationProbabilities, fold},
     ...(validationCurves === undefined ? {} : {validationCurves}), ...(test === undefined ? {} : {test: test.test})};
   const {options} = setup;
-  return options.postprocessingInfo.includes(CLASS_PROBABILITIES) ? recutResult(plain, {predictProbability: true,
+  return predictsProbability(options) ? recutResult(plain, {predictProbability: true,
     threshold: options.binaryClassificationThreshold ?? DEFAULT_THRESHOLD, thresholdMetric: options.thresholdMetric}) :
     plain;
 }

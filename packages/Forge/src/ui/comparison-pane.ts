@@ -64,7 +64,7 @@ export class ComparisonPane {
     const compared = this.comparedModels();
     this.isRowsShown = rowSetsDiffer(compared);
     this.comparisonInsights = comparisonInsights(compared, rankMetric, {task: first.task,
-      isTwoClasses: first.twoClasses});
+      isTwoClasses: first.twoClasses, targetName: first.targetName});
     this.comparisonVerdict = comparisonVerdict(compared);
     const chart = this.chartPanel();
     this.metricsGrid = this.buildMetricsGrid();

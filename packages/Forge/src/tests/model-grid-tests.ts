@@ -87,8 +87,8 @@ category('UI: Compared models', () => {
     const [a, b, c, f1, f2] = [scored(1, 0.9), scored(2, 0.8), scored(3, 0.7), scored(4, 0.95), scored(5, 0.94)];
     const compared: number[][] = [];
     let isComparing = false;
-    // The view's syncComparison: compare two checked rows or more while comparing, else leave for another model.
     const sync = () => {
+      // The view's syncComparison: compare two checked rows or more while comparing, else leave for another model.
       const checked = cards.checked;
       compared.push(checked.map((run) => run.number));
       if (checked.length >= 2) {

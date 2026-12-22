@@ -68,7 +68,7 @@ export interface Quality {
   /** A dummy value or the counts were recovered from an old record. */
   isEstimated: boolean;
   majorityClass?: string; proxy?: TargetProxy;
-  accuracy?: {model: number; dummy: number}; rmse?: {model: number; dummy: number}; auc?: number;
+  accuracy?: {model: number; dummy: number}; mae?: {model: number; dummy: number}; auc?: number;
 }
 
 /** The state of a model by its primary metric on the evaluated split (Test when its half-width is within the limit,
@@ -112,8 +112,10 @@ export function qualityOf(facts: QualityFacts, context: QualityContext = {}): Qu
   const {v, d, rows, classRows, halfWidth} = isTestJudged ? testStats : validationStats;
   const values = facts[split] ?? {};
   const evaluatedAccuracy = values.accuracy;
-  const dummyAccuracy = facts.dummy?.[split]?.accuracy ?? facts.baseline?.accuracy;
-  const [modelRmse, dummyRmse] = [values.rmse, facts.dummy?.[split]?.rmse];
+  const classShare = isClassification ? majorityShareOf(facts.classRows?.[split] ??
+    scaledClassRows(facts.classes, rows), facts.majorityClass) : undefined;
+  const dummyAccuracy = classShare ?? facts.dummy?.[split]?.accuracy ?? facts.baseline?.accuracy;
+  const [modelMae, dummyMae] = [values.mae, facts.dummy?.[split]?.mae];
   const quality: Quality = {state: 'uncertain', rule: 'notChecked', metric, split, train: t, dummy: d,
     dummyTrain: dTrain, isEstimated: facts.dummy?.[split] === undefined || facts.rows?.[split] === undefined,
     ...(v === undefined ? {} : {evaluated: v}), ...(halfWidth === undefined ? {} : {halfWidth}),
@@ -126,7 +128,7 @@ export function qualityOf(facts: QualityFacts, context: QualityContext = {}): Qu
     ...(facts.proxy === undefined ? {} : {proxy: facts.proxy}),
     ...(evaluatedAccuracy === undefined || dummyAccuracy === undefined ? {} :
       {accuracy: {model: evaluatedAccuracy, dummy: dummyAccuracy}}),
-    ...(modelRmse === undefined || dummyRmse === undefined ? {} : {rmse: {model: modelRmse, dummy: dummyRmse}}),
+    ...(modelMae === undefined || dummyMae === undefined ? {} : {mae: {model: modelMae, dummy: dummyMae}}),
     ...(facts.positiveClass === undefined || values.auc === undefined ? {} : {auc: values.auc})};
   const judged = (state: QualityState, rule: QualityRule): Quality => ({...quality, state, rule});
   if (v === undefined)
@@ -176,6 +178,20 @@ function scaledClassRows(classes: QualityFacts['classes'], rows: number | undefi
   return total === 0 ? undefined : Object.fromEntries(classes.map((c) => [c.label, Math.round(c.rows * rows / total)]));
 }
 
+/** The share of the rows in [majority]'s class (the largest class when it is not given or not listed), 3 decimals:
+ * the Accuracy of always answering that class; undefined without the counts. */
+function majorityShareOf(classRows: Record<string, number> | undefined, majority: string | undefined):
+  number | undefined {
+  if (classRows === undefined)
+    return undefined;
+  const counts = Object.values(classRows);
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (total === 0)
+    return undefined;
+  const count = majority !== undefined && majority in classRows ? classRows[majority] : Math.max(...counts);
+  return roundTo3(count / total);
+}
+
 /** A classifier's half-width on the skill scale from the evaluated rows of each of [classes]; Infinity when a class
  * has none, undefined without the counts. */
 function classHalfWidthOf(classes: string[], classRows: Record<string, number> | undefined): number | undefined {
@@ -223,6 +239,16 @@ export function isFitCloser(q: Quality): boolean {
   return q.gap !== undefined && q.gap >= FIT_GAP;
 }
 
+/** The gap is {@link GAP_MID} or more: the model loses a fifth or more of its training skill on new data. */
+export function isGapWide(q: Quality): boolean {
+  return q.gap !== undefined && q.gap >= GAP_MID;
+}
+
+/** The largest margin a Quality allows, on the metric's own scale: the half-width limit times (1 - dummy). */
+export function limitMargin(q: Quality): number {
+  return roundTo3(HALF_WIDTH_LIMIT * (1 - q.dummy));
+}
+
 /** The half-width when it is known and finite. */
 export function finiteHalfWidth({halfWidth}: Quality): number | undefined {
   return halfWidth !== undefined && Number.isFinite(halfWidth) ? halfWidth : undefined;
@@ -238,6 +264,11 @@ export function metricMargin(q: Quality): number | undefined {
 /** A share in whole percent, rounded down so that a text never crosses a threshold the value is below. */
 export function percentDown(share: number): number {
   return Math.floor(100 * share + 1e-9);
+}
+
+/** A share as text: `<p>%` rounded down, `under 1%` below 0.01. */
+export function percentText(share: number): string {
+  return share < 0.01 ? 'under 1%' : `${percentDown(share)}%`;
 }
 
 /** The share of its gain over a naive guess a model keeps on new data, in percent. */

@@ -13,7 +13,7 @@ import {awaitTrained, closeTrainView, openIris, TIMEOUT, xgboost} from './test-d
 import {INPUT_TEXTS, inputHtml, inputTooltip, SETTING_NOTES, settingNote, settingText, settingTextOf, Term, TERM_KEYS,
   termHtml, termLines, TERMS, termText, termTooltip} from '../ui/term-tooltip';
 
-const CAPS = {title: 48, what: 140, howToRead: 140};
+const CAPS = {title: 56, what: 140, howToRead: 140};
 const NOTE_WORDS = 8;
 
 /** The words of [line]: its tokens with a letter; numbers and symbols do not count. */

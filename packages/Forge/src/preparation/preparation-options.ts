@@ -34,6 +34,11 @@ export interface PreparationOptions {
   allowNulls?: boolean;
 }
 
+/** The model gives class probabilities (Predict probability was on). */
+export function predictsProbability(options: PreparationOptions): boolean {
+  return options.postprocessingInfo.includes(CLASS_PROBABILITIES);
+}
+
 export function preparationOptionsOf(value: unknown): PreparationOptions {
   const source: Record<string, unknown> = isRecord(value) ? value : {};
   const options: PreparationOptions = {

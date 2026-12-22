@@ -13,10 +13,11 @@ import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabl
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
 import {Curves, METRIC_LABELS, MetricValues} from '../metrics/metrics';
+import {qualityText} from '../metrics/quality';
 import {deleteModel} from '../storage/model-store';
-import {evaluationInsights, qualityInsights} from '../training/insights';
+import {evaluationInsights, Insight, qualityInsights} from '../training/insights';
 import {defaultFeatures} from '../training/default-features';
-import {storedQualityOf} from '../training/stored-quality';
+import {insightContextOf, runQualityOf, storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
@@ -27,7 +28,7 @@ import {EvaluationView} from '../ui/evaluation-view';
 import {FIND_KEY, FindSettings, MethodEntry} from '../ui/find-settings';
 import {ForgeApp} from '../ui/forge-app';
 import {TIME, TRIALS} from '../ui/limit-inputs';
-import {MetricsSummary, MetricsTable, tinyValueText} from '../ui/metrics-table';
+import {MetricsSummary, MetricsTable, storedSummary, tinyValueText} from '../ui/metrics-table';
 import {ModelCards} from '../ui/model-cards';
 import {RunInfo} from '../ui/run-info';
 import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from '../ui/runs-panel';
@@ -1038,6 +1039,24 @@ category('UI: Results', () => {
     expect(body()?.querySelectorAll(':scope > ul > li').length, 2);
   });
 
+  test('ResultsPane.tooltipOf: a term\'s lines, a detail, items, a grey note and a pointer to a mounted panel',
+    async () => {
+      const line = (insight: Insight, mounted: PanelKey[] = []) =>
+        JSON.stringify(ResultsPane.tooltipOf(insight, new Set(mounted)) ?? null);
+      const imbalance: Insight = {text: 'x', term: 'classImbalance', panel: 'classBalance'};
+      expect(line(imbalance, ['classBalance']), JSON.stringify({lines: ['A model can reach a high Accuracy by ' +
+        'favoring the largest class.', 'Read Balanced accuracy, not Accuracy.'], items: [],
+      minor: ['See Class balance.']}));
+      expect(line(imbalance), JSON.stringify({lines: ['A model can reach a high Accuracy by favoring the largest ' +
+        'class.', 'Read Balanced accuracy, not Accuracy.'], items: [], minor: []}), 'a pointer to an unmounted panel');
+      expect(line({text: 'x', detail: 'd1\nd2', note: 'n'}), JSON.stringify({lines: ['d1', 'd2'], items: [],
+        minor: ['n']}));
+      expect(line({text: 'x', detail: 'd', items: ['i1', 'i2']}), JSON.stringify({lines: ['d'], items: ['i1', 'i2'],
+        minor: []}));
+      expect(line({text: 'x', panel: 'residuals'}), 'null', 'a pointer to an unmounted panel alone');
+      expect(line({text: 'x'}), 'null');
+    });
+
   test('a Target or Validation change clears the results at once; a setting keeps them until new ones', async () => {
     const table = twoClassTable(100);
     table.columns.insert(textOf(100, 'kind', (i) => ['p', 'q', 'r'][i % 3]), 0);
@@ -1330,7 +1349,7 @@ category('UI: Results', () => {
       null]);
   });
 
-  test('sourceLineOf: whose predictions each panel shows; descriptionOf joins the insights and the line', async () => {
+  test('sourceLineOf: whose predictions each panel shows; descriptionOf gives the insights or the line', async () => {
     const training = 'The final model on its training rows';
     const evaluated = 'On the evaluated rows';
     const predicting: PanelKey[] = ['predictedVsActual', 'confusions', 'rocCurve', 'prCurve', 'residuals',
@@ -1380,10 +1399,11 @@ category('UI: Results', () => {
       }
     }
 
-    expect(ResultsPane.descriptionOf(['The classes are unbalanced.', 'a_b'], undefined),
-      'The classes are unbalanced. a\\_b');
+    expect(ResultsPane.descriptionOf(['The classes of t differ in size.', 'a_b'], undefined),
+      'The classes of t differ in size. a\\_b');
     expect(ResultsPane.descriptionOf([], training), training);
-    expect(ResultsPane.descriptionOf(['Large errors.'], training), `Large errors.\n\n${training}`);
+    expect(ResultsPane.descriptionOf(['Predicts far too high for some rows of its training data.'], training),
+      'Predicts far too high for some rows of its training data.', 'The insight names the rows: no source line');
     expect(ResultsPane.descriptionOf([], undefined), '');
   });
 
@@ -1415,8 +1435,10 @@ category('UI: Results', () => {
         if (stored === null)
           throw new Error('The saved model has no metrics');
         const species = iris.getCol('Species');
-        const expected = evaluationInsights({values: stored.train, target: species, prediction: species},
-          storedQualityOf(model), model.target_name).map((i) => i.text);
+        const summary = storedSummary(model);
+        const expected = evaluationInsights({values: stored.train, target: species, prediction: species,
+          rows: 'evaluation', targetName: model.target_name}, storedQualityOf(model), model.target_name,
+        insightContextOf(summary ?? {})).map((i) => i.text);
         expectArray(insightTexts(view.resultsPane.root), expected);
         const descriptions = () => Array.from(opened.resultsPane.root.querySelectorAll('.d4-viewer-description'),
           (d) => d.textContent?.trim() ?? '');
@@ -2086,6 +2108,70 @@ category('UI: Compared models', () => {
         Array.from({length: n}, (_, i) => [`Setting ${i}`, `${i}`]));
     }
   });
+
+  test('TrainView: after a Table change the grid of the new rows shows them all, without a vertical scroll bar',
+    async () => withKeptModels({}, async () => {
+      const [first, second] = [grok.shell.addTable(twoClassTable(100)), grok.shell.addTable(twoClassTable(100))];
+      const view = await openTrainView(first, [instantEngine()]);
+      try {
+        const pinCurrent = () => {
+          const current = view.modelCards.current;
+          if (current === undefined)
+            throw new Error('No current model');
+          view.modelCards.pin(current);
+        };
+        pinCurrent();
+        await changeTable(view, second);
+        await awaitTrained(view);
+        pinCurrent();
+        await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+        pinCurrent();
+        const cards = view.modelCards;
+        await waitUntil(() => cards.rows.length === 2 && cards.isGridFitted,
+          () => `${cards.rows.length} rows, ${cards.isGridFitted ? 'fitted' : 'not fitted'}`, WAIT_MS);
+      } finally {
+        await closeTrainView(view, [first, second]);
+        for (const table of [first, second])
+          grok.shell.closeTable(table);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('TrainView: after a re-cut the heading\'s verdict, the context pane\'s quality and the first Insights item ' +
+    'come from the shown result\'s quality', async () => {
+    const table = twoClassTable();
+    // Every fifth label flipped: the first feature no longer predicts it exactly (no leak), the model gets about 80%.
+    const label = table.getCol('label');
+    for (let i = 0; i < table.rowCount; i += 5)
+      label.set(i, i % 2 === 0 ? 'odd' : 'even');
+    const view = await openTrainView(table, [instantEngine()]);
+    const {predictProbability, threshold} = view.outputInputs;
+    const headingState = () =>
+      view.modelCards.heading.querySelector<HTMLElement>('[data-forge-quality]')?.dataset.forgeQuality;
+    try {
+      view.panes.render();
+      predictProbability.value = true;
+      await waitUntil(() => view.lastTraining?.result.options.postprocessingInfo.includes('class-probabilities') ===
+        true && isSettled(view), () => `Predict probability does not re-cut: ${trainState(view)}`, WAIT_MS);
+      threshold.value = 0.9;
+      await waitUntil(() => view.lastTraining?.result.options.binaryClassificationThreshold === 0.9 &&
+        isSettled(view), () => `The threshold does not re-cut: ${trainState(view)}`, WAIT_MS);
+      const [run, result] = [view.modelCards.current, view.lastTraining?.result];
+      if (run === undefined || result === undefined)
+        throw new Error('No current model');
+      const shown = runQualityOf(result.metrics, result.search);
+      expect(shown !== undefined && RunInfo.qualityOfRun(run)?.state !== shown.state, true,
+        `The re-cut kept the run's state ${shown?.state}`);
+      expect(headingState(), shown?.state);
+      await waitUntil(() => view.panes.statusState === shown?.state,
+        () => `The context pane shows ${view.panes.statusState}, the heading ${headingState()}`, WAIT_MS);
+      expect(view.panes.statusText, shown === undefined ? null : qualityText(shown));
+      const first = qualityInsights(shown, 'label', insightContextOf({splitting: result.splitting,
+        search: result.search, predictProbability: true, thresholdMetric: result.options.thresholdMetric}))[0];
+      expect(insightTexts(view.root)[0], first?.text);
+    } finally {
+      await closeTrainView(view, [table]);
+    }
+  }, {timeout: TIMEOUT});
 
   test('TrainView keeps the validation of the current model and of each listed row only, over live retrains',
     async () => {

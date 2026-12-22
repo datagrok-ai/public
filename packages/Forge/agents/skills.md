@@ -107,7 +107,7 @@ Returns one object with what the model's **Details**, **Performance** and **Acti
 | `preparation` | the recorded preparation |
 | `metrics` | `train`, `validation`, `test` (after a search that held rows out), `dummy` (the same metrics of a model that ignores the features, per split), `rows` and `classRows` (the rows measured per split and, for a classifier, per class), `majorityClass`, `proxy` (`{feature, skill}`: a feature that alone predicts the target), `r2Se` (a regressor's standard error of R2 per split, `{validation, test?}`; models saved before schema 0.1.27 lack it), `baseline` (only models saved with schema 0.1.25), for two classes `positiveClass` and, for a classifier, `classes` (per class: `label`, `rows`, `train` and `validation` values of `precision`, `sensitivity`, `f1`, `auc`, `averagePrecision`); a model saved before the quality facts existed lacks `dummy`, `rows`, `classRows`, `majorityClass` and `proxy`; null when none were saved |
 | `search` | the search that chose the settings, as `trainModel` returns it; null without one |
-| `quality` | the model's state (see "Quality" below): `state` (`reliable`, `decent`, `overtrained`, `unreliable`, `weak`, `ineffective`, `suspicious`, `uncertain`), `label` (the word shown), `text` (the short text), `sentence` (the Insights & Tips items as one text, without the state word), `insights` (`{text, detail?}` per item: what it says and the numbers behind it, one line per `\n`; the ranking tip included), `metric` (`balancedAccuracy` or `r2`), `split` (`validation` or `test`: the split it was judged on), `evaluated` (the value on that split), `validation`, `test`, `train`, `dummy` (the naive guess on the evaluated split), `skill`, `gap` (numbers or null; `gap` is null when the evaluated skill is not below the training skill), `isGapShown` (the gap is larger than the uncertainty), `allowance` (the skill taken off after a search, or null), `halfWidth` (number or null), `isEstimated` (counts recovered from an older model); null without Balanced accuracy or R2 |
+| `quality` | the model's state (see "Quality" below): `state` (`reliable`, `decent`, `overtrained`, `unreliable`, `weak`, `ineffective`, `suspicious`, `uncertain`), `label` (the word shown), `text` (the short text), `sentence` (the Insights & Tips items as one text, without the state word; the advice follows the model's validation scheme, how its settings were chosen (by hand, Tune or Find), Predict probability and Best threshold by), `insights` (`{text, detail?}` per item: what it says and the numbers behind it, one line per `\n`; the ranking tip included), `metric` (`balancedAccuracy` or `r2`), `split` (`validation` or `test`: the split it was judged on), `evaluated` (the value on that split), `validation`, `test`, `train`, `dummy` (the naive guess on the evaluated split), `skill`, `gap` (numbers or null; `gap` is null when the evaluated skill is not below the training skill), `isGapShown` (the gap is larger than the uncertainty), `allowance` (the skill taken off after a search, or null), `halfWidth` (number or null), `isEstimated` (counts recovered from an older model); null without Balanced accuracy or R2 |
 | `findings` | `{text, detail}`: for an orange or red state, its one piece of evidence (`text` the state's short text, `detail` its numbers, for example `Validation 0.252, Train 0.260, Naive guess 0.250`); empty for a green state |
 | `seed`, `splitting` | how the data was split: the split seed and `{scheme: kfold \| holdout, folds?, trainFraction?, isStratified?, isShuffled?}` |
 | `storage` | `mode`, with a reference its `source`, with a copy its `tableId` |
@@ -152,7 +152,12 @@ better than a naive guess.` (`... always predicting the average.`); `suspicious`
 errors: check the data for leaks or duplicates.`; `uncertain` `Too few rows to judge its quality reliably.`, `Not
 checked on rows it did not see.`, `The target does not vary: there is nothing to judge.` or `Not known how many rows
 it was checked on.` Green: reliable, decent; orange: overtrained, suspicious, uncertain; red: unreliable, weak,
-ineffective. Older models are judged on read, their counts recovered from the split (`isEstimated`).
+ineffective. Older models are judged on read, their counts recovered from the split (`isEstimated`). A `sentence` of
+a reliable classifier: `Gets on average 92% of each class right on new data. Does about as well on new data as on its
+training data.`; of an ineffective one trained by hand: `Gets on average only 25% of each class right on new data: no
+more than always answering 'Caucasian' (25%). Could not use these features to predict RACE. Add features that tell
+more about RACE, or click Find to try other methods.`; of a regressor measured on too few rows with k-fold: `Measured
+on new data of only 40 rows: too few to rate its quality. R2 0.610 may be off by up to 0.239. Add rows to the table.`
 
 Errors (every function with `model`): `No Forge model 'X' is available to you.`,
 `Several models are named 'X'. Use the model id.`
@@ -339,14 +344,17 @@ Returns `id`, `name`, `table` (the evaluated table's name), `target`, `rowCount`
 classes), `metrics` (`train` and `validation` as saved, `evaluation` on this data), `classes` (a classifier: the
 evaluation's per-class values, each `label`, `rows`, `values`), `insights` (each a `text`; an item that names no concept has
 the numbers behind it in `detail` or `items`) and `quality` (the saved model's state, as `getModel` gives it). The insights start with the
-saved model's quality items (`quality.insights`), for example `No better than always answering 'Caucasian'.` (detail
-`Balanced accuracy 0.252 on the validation rows.`, `A naive guess gets 0.250, a perfect model 1.000.`, `Accuracy
-0.900; always answering 'Caucasian' gets 0.900.`) and `This model found no usable signal in these features.`, or
-`Gets 92% of each class right on new rows.` and `Fits its training rows more closely: on new rows it keeps 89% of
-its gain over a naive guess.` (for Ineffective or Weak with a good AUC-ROC, a tip to turn on Predict probability follows); then the neutral
-line `Gets 95% of each class right on the evaluated rows.` (`Explains 80% of the variation on the evaluated rows.` for
-a regressor), then the tips about the predictions. The quality's texts name the model's target, even when `target`
-names another column. Nothing is added to the table and the evaluation is not recorded as an application.
+saved model's quality items (`quality.insights`), for example `Gets on average only 25% of each class right on new
+data: no more than always answering 'Caucasian' (25%).` (detail `Balanced accuracy 0.252 on the validation rows.`,
+`Always answering 'Caucasian' gets 0.250, a perfect model 1.000.`, `Accuracy 0.900; always answering 'Caucasian' gets
+0.900.`), `Could not use these features to predict RACE.` and `Add features that tell more about RACE, or click Find
+to try other methods.`, or `Gets on average 92% of each class right on new
+data.` and `Does slightly worse on new data than on its training data.` (for Ineffective or Weak with a good AUC-ROC,
+a tip to set Best threshold by to Balanced accuracy follows); then the neutral line `Gets on average 95% of each class
+right on the evaluated data.` (`Explains 80% of the variation of <target> on the evaluated data.` for a regressor;
+its detail adds the value at training), then the tips about the predictions, such as `Recognizes 90% of 'no' but only
+30% of 'yes' on the evaluated data.` or `Predicts far too high for some rows of the evaluated data: up to 5.200 above
+the actual <target>.`. The texts name the model's target, even when `target` names another column. Nothing is added to the table and the evaluation is not recorded as an application.
 
 Errors, besides the ones of `applyModel`'s mapping:
 

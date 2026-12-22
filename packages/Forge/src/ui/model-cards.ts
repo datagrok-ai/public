@@ -2,6 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {ModelTask} from '../generated/db';
 import {defaultMetricOf, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel} from '../metrics/metrics';
+import {Quality} from '../metrics/quality';
 import {ComparisonVerdict} from '../training/comparison';
 import {KeptOwner} from '../training/kept-models';
 import {ValidationSettings} from '../training/k-fold';
@@ -93,6 +94,8 @@ export class ModelCards implements KeptOwner<SessionRun> {
   private hadFound = false;
   /** The heading of the checked models the main view compares; null while it shows one model. */
   private comparing: ComparingHeading | null = null;
+  /** The quality of the shown result of the current model, which a re-cut changes; the run's own without one. */
+  private shownQuality: {run: SessionRun; quality: Quality | undefined} | undefined;
 
   /** [onRestore] gets a clicked row's run; [onDropped] the runs that leave the comparison and stop being current, whose
    * kept models go; [refit] is called when a found run stays without its search (added with "+", or the current model
@@ -128,6 +131,11 @@ export class ModelCards implements KeptOwner<SessionRun> {
 
   get grid(): DG.Grid {
     return this.modelGrid.grid;
+  }
+
+  /** For tests: {@link ModelGrid.isFitted} of the grid of the rows. */
+  get isGridFitted(): boolean {
+    return this.modelGrid.isFitted();
   }
 
   get current(): SessionRun | undefined {
@@ -278,6 +286,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
   setCurrent(run: SessionRun): void {
     const previous = this.currentEntry?.run;
     this.currentEntry = ModelCards.entryOf(run);
+    this.shownQuality = undefined;
     this.render();
     if (previous !== undefined)
       this.dropIfUnlisted(previous);
@@ -409,6 +418,21 @@ export class ModelCards implements KeptOwner<SessionRun> {
       this.addGate.update();
   }
 
+  /** The heading's verdict of [run] is [quality], the quality of its shown result (a re-cut by Predict probability or
+   * the threshold changes it), until another model becomes current. */
+  setShownQuality(run: SessionRun, quality: Quality | undefined): void {
+    const shown = this.shownQuality;
+    if (shown?.run === run && JSON.stringify(shown.quality) === JSON.stringify(quality))
+      return;
+    this.shownQuality = {run, quality};
+    this.renderHeading();
+  }
+
+  /** The quality the heading shows for [run]: its shown result's ({@link setShownQuality}), else the run's own. */
+  qualityOf(run: SessionRun): Quality | undefined {
+    return this.shownQuality?.run === run ? this.shownQuality.quality : RunInfo.qualityOfRun(run);
+  }
+
   /** The heading shows [name] (the selected method) with the grey [status] while the results show no model; null shows
    * the current model again. */
   setNotTrained(name: string | null, status: string = NOT_TRAINED): void {
@@ -505,9 +529,10 @@ export class ModelCards implements KeptOwner<SessionRun> {
       return;
     const text = this.nameOf(run);
     const name = ui.h2(text);
-    const status = RunInfo.statusOf(RunInfo.qualityOfRun(run));
+    const quality = this.qualityOf(run);
+    const status = RunInfo.statusOf(quality);
     ui.tooltip.bind(name, () => ModelCards.headingTooltip(run, text));
-    ui.tooltip.bind(status, () => RunInfo.statusTooltip(run, true));
+    ui.tooltip.bind(status, () => RunInfo.statusTooltip(run, true, quality));
     const checked = this.checked.length;
     if (checked >= 2)
       this.heading.append(ModelCards.comparisonCrumb(checked, () => this.hooks.compare()));

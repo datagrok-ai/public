@@ -2,6 +2,14 @@
 
 ## v.next
 
+* GROK-20932: Insights & Tips: Rewrote the texts in plain words, named the rows and the baseline, and made the advice follow the scheme, the origin and Predict probability
+* GROK-20932: Compared models: Fixed the grid showing one row with a scroll bar, or empty rows, after a Table change
+* GROK-20932: Train view: Fixed the heading's and the context pane's Quality disagreeing with Insights & Tips after a change of Predict probability or the threshold
+* GROK-20932: Insights & Tips: Based the item on one class recognized much better than the other on the validation rows in the Train view, pointing to Performance
+* GROK-20932: Results: Showed a viewer's insights in its description instead of the line naming its rows
+* GROK-20932: Tooltips: Set the Accuracy of always answering one class to the majority class's share of the evaluated rows, and pointed the Quality term to a model's Quality cell
+* GROK-20932: Insights & Tips: Reported both long tails of the errors, too high and too low, when a regressor has both
+* GROK-20932: Insights & Tips: Reported in the statistics item only an average of the predictions shifted from the actual one
 * GROK-20932: Model comparison: Emphasized the Rank by leader on the ROC and REC charts: its curve on top at full width, the others thinner, all in their colours; a hovered model comes forward while hovered
 * GROK-20932: Tooltips: Said why Predict probability is disabled in its tooltip
 * GROK-20932: Model comparison: Added the breadcrumb to a shown model's heading while two models or more are checked: `Comparing <N> models`, a chevron, then the model's name; the first part opens the comparison
@@ -10,7 +18,7 @@
 * GROK-20932: Results: Listed Insights & Tips as bullets, a lone item too
 * GROK-20932: Results: Showed Features and Features correlation from 2 numerical features (was 3), with a grey line saying why for fewer
 * GROK-20932: Model comparison: Added a corrected paired t-test and comparison insights (different rows and selected models said in an item each)
-* GROK-20932: Model comparison: Showed a verdict next to the heading (Good model found, Good model not proven with its model and reason, No good model) and said when no compared model is good enough to use, naming the state of a poor or suspicious first model
+* GROK-20932: Model comparison: Showed a verdict next to the heading (Good model found, Good model not proven with its model and reason, No good model) and said in Insights & Tips when every compared model is rated Unreliable, Weak or Ineffective, naming the Quality of a poor or suspicious first model
 * GROK-20932: Compared models: Added the Compare column with checks (Ctrl and Shift too) and a header checkbox drawn as the rows' ones
 * GROK-20932: Compared models: Named each row once when it is added (the method's name, else the smallest free (1), (2), ...), renamed with Rename... or a double click on the current model's name; Remove... (was Remove from the comparison) asks first; Save offers a renamed row's name
 * GROK-20932: Compared models: Made a tuned model's tooltips read like a found one's
@@ -20,8 +28,7 @@
 * GROK-20932: Insights: Reported features correlated below −0.9
 * GROK-20932: Insights: Stopped pairing a feature with the target in the correlation check
 * GROK-20932: Insights: Stopped pairing the one-hot columns of one feature in the correlation check
-* GROK-20932: Insights: Showed unbalanced and almost unique features, checked before one-hot encoding
-* GROK-20932: Insights: Named an unbalanced feature's categories in their own text and term
+* GROK-20932: Insights: Showed almost unique features, checked before one-hot encoding
 * GROK-20932: Insights: Named the most correlated pair of features in the text
 * GROK-20932: Tooltips: Shortened the term tooltips
 * GROK-20932: Tooltips: Corrected the imprecise ones (MSE, RMSE, standard deviation, Rank by, Skip rows, Quality, the Insights terms)

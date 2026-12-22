@@ -26,10 +26,12 @@ between the two states of a band, and only when it is larger than the measuremen
   imbalanced target does not inflate it, and every classifier has it), R2 for a regressor. **Rank by** does not
   change the state.
 - **The naive value**: for Balanced accuracy 1/K on every split (any guess that ignores the features has it on
-  average; a measured dummy on unstratified folds falls below it). For R2 (and the Accuracy and RMSE shown beside the
-  state) a model that ignores the features: scikit-learn's `mean` (or `prior`) dummy, fitted with the model's own
-  protocol on each split (every training row for Train, each fold's fit rows for k-fold Validation, the fit rows of a
-  hold out, the search rows for Test) and measured by the same metric functions.
+  average; a measured dummy on unstratified folds falls below it). For R2 (and the MAE shown beside the state) a model
+  that ignores the features: scikit-learn's `mean` (or `prior`) dummy, fitted with the model's own protocol on each
+  split (every training row for Train, each fold's fit rows for k-fold Validation, the fit rows of a hold out, the
+  search rows for Test) and measured by the same metric functions. The Accuracy shown beside a classifier's state is
+  set against the evaluated rows' share of the training's majority class (the largest class without one), the Accuracy of always answering it (the measured
+  dummy's only without the class counts).
 - **Skill** = `(m - d) / (1 - d)`, the share of the way from the naive value `d` to perfect: 0 is the naive model, 1
   perfect. For a classifier it is scikit-learn's adjusted balanced accuracy.
 - **The evaluated rows**: after a search that held rows out, Test when its half-width is within the limit; otherwise
@@ -47,9 +49,9 @@ between the two states of a band, and only when it is larger than the measuremen
   against two classes, the in-sample skill of each category's majority class or mean for a text or yes/no feature with
   fewer categories than a tenth of the rows; a numerical feature against three or more classes is not checked).
 
-Every value is rounded to the 3 decimals it is shown with before it is compared. The percentages of the texts (`92% of
-each class right`, `keeps 89% of its gain over a naive guess`) are rounded down, so a text never crosses a threshold its value is below
-(R2 0.297 reads 29%, not 30%).
+Every value is rounded to the 3 decimals it is shown with before it is compared. The percentages of the texts (`Gets
+on average 92% of each class right`, `that is 89% of the train value`) are rounded down, so a text never crosses a
+threshold its value is below (R2 0.297 reads 29%, not 30%); a share below 0.01 reads `under 1%`.
 
 ## The rules
 
@@ -91,8 +93,8 @@ Models saved before this method are judged on read; nothing is migrated. The nai
 and the stored dummy (R2; for the training split a 0.1.25 record's `baseline`), else 0; the evaluated rows come from
 the split (`row_count` for k-fold, the held-out count for a hold out, the search's held-out rows for Test), split over
 the classes by their training shares or equally. Such a state is marked estimated (`isEstimated` in the API, also when
-the split has no stored dummy; `Row counts estimated from the saved model.` in the grid's Quality tooltip and in the tooltip
-of the too-few-rows item). A regressor without a stored standard error of R2 gets
+the split has no stored dummy; `Row counts estimated from the saved model.` in the grid's Quality tooltip, `Saved by an
+older version of Forge: the row counts are estimated.` in the tooltip of the too-few-rows item). A regressor without a stored standard error of R2 gets
 the formula alone, and a record whose rows cannot be recovered reads Uncertain. They have no proxy check.
 
 ## References

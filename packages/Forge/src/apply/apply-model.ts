@@ -8,7 +8,7 @@ import {errorMessage, ForgeError} from '../forge-error';
 import {ApplicationInsert, ApplicationSource, ModelRow} from '../generated/db';
 import {ClassProbabilities, probabilityOf} from '../metrics/metrics';
 import {imputeSettings, MissingValuesSettings, prepareMissingValues} from '../preparation/missing-values';
-import {CLASS_PROBABILITIES, isRecord, PreparationOptions, preparationOptionsOf, stringsOf}
+import {isRecord, predictsProbability, PreparationOptions, preparationOptionsOf, stringsOf}
   from '../preparation/preparation-options';
 import {replayPostprocessing, replayPreprocessing} from '../preparation/pipeline';
 import {rowCopy} from '../preparation/row-copy';
@@ -223,7 +223,7 @@ async function predict(request: ApplyRequest, progress?: LoopProgress): Promise<
   column.meta.description = `${target} predicted by ${model.row.name}`;
   const {options} = model;
   const probabilityColumns: DG.Column[] = [];
-  if (options.postprocessingInfo.includes(CLASS_PROBABILITIES) && probabilities !== undefined) {
+  if (predictsProbability(options) && probabilities !== undefined) {
     const {positiveClass} = options;
     const classes = positiveClass !== undefined && probabilities.classes.includes(positiveClass) ? [positiveClass] :
       probabilities.classes;

@@ -7,6 +7,7 @@ import {Engine} from '../engines/engine';
 import {classesOf, Curves, METRIC_LABELS} from '../metrics/metrics';
 import {residualsOf, statisticsOf} from '../metrics/statistics';
 import {releaseFrame, sharedFrame} from '../preparation/shared-frame';
+import {PredictedRows} from '../training/insights';
 import {numberColumn, readOnlyGrid} from './data-grid';
 import {MetricsSummary} from './metrics-table';
 import {PanelKey, ResultKind} from './results-layout';
@@ -42,9 +43,6 @@ export const PANEL_TEXTS: {[key in PanelText]: [title: string, term?: TermKey]} 
   classBalance: ['Class balance', 'classBalance'],
   visualize: ['<name>', 'methodView'],
 };
-/** Whose predictions the panels show: the final model's of its training rows (the Train view), or the saved model's
- * of the evaluated rows. */
-export type PredictedRows = 'training' | 'evaluation';
 const TRAINING_ROWS = 'The final model on its training rows';
 const VALIDATION_ROWS = 'On the validation rows';
 const EVALUATED_ROWS = 'On the evaluated rows';

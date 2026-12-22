@@ -126,34 +126,56 @@ category('Model comparison', () => {
     expect(`${point.sensitivity} ${point.specificity} ${point.tpr} ${point.fpr}`, '0.6 0.8 0.6 0.19999999999999996');
   });
 
-  test('comparisonInsights: the first model and ties; the models not clearly worse as a second item', async () => {
-    const insights = (models: ComparedModel[]) => comparisonInsights(models, 'mae', REGRESSION);
-    const texts = (models: ComparedModel[]) => insights(models).map((i) => i.text);
-    const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((label) => regressionModel(label, constantErrors(1)));
-    expectArray(texts([a, b]), ['A and B tie for first by MAE.', 'B is not clearly worse than A.']);
-    expectArray(texts([a, b, c, d]),
-      ['A, B and 2 more tie for first by MAE.', 'B, C and D are not clearly worse than A.']);
-    expectArray(texts([a, b, c]), ['A, B and C tie for first by MAE.', 'B and C are not clearly worse than A.']);
-    const close = regressionModel('E', foldErrors([1.1, 1, 0.9, 1.1, 1]));
-    const far = regressionModel('F', constantErrors(3));
-    const first = regressionModel('G', constantErrors(0.5));
-    const alone = insights([first, close, {...close, label: 'H'}, far]);
-    expectArray(alone.map((i) => `${i.text} ${i.term}`),
-      ['G ranks first by MAE. undefined', 'E, H and F are clearly worse than G. pairedTest']);
-    const [lead, rivals] = insights([regressionModel('I', foldErrors([1, 1.1, 0.9, 1, 1])), close]);
-    expect(`${lead.text} ${lead.term} ${lead.items === undefined}`, 'I ranks first by MAE. undefined true');
-    expect(`${rivals?.text} ${rivals?.term}`, 'E is not clearly worse than I. pairedTest');
-    expect(rivals?.items === undefined, true, 'no p values on the second item');
-  });
+  test('comparisonInsights: first model and ties; models as good, N4 after a usable first; the clearly worse ones',
+    async () => {
+      const insights = (models: ComparedModel[]) => comparisonInsights(models, 'mae', REGRESSION);
+      const texts = (models: ComparedModel[]) => insights(models).map((i) => i.text);
+      const usable = (label: string, errors: number[][], state: QualityState = 'decent'): ComparedModel =>
+        ({...regressionModel(label, errors), quality: stateQuality(state, 'r2')});
+      const [a, b, c, d] = ['A', 'B', 'C', 'D'].map((label) => usable(label, constantErrors(1)));
+      expectArray(texts([a, b]), ['A and B tie for first by MAE.',
+        `B may be as good as A: the difference is ${AS_GOOD}`, CHOOSE]);
+      expectArray(texts([a, b, c, d]), ['A, B and 2 more tie for first by MAE.',
+        `B, C and D may be as good as A: the differences are ${AS_GOOD}`, CHOOSE]);
+      expectArray(texts([a, b, c]), ['A, B and C tie for first by MAE.',
+        `B and C may be as good as A: the differences are ${AS_GOOD}`, CHOOSE]);
+      const close = usable('E', foldErrors([1.1, 1, 0.9, 1.1, 1]));
+      const far = usable('F', constantErrors(3));
+      const first = usable('G', constantErrors(0.5));
+      const alone = insights([first, close, {...close, label: 'H'}, far]);
+      expectArray(alone.map((i) => `${i.text} ${i.term}`), ['G ranks first by MAE. undefined',
+        'E, H and F are clearly worse than G: by more than the error of the measurement. pairedTest']);
+      const leader = usable('I', foldErrors([1, 1.1, 0.9, 1, 1]));
+      const [lead, rivals, choose] = insights([leader, close]);
+      expect(`${lead.text} ${lead.term} ${lead.items === undefined}`, 'I ranks first by MAE. undefined true');
+      expect(`${rivals?.text} ${rivals?.term}`, `E may be as good as I: the difference is ${AS_GOOD} pairedTest`);
+      expect(`${choose?.text} ${choose?.term}`, `${CHOOSE} undefined`);
+      expect(rivals?.items === undefined, true, 'no p values on the second item');
+      expectArray(insights([leader, close, far]).map((i) => `${i.text} ${i.term}`), ['I ranks first by MAE. undefined',
+        `E may be as good as I: the difference is ${AS_GOOD} pairedTest`, `${CHOOSE} undefined`,
+        'F is clearly worse than I: by more than the error of the measurement. pairedTest']);
+      for (const state of ['reliable', 'overtrained'] as const)
+        expect(texts([usable('I', foldErrors([1, 1.1, 0.9, 1, 1]), state), close]).includes(CHOOSE), true, state);
+      const asGood = (leaderOf: ComparedModel) => texts([leaderOf, close]);
+      for (const state of ['weak', 'ineffective', 'unreliable', 'uncertain', 'suspicious'] as const) {
+        const items = asGood(usable('I', foldErrors([1, 1.1, 0.9, 1, 1]), state));
+        expect(items.includes(CHOOSE), false, `N4 after a first model ${state}: ${items.join(' | ')}`);
+      }
+      const unrated = asGood(regressionModel('I', foldErrors([1, 1.1, 0.9, 1, 1])));
+      expectArray(unrated, ['I ranks first by MAE.', `E may be as good as I: the difference is ${AS_GOOD}`]);
+    });
 
-  test('comparisonInsights: silent on the noise under a hold out, under k = 3 and on different rows', async () => {
+  test('comparisonInsights: not tested under a hold out, under k = 3 and on different rows', async () => {
     const two = (v: (m: ComparedModel) => ComparedModel) =>
       comparisonInsights([v(regressionModel('A', constantErrors(0.5))), v(regressionModel('B', constantErrors(1)))],
         'mae', REGRESSION);
     const holdOut = two((m) => ({...m, validation: {...validationOf(m), scheme: 'holdout', folds: 1}}));
-    expect(`${holdOut[0].text} ${holdOut[0].term} ${holdOut.length}`, 'A ranks first by MAE. undefined 1');
+    expectArray(holdOut.map((i) => `${i.text} ${i.term}`), ['A ranks first by MAE. undefined',
+      `${NOT_TESTED} undefined`]);
     const k3 = two((m) => ({...m, validation: {...validationOf(m), folds: 3}}));
-    expect(k3.length, 1, 'a test under k = 3');
+    expectArray(k3.map((i) => i.text), ['A ranks first by MAE.', NOT_TESTED]);
+    expectArray(comparisonInsights([regressionModel('A', constantErrors(0.5))], 'mae', REGRESSION).map((i) => i.text),
+      ['A ranks first by MAE.']);
     let shift = 0;
     const shifted = two((m) => {
       const v = validationOf(m);
@@ -161,36 +183,64 @@ category('Model comparison', () => {
       return {...m, validation: {...v, tableRows: Int32Array.from(v.fold, (_, i) => i + offset)}};
     });
     expect(shifted.some((i) => i.term === 'pairedTest'), false, 'a test on different rows');
-    expect(shifted.some((i) => i.text === 'Models used different rows: compare with care.'), true);
+    expectArray(shifted.map((i) => i.text), ['A ranks first by MAE.', NOT_TESTED, 'B was checked on other rows than ' +
+      'A, so a higher score may come from easier rows.', 'To compare them, train them again on the same table with ' +
+      'the same Scheme and Split seed.']);
+    const differ = shifted[2];
+    expect(`${differ.detail}|${(differ.items ?? []).join('|')}`, 'The rows differ when one of these differs:|the ' +
+      'table or its skipped rows|the Scheme, the Hold-out fraction or the Split seed|the origin: Find and Tune set ' +
+      'test rows aside');
+    shift = 0;
+    const three = comparisonInsights(['A', 'B', 'C'].map((label) => {
+      const v = validationOf(regressionModel(label, constantErrors(1)));
+      const offset = shift++;
+      return {...regressionModel(label, constantErrors(1)), validation: {...v,
+        tableRows: Int32Array.from(v.fold, (_, i) => i + offset)}};
+    }), 'mae', REGRESSION);
+    expect(three.some((i) => i.text === 'B and C were checked on other rows than A, so a higher score may come from ' +
+      'easier rows.'), true, three.map((i) => i.text).join(' | '));
   });
 
-  test('comparisonInsights: an Ineffective set, selected models and their Test', async () => {
+  test('comparisonInsights: an Ineffective set and the models from Find or Tune', async () => {
     const ineffective = (m: ComparedModel): ComparedModel => ({...m, quality: ineffectiveQuality('x')});
     const regression = comparisonInsights([ineffective(regressionModel('A', constantErrors(1))),
       ineffective(regressionModel('B', constantErrors(1)))], 'mae', REGRESSION);
     expectArray(regression.map((i) => `${i.text} ${i.term}`),
       ['No model is clearly better than always predicting the average. meanModel',
-        'No model found a usable signal in these features. undefined',
-        'Add informative features or try another method. undefined',
-        'A and B tie for first by MAE, but A is Ineffective. undefined',
-        'B is not clearly worse than A. pairedTest']);
+        'None of these models could use these features to predict y. undefined',
+        'No method did well on these features: add features that tell more about y. undefined',
+        'A and B tie for first by MAE, but both are Ineffective. undefined',
+        `B may be as good as A: the difference is ${AS_GOOD} pairedTest`]);
     const classes = comparisonInsights([ineffective(recordOnly('A')), ineffective(recordOnly('B'))], 'accuracy',
       CLASSES);
-    expect(classes[0].text, 'No model is clearly better than always answering \'x\'.');
+    expect(`${classes[0].text} ${classes[0].term}`,
+      'No model is clearly better than always answering \'x\'. meanModel');
+    const noClass = comparisonInsights([{...recordOnly('A'), quality: {...ineffectiveQuality('x'),
+      majorityClass: undefined}}], 'accuracy', CLASSES);
+    expect(noClass[0].text, 'No model is clearly better than always answering the same class.');
     const notAll = comparisonInsights([ineffective(recordOnly('A')), recordOnly('B')], 'accuracy', CLASSES);
-    expectArray(notAll.map((i) => i.text), ['A and B tie for first by Accuracy, but A is Ineffective.']);
+    expectArray(notAll.map((i) => i.text), ['A and B tie for first by Accuracy, but A is Ineffective.', NOT_TESTED]);
+    const threeTied = comparisonInsights(['A', 'B', 'C'].map((label) => ineffective(recordOnly(label))), 'accuracy',
+      CLASSES);
+    expect(threeTied.some((i) => i.text === 'A, B and C tie for first by Accuracy, but all are Ineffective.'), true,
+      threeTied.map((i) => i.text).join(' | '));
+    const otherRed = comparisonInsights([ineffective(recordOnly('A')), {...recordOnly('B'),
+      quality: {...ineffectiveQuality('x'), state: 'weak'}}], 'accuracy', CLASSES);
+    expect(otherRed.some((i) => i.text === 'A and B tie for first by Accuracy, but A is Ineffective.'), true,
+      otherRed.map((i) => i.text).join(' | '));
 
     const found = {...regressionModel('A', constantErrors(0.5)), origin: 'found' as const};
     const hand = regressionModel('B', constantErrors(1));
-    const selected = 'Found and tuned models may look better than they are.';
-    const selectedOf = (insights: Insight[]) => insights.find((i) => i.text === selected);
-    const mixed = comparisonInsights([found, hand], 'mae', REGRESSION);
-    expect(`${selectedOf(mixed)?.text}|${selectedOf(mixed)?.detail}`, `${selected}|undefined`);
-    const tested = comparisonInsights([{...found, metrics: {...found.metrics, test: {mae: 0.6}}}, hand], 'mae',
-      REGRESSION);
-    expect(selectedOf(tested)?.detail === undefined, true);
-    expect(selectedOf(comparisonInsights([found, {...hand, origin: 'tuned'}], 'mae', REGRESSION)) === undefined, true,
-      'the selection item without a hand model');
+    const selectedOf = (insights: Insight[]) => insights.find((i) => i.text.includes('came from Find or Tune'));
+    const mixed = selectedOf(comparisonInsights([found, hand], 'mae', REGRESSION));
+    expect(`${mixed?.text}|${mixed?.detail}|${mixed?.term}`, 'A came from Find or Tune and may score too high: it is ' +
+      'the best of several models tried on the same new data.|Quality allows for this; the ranking by MAE does not.|' +
+      'undefined');
+    expect(selectedOf(comparisonInsights([found, {...hand, origin: 'tuned'}], 'mae', REGRESSION))?.text,
+      'A and B came from Find or Tune and may score too high: each is the best of several models tried on the same ' +
+      'new data.');
+    expect(selectedOf(comparisonInsights([found], 'mae', REGRESSION)) !== undefined, true, 'a found model alone');
+    expect(selectedOf(comparisonInsights([hand], 'mae', REGRESSION)) === undefined, true, 'hand models only');
   });
 
   test('comparisonInsights: every model red, or Uncertain; a red or Suspicious leader; a usable one', async () => {
@@ -198,35 +248,48 @@ category('Model comparison', () => {
     const rated = (models: ComparedModel[], states: QualityState[], metric: PrimaryMetric = 'r2') =>
       models.map((m, i) => ({...m, quality: stateQuality(states[i], metric)}));
     const texts = (insights: Insight[]) => insights.map((i) => i.text);
+    const everyRed = 'Every model is rated Unreliable, Weak or Ineffective.';
     const red = comparisonInsights(rated([a, b, c], ['weak', 'ineffective', 'ineffective']), 'mae', REGRESSION);
-    expect(red[0].term, 'quality');
-    expect(red[0].detail === undefined, true);
-    expectArray(texts(red).slice(0, 3), ['No model is good enough to use.',
-      'Add informative features or try another method.', 'A ranks first by MAE, but it is Weak.']);
-    const found = rated([{...a, origin: 'found'}, {...b, origin: 'found'}], ['weak', 'weak']);
-    expect(texts(comparisonInsights(found, 'mae', REGRESSION))[1],
-      'Different methods did not help: add more informative features.');
+    expect(`${red[0].term} ${red[0].detail}`, `undefined ${HOVER}`);
+    expectArray(texts(red).slice(0, 3), [everyRed,
+      'No method did well on these features: add features that tell more about y.',
+      'A ranks first by MAE, but it is Weak.']);
+    const oneMethod = rated([a, {...b, method: a.method}], ['weak', 'weak']);
+    expect(texts(comparisonInsights(oneMethod, 'mae', REGRESSION))[1],
+      'Add features that tell more about y, or try another Method.');
     const classified = rated([recordOnly('A'), recordOnly('B')], ['weak', 'unreliable'], 'balancedAccuracy');
-    expect(texts(comparisonInsights(classified, 'accuracy', CLASSES))[0], 'No model is good enough to use.');
+    expect(texts(comparisonInsights(classified, 'accuracy', CLASSES))[0], everyRed);
     const unreliable = comparisonInsights(rated([a, b], ['unreliable', 'unreliable']), 'mae', REGRESSION);
-    expectArray(texts(unreliable).slice(0, 2), ['No model is good enough to use.',
-      'Add informative features or try another method.']);
-    expect(`${unreliable[0].term} ${unreliable[0].detail}`, 'quality undefined');
+    expectArray(texts(unreliable).slice(0, 2), [everyRed,
+      'No method did well on these features: add features that tell more about y.']);
     expect(texts(comparisonInsights(rated([a, b, c], ['weak', 'decent', 'reliable']), 'mae', REGRESSION))[0],
       'A ranks first by MAE, but it is Weak; B is Decent.');
     expect(texts(comparisonInsights(rated([a, b], ['suspicious', 'weak']), 'mae', REGRESSION))[0],
       'A ranks first by MAE, but its score may come from a leak.');
-    const causes: [Quality['rule'], string][] = [['fewRows', 'Too few rows'], ['notChecked', 'Not validated'],
-      ['rowsUnknown', 'Row count unknown'], ['constantTarget', 'Constant target']];
-    for (const [rule, cause] of causes) {
+    const causes: [Quality['rule'], string, string, string[]][] = [
+      ['fewRows', 'Too few rows', 'every model was measured on too few rows', ['Add rows to the table.']],
+      ['notChecked', 'Not validated', 'no model was checked on new data',
+        ['Train it again with Scheme set to K-fold or Hold-out.']],
+      ['rowsUnknown', 'Row count unknown', 'the saved models do not record how many rows of new data they were ' +
+        'measured on', ['Train it again to get a Quality.']],
+      ['constantTarget', 'Constant target', 'y has one value in all rows', []]];
+    for (const [rule, cause, text, action] of causes) {
       const uncertain = [a, b].map((m) => ({...m, quality: stateQuality('uncertain', 'r2', rule)}));
-      expectArray(texts(comparisonInsights(uncertain, 'mae', REGRESSION)).slice(0, 2),
-        [`No model can be judged: ${cause.toLowerCase()}.`, 'A ranks first by MAE.']);
+      expectArray(texts(comparisonInsights(uncertain, 'mae', REGRESSION)).slice(0, action.length + 2),
+        [`No model's quality can be rated: ${text}.`, ...action, 'A ranks first by MAE.']);
       expect(comparisonVerdict(uncertain)?.reason?.startsWith(`A: ${cause}:`), true, rule);
     }
+    const holdOut = [a, b].map((m) => ({...m, quality: stateQuality('uncertain', 'r2', 'fewRows'),
+      validation: {...validationOf(m), scheme: 'holdout' as const, folds: 1}}));
+    expect(texts(comparisonInsights(holdOut, 'mae', REGRESSION))[1], 'Set Scheme to K-fold, so that every row is ' +
+      'used for validation, or add rows to the table.');
+    const mixedRules = comparisonInsights([{...a, quality: stateQuality('uncertain', 'r2', 'fewRows')},
+      {...b, quality: stateQuality('uncertain', 'r2', 'notChecked')}], 'mae', REGRESSION);
+    expect(`${mixedRules[0].text}|${mixedRules[0].detail}|${mixedRules[1].text}`,
+      `No model's quality can be rated.|${HOVER}|A ranks first by MAE.`);
     const usable = comparisonInsights(rated([a, b], ['reliable', 'weak']), 'mae', REGRESSION);
     expect(texts(usable)[0], 'A ranks first by MAE.');
-    expect(texts(usable).includes('No model is good enough to use.'), false);
+    expect(texts(usable).includes(everyRed), false);
   });
 
   test('comparisonVerdict: the best state decides; amber names its model\'s reason', async () => {
@@ -259,7 +322,8 @@ category('Model comparison', () => {
       expect(verdictOf([[state, rule]])?.reason, `A: ${reason}`, rule);
     const red: Rated[] =[['weak'], ['ineffective', 'noGain'], ['unreliable', 'largeGap']];
     expect(line(red), 'bad|No good model|undefined');
-    expect(comparisonInsights(modelsOf(red), 'accuracy', CLASSES)[0]?.text, 'No model is good enough to use.');
+    expect(comparisonInsights(modelsOf(red), 'accuracy', CLASSES)[0]?.text,
+      'Every model is rated Unreliable, Weak or Ineffective.');
     expect(comparisonVerdict([...modelsOf([['decent']]), recordOnly('B')]) === undefined, true, 'a model without a ' +
       'quality');
     expect(comparisonVerdict([]) === undefined, true, 'no models');
@@ -268,17 +332,19 @@ category('Model comparison', () => {
   test('comparisonInsights: the leader by another metric only when both tests are significant', async () => {
     const steady = regressionModel('Steady', constantErrors(1));
     const spiky = regressionModel('Spiky', Array.from({length: 5}, () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 5]));
+    const both = 'Both differences are larger than the error of the measurement.';
+    const cost = 'Choose by what costs more: many small errors or a few large ones.';
     const byRmse = comparisonInsights([steady, spiky], 'rmse', REGRESSION);
-    const spikyLeads = byRmse.find((i) => i.text.startsWith('Spiky ranks first by MAE'));
-    expect(spikyLeads?.text, 'Spiky ranks first by MAE: its typical error is smaller, but its large errors weigh ' +
-      'more by RMSE.');
-    expect(spikyLeads?.term === 'pairedTest' && spikyLeads?.detail === undefined, true);
+    const spikyLeads = byRmse.find((i) => i.text.startsWith('Spiky is first by MAE'));
+    expect(`${spikyLeads?.text}|${spikyLeads?.detail}|${spikyLeads?.note}|${spikyLeads?.term}`, 'Spiky is first by ' +
+      `MAE but not by RMSE: its typical error is smaller, its largest errors are worse.|${both}|${cost}|undefined`);
     const byMae = comparisonInsights([spiky, steady], 'mae', REGRESSION);
-    expect(byMae.find((i) => i.text.startsWith('Steady ranks first by RMSE'))?.text, 'Steady ranks first by RMSE: ' +
-      'it makes fewer large errors, but its typical error is larger by MAE.');
+    const steadyLeads = byMae.find((i) => i.text.startsWith('Steady is first by RMSE'));
+    expect(`${steadyLeads?.text}|${steadyLeads?.note}`, 'Steady is first by RMSE but not by MAE: its largest errors ' +
+      `are smaller, its typical error is larger.|${cost}`);
     const mixed = regressionModel('Mixed', [...Array.from({length: 4}, () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 5]),
       Array.from({length: 10}, () => 2)]);
-    expect(comparisonInsights([steady, mixed], 'rmse', REGRESSION).some((i) => i.text.includes('ranks first by MAE:')),
+    expect(comparisonInsights([steady, mixed], 'rmse', REGRESSION).some((i) => i.text.includes('is first by MAE but')),
       false, 'item 4 with one significant test');
 
     for (const classes of [['a', 'b'], ['a', 'b', 'c']]) {
@@ -286,26 +352,33 @@ category('Model comparison', () => {
       const facts = {...CLASSES, isTwoClasses: isTwo};
       const labelled = classifierModel('Labels', classes, false);
       const ranking = classifierModel('Ranking', classes, true);
-      const insights = comparisonInsights([labelled, ranking], 'accuracy', facts);
-      expect(insights.find((i) => i.text.startsWith('Ranking ranks first by AUC-ROC'))?.text, 'Ranking ranks first ' +
-        'by AUC-ROC: it ranks the rows better by class probability, but its predicted labels score lower by Accuracy.',
-      classes.join());
+      const texts = comparisonInsights([labelled, ranking], 'accuracy', facts).map((i) => i.text);
+      const at = texts.indexOf('Ranking is first by AUC-ROC but not by Accuracy: its probabilities separate the ' +
+        'classes better, its predicted classes score lower.');
+      expect(at >= 0, true, `${classes.join()}: ${texts.join(' | ')}`);
+      expect(texts[at + 1] === 'A better Classification threshold may put Ranking first.', isTwo, classes.join());
     }
   });
 
   test('comparisonInsights: a minority class under 10%, named against the positive class', async () => {
     const facts = {...CLASSES, isTwoClasses: true};
-    const withRows = (positive: string): ComparedModel => {
+    const withRows = (positive: string, a = 4, averagePrecision?: number): ComparedModel => {
       const m = recordOnly('A');
-      return {...m, metrics: {...m.metrics, positiveClass: positive,
-        classRows: {train: {a: 4, b: 96}, validation: {a: 4, b: 96}}}};
+      return {...m, metrics: {...m.metrics, positiveClass: positive, validation: {...m.metrics.validation,
+        ...(averagePrecision === undefined ? {} : {averagePrecision})},
+      classRows: {train: {a, b: 100 - a}, validation: {a, b: 100 - a}}}};
     };
-    const minority = 'Minority class \'a\': 4% of the rows. ROC hides the false alarms per hit here; compare by ' +
-      'Average precision.';
-    const [negative] = comparisonInsights([withRows('b')], 'accuracy', facts).slice(1);
-    expect(`${negative?.text}|${negative?.detail}`, `${minority}|Average precision is of the positive class 'b'.`);
-    const [positive] = comparisonInsights([withRows('a')], 'accuracy', facts).slice(1);
-    expect(`${positive?.text}|${positive?.detail}`, `${minority}|undefined`);
+    const texts = (model: ComparedModel, metric: MetricId = 'accuracy') =>
+      comparisonInsights([model], metric, facts).slice(1).map((i) => i.text);
+    const rare = '\'a\' is rare: 4% of the new data.';
+    expectArray(texts(withRows('b')), [rare, 'The metrics of one class (Recall, Precision, Average precision) ' +
+      'describe \'b\', not the rare class.']);
+    expectArray(texts(withRows('a', 4, 0.3)), [rare, 'AUC-ROC can stay high while most rows predicted as \'a\' are ' +
+      'wrong: set Rank by to Average precision.']);
+    expectArray(texts(withRows('a', 4, 0.3), 'averagePrecision'), [rare]);
+    expectArray(texts(withRows('a')), [rare]);
+    expectArray(texts(withRows('a', 0.5)), ['\'a\' is rare: under 1% of the new data.']);
+    expectArray(texts(withRows('a', 10)), []);
   });
 
   test('canTest and pairedTest: two methods on iris 5-fold share their rows and give five paired folds', async () => {
@@ -668,7 +741,7 @@ category('UI: Model comparison', () => {
           await toggle(view, found);
           await toggle(view, hand);
           expect(comparisonOf(view).insights().some((i) =>
-            i.text === 'Found and tuned models may look better than they are.'), true,
+            i.text.startsWith(`${view.modelCards.nameOf(found)} came from Find or Tune`)), true,
           comparisonOf(view).insights().map((i) => i.text).join(' | '));
           const twin: SessionRun = {...found, number: view.runs.length + 100, search: undefined,
             settingsStatus: 'Default'};
@@ -692,8 +765,13 @@ category('UI: Model comparison', () => {
     }, {timeout: TIMEOUT * 2});
 });
 
-const REGRESSION = {task: 'regression' as const, isTwoClasses: false};
-const CLASSES = {task: 'classification' as const, isTwoClasses: false};
+const REGRESSION = {task: 'regression' as const, isTwoClasses: false, targetName: 'y'};
+const CLASSES = {task: 'classification' as const, isTwoClasses: false, targetName: 'c'};
+const AS_GOOD = 'within the error of the measurement.';
+const CHOOSE = 'Choose between them by speed or simplicity.';
+const NOT_TESTED = 'The differences between the models were not tested: that needs the same K-fold split, 5 or more ' +
+  'folds, for every model.';
+const HOVER = 'Hover a model\'s Quality in Compared models for its reason.';
 const NO_OPTIONS = {preprocessingInfo: [], postprocessingInfo: []};
 
 /** Five folds of ten rows, each error [error]. */

@@ -7,7 +7,7 @@ import {ClassValues, MetricValues} from '../metrics/metrics';
 import {findModelRow} from '../storage/model-store';
 import {evaluateModel, EvaluationResult, storedTrainingTable} from './evaluation';
 import {evaluationInsights, InsightText, insightText, QualityReport, qualityReportOf} from './insights';
-import {STORED_QUALITY_COLUMNS, storedQualityOf} from './stored-quality';
+import {STORED_QUALITY_COLUMNS, storedInsightContextOf, storedQualityOf} from './stored-quality';
 import {metricsRecordOf} from './train-model';
 
 /** The `model` columns an evaluation reads (the system columns come with any query). */
@@ -70,11 +70,13 @@ export async function runEvaluateModel(input: EvaluateModelInput, discovered?: E
     progress?.close();
   }
   const quality = storedQualityOf(row);
+  const context = storedInsightContextOf(row);
   const {positiveClass} = result;
   return {id: row.id, name: row.name, table: table.name, target: target.name, rowCount: result.rowCount,
     skippedRows: result.skippedRows, ...(positiveClass === undefined ? {} : {positiveClass}),
     metrics: {train: stored?.train ?? {}, validation: stored?.validation ?? {}, evaluation: result.values},
     ...(result.classes === undefined ? {} : {classes: result.classes}),
-    insights: evaluationInsights(result, quality, row.target_name).map(insightText),
-    quality: qualityReportOf(quality, row.target_name)};
+    insights: evaluationInsights({...result, rows: 'evaluation', targetName: row.target_name}, quality,
+      row.target_name, context).map(insightText),
+    quality: qualityReportOf(quality, row.target_name, context)};
 }

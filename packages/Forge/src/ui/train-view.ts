@@ -15,6 +15,7 @@ import {QUALITY_LABELS} from '../metrics/quality';
 import {_package} from '../package';
 import {missingColumnsOf, MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps, PreparedFeatures} from '../preparation/pipeline';
+import {predictsProbability} from '../preparation/preparation-options';
 import {DatasetFingerprint, datasetFingerprint, featuresHadGaps} from '../storage/dataset-fingerprint';
 import {datasetRefOf} from '../storage/dataset-ref';
 import {StorageChoice, TrainingRunRecord, trainingRunOf} from '../storage/model-fields';
@@ -165,7 +166,7 @@ export class TrainView extends DG.ViewBase {
     title: () => this.shownModel === undefined ? this.form.table.name :
       `${this.shownModel.method}: ${this.form.table.name}`,
     runsPanel: this.runsPanel, wrongPredictions: () => this.resultsPane.wrongPredictions,
-    shownRun: () => this.shownModel?.run,
+    shownRun: () => this.shownModel?.run, quality: (run) => this.modelCards.qualityOf(run),
     found: () => (this.foundSearch?.models.length ?? 0) > 1 ? this.foundSearch : undefined,
     foundCurrent: () => this.foundShown, restore: (run) => this.restoreRun(run)});
   /** The method and the **Training runs** row of the model whose result is shown, for the panes: set once its show
@@ -566,6 +567,8 @@ export class TrainView extends DG.ViewBase {
       table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput))];
     this.modelCards.clear();
     this.forgetFound();
+    // ui.empty kills the widgets under it: the Compared models grid, kept across forms, would never resize again.
+    this.modelCards.group.root.remove();
     ui.empty(this.formPane);
     // One form, so the labels of every group line up.
     const formRoot = ui.form([]);
@@ -2063,8 +2066,10 @@ export class TrainView extends DG.ViewBase {
       skippedRows: result.options.missingValues?.skippedRows ?? 0,
       keepsMissingValues: result.options.missingValues?.mode === 'keep' && featuresHadGaps(fingerprint),
       search: result.search, method: engine.name, threshold: result.options.binaryClassificationThreshold,
-      thresholdMetric: result.options.thresholdMetric,
+      thresholdMetric: result.options.thresholdMetric, predictProbability: predictsProbability(result.options),
       quality: runQualityOf(result.metrics, result.search)};
+    if (run !== undefined)
+      this.modelCards.setShownQuality(run, summary.quality);
     const positiveClass = result.metrics.positiveClass;
     this.results.setAttribute(SHOWN_RUN, runId);
     this.showing++;

@@ -476,14 +476,6 @@ export function aucOfProbabilities(actual: DG.Column, probabilities: ClassProbab
   return aucs.length === 0 ? undefined : aucs.reduce((sum, auc) => sum + auc, 0) / aucs.length;
 }
 
-/** The built-in tool's closeness of two values: within 0.1 when both are small (their mean magnitude below 1),
- * otherwise within 90% of that mean, so that only values several times apart differ (the statistics insight; the
- * quality works on the skill scale). */
-export function areValuesSimilar(a: number, b: number): boolean {
-  const mean = (Math.abs(a) + Math.abs(b)) / 2;
-  return mean < 1 ? Math.abs(a - b) <= 0.1 : Math.abs(a - b) / mean <= 0.9;
-}
-
 /** [value] with 3 decimals, `-` when there is none. */
 export function fixed(value: number | undefined): string {
   return value === undefined ? '-' : value.toFixed(3);

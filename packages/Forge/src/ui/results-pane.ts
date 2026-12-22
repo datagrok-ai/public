@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {onFrame} from '../preparation/shared-frame';
 import {evaluatedLine, Insight, qualityInsights, resultInsights} from '../training/insights';
+import {insightContextOf} from '../training/stored-quality';
 import {MetricsSummary, MetricsTable} from './metrics-table';
 import {reportError} from './report-error';
 import {comparisonHeights, comparisonLayout, INSIGHTS_MIN_WIDTH, PanelKey, resultKindOf, ResultsRow, resultsLayout}
@@ -186,8 +187,10 @@ export class ResultsPane {
       ui.empty(this.metricsHost);
       this.metricsHost.append(this.metricsTable.root);
     }
-    this.shownResult = {lines: ResultsPane.resultLines(summary, target), insights: resultInsights({values:
-      summary.evaluation?.values ?? summary.metrics.train, target, prediction, positiveClass})};
+    const values = summary.evaluation?.values ?? summary.metrics.validation;
+    const targetName = summary.targetName ?? target.name;
+    this.shownResult = {lines: ResultsPane.resultLines(summary, target),
+      insights: resultInsights({values, target, prediction, positiveClass, rows: data.rows, targetName})};
     this.fillInsights();
     const elements = await this.visualizeElements(data);
     if (version !== this.version) {
@@ -313,22 +316,20 @@ export class ResultsPane {
     this.dropMetricsTable();
   }
 
-  /** The insights, the quality's first, each with a plain tooltip: its term's lines without the title, in the normal
-   * text style, when it names one, else its numbers and, last and in grey, a pointer to the mounted panel it is about,
-   * as bullets (a lone one too). A viewer panel's insights also become the viewer's description. The panel shows only
-   * with a result. */
+  /** The insights, the quality's first, each with the plain tooltip of {@link tooltipOf}, as bullets (a lone one too).
+   * A viewer panel's insights also become the viewer's description. The panel shows only with a result. */
   private fillInsights(): void {
     ui.empty(this.insightsBody);
     const texts = new Set<string>();
     const shown = (this.comparisonInsights ?? [...(this.shownResult?.lines ?? []), ...this.dataInsights,
       ...(this.shownResult?.insights ?? [])]).filter(({text}) => !texts.has(text) && texts.add(text));
-    const elements = shown.map(({text, detail, items, panel, term}) => {
-      const element = ui.divText(text, 'forge-insight');
-      const pointer = panel !== undefined && this.mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [];
-      if (term !== undefined || detail !== undefined || items !== undefined || pointer.length > 0) {
-        ui.tooltip.bind(element, () => term !== undefined ? ui.divV(termLines(term).map((line) => ui.divText(line))) :
-          ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '').map((line) => ui.divText(line)),
-            ...ResultsPane.listOf(items ?? []), ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
+    const elements = shown.map((insight) => {
+      const element = ui.divText(insight.text, 'forge-insight');
+      const tooltip = ResultsPane.tooltipOf(insight, this.mounted);
+      if (tooltip !== undefined) {
+        ui.tooltip.bind(element, () => ui.divV([...tooltip.lines.map((line) => ui.divText(line)),
+          ...ResultsPane.listOf(tooltip.items),
+          ...tooltip.minor.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
       }
       return element;
     });
@@ -347,9 +348,22 @@ export class ResultsPane {
 
   /** A result's quality items (of the model's target) and, for an evaluation, the evaluated line. */
   private static resultLines(summary: MetricsSummary, target: DG.Column): Insight[] {
-    const line = summary.evaluation === undefined ? undefined : evaluatedLine(summary.evaluation.values, target);
-    return [...qualityInsights(summary.quality, summary.targetName ?? target.name),
+    const targetName = summary.targetName ?? target.name;
+    const line = summary.evaluation === undefined ? undefined :
+      evaluatedLine(summary.evaluation.values, target, summary.quality, targetName);
+    return [...qualityInsights(summary.quality, targetName, insightContextOf(summary)),
       ...(line === undefined ? [] : [line])];
+  }
+
+  /** The tooltip of [insight]: its term's lines without the title when it names one, else its detail lines; its items;
+   * then in grey its note and a pointer to the panel it is about, when [mounted]. Undefined when all are empty. */
+  static tooltipOf(insight: Insight, mounted: ReadonlySet<PanelKey>):
+    {lines: string[]; items: string[]; minor: string[]} | undefined {
+    const {term, detail, items = [], note, panel} = insight;
+    const lines = term !== undefined ? termLines(term) : (detail ?? '').split('\n').filter((line) => line !== '');
+    const minor = [...(note === undefined ? [] : [note]),
+      ...(panel !== undefined && mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [])];
+    return lines.length + items.length + minor.length === 0 ? undefined : {lines, items, minor};
   }
 
   /** One item as it is (a text as a line), two or more as bullets. */
@@ -358,11 +372,10 @@ export class ResultsPane {
       items.map((item) => typeof item === 'string' ? ui.divText(item) : item);
   }
 
-  /** A viewer's description: the insight [texts] about its panel as literal Markdown, joined by a space, then the
-   * [line] saying whose predictions it shows, as the next paragraph; '' without either. */
+  /** A viewer's description: the insight [texts] about its panel as literal Markdown, joined by a space (they name
+   * the rows), else the [line] saying whose predictions it shows; '' without either. */
   static descriptionOf(texts: string[], line: string | undefined): string {
-    const insights = texts.map((text) => ResultsPane.markdownText(text)).join(' ');
-    return [insights, line ?? ''].filter((part) => part !== '').join('\n\n');
+    return texts.length > 0 ? texts.map((text) => ResultsPane.markdownText(text)).join(' ') : line ?? '';
   }
 
   /** [text] as literal Markdown (a viewer's description is Markdown): no markup from the names in it. */

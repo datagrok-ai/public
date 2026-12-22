@@ -1,21 +1,18 @@
 import {distributions} from '@datagrok-libraries/sci-comp/src/stats';
 import {ModelTask} from '../generated/db';
 import {METRIC_LABELS, MetricId, roundTo3} from '../metrics/metrics';
-import {percentDown, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, QualityState} from '../metrics/quality';
-import {Insight} from './insights';
+import {percentText, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, QualityState} from '../metrics/quality';
+import {Insight, ModelOrigin, uncertainAction} from './insights';
 import {evaluatedRowsOf, foldMetricsOf, KeptValidation} from './kept-validation';
 import {compareRanked, directionOf} from './search';
 import {MetricsRecord} from './train-model';
-
-/** How a model's settings came: found by the best model search, tuned, or set by hand. */
-export type ModelOrigin = 'found' | 'tuned' | 'hand';
 
 /** A model of a comparison, as the comparison's logic reads it. */
 export interface ComparedModel { label: string; method: string; origin: ModelOrigin; metrics: MetricsRecord;
   quality?: Quality; validation?: KeptValidation; holdOutRows?: number }
 
-/** The data the compared models learned from: the task and whether the target has two classes. */
-export interface ComparisonFacts { task: ModelTask; isTwoClasses: boolean }
+/** The data the compared models learned from: the task, whether the target has two classes, and the target's name. */
+export interface ComparisonFacts { task: ModelTask; isTwoClasses: boolean; targetName: string }
 
 /** The verdict on the compared models from the best quality state among them: its colour, its text and, amber only,
  * `<Model>: <reason>` of the model it is about. */
@@ -31,8 +28,9 @@ const MINORITY_SHARE = 0.1;
 const LABEL_METRICS: readonly MetricId[] = ['accuracy', 'f1', 'balancedAccuracy', 'mcc'];
 const MAE_PAIRED: readonly MetricId[] = ['rmse', 'mse', 'r2'];
 const SHOWN_NAMES = 2;
-const DIFFERENT_ROWS = 'Models used different rows: compare with care.';
-const SELECTED_MODELS = 'Found and tuned models may look better than they are.';
+const HOVER_QUALITY = 'Hover a model\'s Quality in Compared models for its reason.';
+const BOTH_SIGNIFICANT = 'Both differences are larger than the error of the measurement.';
+const ERROR_COST = 'Choose by what costs more: many small errors or a few large ones.';
 /** The states of a model good enough to use. */
 const USABLE_STATES: ReadonlySet<QualityState> = new Set(['overtrained', 'decent', 'reliable']);
 const isRed = (state: QualityState) => QUALITY_COLORS[state] === 'bad';
@@ -129,8 +127,8 @@ const valueOf = (m: ComparedModel, metric: MetricId) => m.metrics.validation[met
 
 /** The insights of comparing [models] (ranked by [metric], the first the best): the states of the set, when every
  * model is red or Uncertain; the first model, with its state when it is red or Suspicious; under a paired test, the
- * ones not clearly worse, or else the clearly worse ones, as an item of their own with the test's term; different
- * rows; selected models; the leader by another metric when both paired tests are significant; a minority class under
+ * ones that may be as good and the clearly worse ones, else that the differences were not tested; different rows and
+ * models from Find or Tune; the leader by another metric when both paired tests are significant; a rare class under
  * 10% for two classes. */
 export function comparisonInsights(models: ComparedModel[], metric: MetricId, facts: ComparisonFacts): Insight[] {
   const first = models[0];
@@ -138,8 +136,8 @@ export function comparisonInsights(models: ComparedModel[], metric: MetricId, fa
     return [];
   const isTestable = canTest(models);
   return [...stateInsights(models, facts), ...firstInsights(models, metric, isTestable),
-    ...comparabilityInsights(models), ...otherLeaderInsight(models, metric, facts, isTestable),
-    ...minorityInsight(first, facts)];
+    ...comparabilityInsights(models, metric), ...otherLeaderInsight(models, metric, facts, isTestable),
+    ...minorityInsight(first, metric, models, facts)];
 }
 
 /** The verdict on [models] (ranked, the first the best): green when any model is green, else amber when any is, else
@@ -166,7 +164,8 @@ export function comparisonVerdict(models: ComparedModel[]): ComparisonVerdict | 
 }
 
 /** Item 1: the first model, or the ones tied with it at three decimals, with {@link leadNote}; under a test, then the
- * models not clearly worse, or else the clearly worse ones, with the test's term. */
+ * models that may be as good (with what to choose by while the first is usable) and the clearly worse ones, each with
+ * the test's term; without one, for two models or more, that the differences were not tested. */
 function firstInsights(models: ComparedModel[], metric: MetricId, isTestable: boolean): Insight[] {
   const first = models[0];
   const label = METRIC_LABELS[metric];
@@ -175,10 +174,12 @@ function firstInsights(models: ComparedModel[], metric: MetricId, isTestable: bo
     models.filter((m) => valueOf(m, metric) !== undefined && roundTo3(valueOf(m, metric) ?? 0) === roundTo3(top));
   const isTied = tied.length > 1;
   const lead = `${isTied ? `${namesOf(tied.map((m) => m.label))} tie for first by ${label}` :
-    `${first.label} ranks first by ${label}`}${leadNote(models, isTied)}.`;
+    `${first.label} ranks first by ${label}`}${leadNote(models, tied)}.`;
   const firstValidation = first.validation;
-  if (!isTestable || firstValidation === undefined)
-    return [{text: lead}];
+  if (!isTestable || firstValidation === undefined) {
+    return [{text: lead}, ...(models.length < 2 ? [] : [{text: 'The differences between the models were not tested: ' +
+      'that needs the same K-fold split, 5 or more folds, for every model.'}])];
+  }
   const notWorse: string[] = [];
   const worse: string[] = [];
   for (const m of models.slice(1)) {
@@ -186,20 +187,26 @@ function firstInsights(models: ComparedModel[], metric: MetricId, isTestable: bo
     if (test !== undefined)
       (test.isNotClearlyWorse ? notWorse : worse).push(m.label);
   }
-  if (notWorse.length === 0) {
-    return [{text: lead}, ...(worse.length === 0 ? [] : [{text: `${namesOf(worse)} ${worse.length === 1 ? 'is' :
-      'are'} clearly worse than ${first.label}.`, term: 'pairedTest' as const}])];
+  const insights: Insight[] = [{text: lead}];
+  if (notWorse.length > 0) {
+    insights.push({text: `${namesOf(notWorse)} may be as good as ${first.label}: the ` +
+      `difference${notWorse.length > 1 ? 's are' : ' is'} within the error of the measurement.`, term: 'pairedTest'});
+    if (first.quality !== undefined && USABLE_STATES.has(first.quality.state))
+      insights.push({text: 'Choose between them by speed or simplicity.'});
   }
-  const verb = notWorse.length === 1 ? 'is' : 'are';
-  return [{text: lead}, {text: `${namesOf(notWorse)} ${verb} not clearly worse than ${first.label}.`,
-    term: 'pairedTest'}];
+  if (worse.length > 0) {
+    insights.push({text: `${namesOf(worse)} ${worse.length === 1 ? 'is' : 'are'} clearly worse than ${first.label}: ` +
+      'by more than the error of the measurement.', term: 'pairedTest'});
+  }
+  return insights;
 }
 
 /** The first model's state after the lead: `, but it is <State>` when it is red (then `; <B> is <State>` of the
- * first usable model, if any), `, but its score may come from a leak` when it is Suspicious; '' otherwise. [isTied]
- * names it instead of `it`. */
-function leadNote(models: ComparedModel[], isTied: boolean): string {
+ * first usable model, if any), `, but its score may come from a leak` when it is Suspicious; '' otherwise. Models
+ * [tied] for first name it instead of `it`, or read `both are` / `all are` when every one has the same red state. */
+function leadNote(models: ComparedModel[], tied: ComparedModel[]): string {
   const first = models[0];
+  const isTied = tied.length > 1;
   const state = first.quality?.state;
   if (state === 'suspicious')
     return `, but ${isTied ? `${first.label}'s` : 'its'} score may come from a leak`;
@@ -207,68 +214,103 @@ function leadNote(models: ComparedModel[], isTied: boolean): string {
     return '';
   const usable = models.find((m) => m.quality !== undefined && USABLE_STATES.has(m.quality.state));
   const other = usable?.quality === undefined ? '' : `; ${usable.label} is ${QUALITY_LABELS[usable.quality.state]}`;
-  return `, but ${isTied ? first.label : 'it'} is ${QUALITY_LABELS[state]}${other}`;
+  const subject = !isTied ? 'it is' : tied.every((m) => m.quality?.state === state) ?
+    `${tied.length === 2 ? 'both' : 'all'} are` : `${first.label} is`;
+  return `, but ${subject} ${QUALITY_LABELS[state]}${other}`;
 }
 
-/** The items before the ranking when every model has a state: every one Uncertain, named by the first model's cause,
- * or every one red (the red items, then what to do); none otherwise. */
+/** The items before the ranking when every model has a state: every one Uncertain (the cause when they share one,
+ * then its action by the scheme they share), or every one red (the red items, then what to do: other methods, or
+ * features when several methods failed); none otherwise. */
 function stateInsights(models: ComparedModel[], facts: ComparisonFacts): Insight[] {
   const qualities = models.flatMap((m) => m.quality === undefined ? [] : [m.quality]);
-  const lead = models[0].quality;
-  if (lead === undefined || qualities.length < models.length)
+  if (models[0].quality === undefined || qualities.length < models.length)
     return [];
+  const t = facts.targetName;
   if (qualities.every((q) => q.state === 'uncertain')) {
-    const cause = AMBER_REASONS[lead.rule]?.cause;
-    return [{text: cause === undefined ? 'No model can be judged.' :
-      `No model can be judged: ${cause.toLowerCase()}.`}];
+    const rules = new Set(qualities.map((q) => q.rule));
+    const [rule] = rules;
+    if (rules.size > 1)
+      return [{text: 'No model\'s quality can be rated.', detail: HOVER_QUALITY}];
+    const causes: Partial<Record<Quality['rule'], string>> = {fewRows: 'every model was measured on too few rows',
+      notChecked: 'no model was checked on new data',
+      rowsUnknown: 'the saved models do not record how many rows of new data they were measured on',
+      constantTarget: `${t} has one value in all rows`};
+    const cause = causes[rule];
+    const schemes = new Set(models.map((m) => m.validation?.scheme));
+    return [{text: cause === undefined ? 'No model\'s quality can be rated.' :
+      `No model's quality can be rated: ${cause}.`},
+    ...uncertainAction(rule, schemes.size === 1 ? [...schemes][0] : undefined)];
   }
   if (!qualities.every((q) => isRed(q.state)))
     return [];
-  const isSearch = models.some((m) => m.origin === 'found') && new Set(models.map((m) => m.method)).size > 1;
-  return [...redInsights(models, qualities, facts), {text: isSearch ?
-    'Different methods did not help: add more informative features.' :
-    'Add informative features or try another method.'}];
+  return [...redInsights(models, qualities, facts), {text: new Set(models.map((m) => m.method)).size > 1 ?
+    `No method did well on these features: add features that tell more about ${t}.` :
+    `Add features that tell more about ${t}, or try another Method.`}];
 }
 
-/** Every model red: no better than a naive guess when all are Ineffective, else `No model is good enough to use.`. */
+/** Every model red: none clearly better than the constant answer, and none could use the features, when all are
+ * Ineffective; else that every model is rated red. */
 function redInsights(models: ComparedModel[], qualities: Quality[], facts: ComparisonFacts): Insight[] {
-  if (qualities.every((q) => q.state === 'ineffective'))
-    return [noGainInsight(models, facts), {text: 'No model found a usable signal in these features.'}];
-  return [{text: 'No model is good enough to use.', term: 'quality'}];
+  if (qualities.every((q) => q.state === 'ineffective')) {
+    return [noGainInsight(models, facts),
+      {text: `None of these models could use these features to predict ${facts.targetName}.`}];
+  }
+  return [{text: 'Every model is rated Unreliable, Weak or Ineffective.', detail: HOVER_QUALITY}];
 }
 
-/** No model clearly better than always predicting the average, always answering the majority class, or a naive
- * guess without one. */
+/** No model clearly better than always predicting the average, always answering the majority class, or always
+ * answering the same class without one. */
 function noGainInsight(models: ComparedModel[], facts: ComparisonFacts): Insight {
   if (facts.task === 'regression')
     return {text: 'No model is clearly better than always predicting the average.', term: 'meanModel'};
   const majority = models[0].quality?.majorityClass ?? models[0].metrics.majorityClass;
-  return {text: `No model is clearly better than ${majority === undefined ? 'a naive guess' :
-    `always answering '${majority}'`}.`};
+  return {text: `No model is clearly better than ${majority === undefined ? 'always answering the same class' :
+    `always answering '${majority}'`}.`, term: 'meanModel'};
 }
 
-/** Item 3: different row sets, then found or tuned models next to hand-trained ones, an item each. */
-function comparabilityInsights(models: ComparedModel[]): Insight[] {
-  const selected = models.filter((m) => m.origin !== 'hand').length;
-  return [...(rowSetsDiffer(models) ? [{text: DIFFERENT_ROWS}] : []),
-    ...(selected > 0 && selected < models.length ? [{text: SELECTED_MODELS}] : [])];
+/** Item 3: the models checked on other rows than the first, with what to do and what makes the rows differ; then the
+ * models from Find or Tune, whose score the ranking by [metric] takes as it is. */
+function comparabilityInsights(models: ComparedModel[], metric: MetricId): Insight[] {
+  const [first] = models;
+  const base = first.validation;
+  const others = base === undefined ? [] : models.filter((m) => m.validation !== undefined &&
+    !sameArrays(evaluatedRowsOf(m.validation).tableRows, evaluatedRowsOf(base).tableRows));
+  const selected = models.filter((m) => m.origin !== 'hand').map((m) => m.label);
+  const insights: Insight[] = [];
+  if (others.length > 0) {
+    insights.push({text: `${namesOf(others.map((m) => m.label))} ${others.length === 1 ? 'was' : 'were'} checked on ` +
+      `other rows than ${first.label}, so a higher score may come from easier rows.`,
+    detail: 'The rows differ when one of these differs:', items: ['the table or its skipped rows',
+      'the Scheme, the Hold-out fraction or the Split seed', 'the origin: Find and Tune set test rows aside']},
+    {text: 'To compare them, train them again on the same table with the same Scheme and Split seed.'});
+  }
+  if (selected.length > 0) {
+    insights.push({text: `${namesOf(selected)} came from Find or Tune and may score too high: ` +
+      `${selected.length === 1 ? 'it is' : 'each is'} the best of several models tried on the same new data.`,
+    detail: `Quality allows for this; the ranking by ${METRIC_LABELS[metric]} does not.`});
+  }
+  return insights;
 }
 
-/** The metric item 4 sets against [metric] and the text of its leader, by [task]; none for another metric. */
-function otherMetricOf(metric: MetricId, task: ModelTask): {other: MetricId; text: (leader: string) => string} |
-  undefined {
+/** The metric item 4 sets against [metric] and the items of its leader, by the task of [facts]; none for another
+ * metric. */
+function otherMetricOf(metric: MetricId, facts: ComparisonFacts):
+  {other: MetricId; items: (leader: string) => Insight[]} | undefined {
   const label = METRIC_LABELS[metric];
+  const {task} = facts;
   if (task === 'classification' && LABEL_METRICS.includes(metric)) {
-    return {other: 'auc', text: (l) => `${l} ranks first by AUC-ROC: it ranks the rows better by class probability, ` +
-      `but its predicted labels score lower by ${label}.`};
+    return {other: 'auc', items: (l) => [{text: `${l} is first by AUC-ROC but not by ${label}: its probabilities ` +
+      'separate the classes better, its predicted classes score lower.', detail: BOTH_SIGNIFICANT},
+    ...(facts.isTwoClasses ? [{text: `A better Classification threshold may put ${l} first.`}] : [])]};
   }
   if (task === 'regression' && MAE_PAIRED.includes(metric)) {
-    return {other: 'mae', text: (l) => `${l} ranks first by MAE: its typical error is smaller, but its large errors ` +
-      `weigh more by ${label}.`};
+    return {other: 'mae', items: (l) => [{text: `${l} is first by MAE but not by ${label}: its typical error is ` +
+      'smaller, its largest errors are worse.', detail: BOTH_SIGNIFICANT, note: ERROR_COST}]};
   }
   if (task === 'regression' && metric === 'mae') {
-    return {other: 'rmse', text: (l) => `${l} ranks first by RMSE: it makes fewer large errors, but its typical ` +
-      'error is larger by MAE.'};
+    return {other: 'rmse', items: (l) => [{text: `${l} is first by RMSE but not by MAE: its largest errors are ` +
+      'smaller, its typical error is larger.', detail: BOTH_SIGNIFICANT, note: ERROR_COST}]};
   }
   return undefined;
 }
@@ -277,7 +319,7 @@ function otherMetricOf(metric: MetricId, task: ModelTask): {other: MetricId; tex
  * by [metric], both significantly. */
 function otherLeaderInsight(models: ComparedModel[], metric: MetricId, facts: ComparisonFacts, isTestable: boolean):
   Insight[] {
-  const pair = otherMetricOf(metric, facts.task);
+  const pair = otherMetricOf(metric, facts);
   const first = models[0];
   if (pair === undefined || !isTestable || first.validation === undefined)
     return [];
@@ -291,11 +333,14 @@ function otherLeaderInsight(models: ComparedModel[], metric: MetricId, facts: Co
   const byMetric = pairedTest(first.validation, leader.validation, metric);
   if (byOther === undefined || byMetric === undefined || byOther.isNotClearlyWorse || byMetric.isNotClearlyWorse)
     return [];
-  return [{text: pair.text(leader.label), term: 'pairedTest'}];
+  return pair.items(leader.label);
 }
 
-/** Item 5: the smaller of two classes under 10% of the first model's evaluated rows. */
-function minorityInsight(first: ComparedModel, facts: ComparisonFacts): Insight[] {
+/** Item 5: the smaller of two classes under 10% of the first model's evaluated rows; then, when it is the positive
+ * class, to rank by Average precision (unless [metric] is it or no model has it), else that the metrics of one class
+ * describe the other class. */
+function minorityInsight(first: ComparedModel, metric: MetricId, models: ComparedModel[], facts: ComparisonFacts):
+  Insight[] {
   if (!facts.isTwoClasses)
     return [];
   const counts = classRowsOf(first);
@@ -307,10 +352,13 @@ function minorityInsight(first: ComparedModel, facts: ComparisonFacts): Insight[
   if (share >= MINORITY_SHARE)
     return [];
   const positive = first.validation?.positiveClass ?? first.metrics.positiveClass;
-  return [{text: `Minority class '${minority}': ${percentDown(share)}% of the rows. ROC hides the false alarms per ` +
-    'hit here; compare by Average precision.',
-  ...(positive === undefined || positive === minority ? {} :
-    {detail: `Average precision is of the positive class '${positive}'.`})}];
+  const isRanked = positive === minority && metric !== 'averagePrecision' &&
+    models.some((m) => valueOf(m, 'averagePrecision') !== undefined);
+  const next: Insight[] = isRanked ? [{text: `AUC-ROC can stay high while most rows predicted as '${minority}' are ` +
+    'wrong: set Rank by to Average precision.'}] : positive !== undefined && positive !== minority ?
+    [{text: `The metrics of one class (Recall, Precision, Average precision) describe '${positive}', not the rare ` +
+      'class.'}] : [];
+  return [{text: `'${minority}' is rare: ${percentText(share)} of the new data.`}, ...next];
 }
 
 /** The evaluated rows of each class of [model]: from its kept validation, else its record's. */
