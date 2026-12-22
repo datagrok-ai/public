@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2963: Fixed a flow with an unconnected output failing to run with "is not defined"
+* core#2963: Fixed a flow with an unconnected output failing to run with "is not defined" and its dashboard not opening
 
 ## 1.0.5 (2026-12-15)
 
