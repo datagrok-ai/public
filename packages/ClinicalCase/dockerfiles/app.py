@@ -21,6 +21,8 @@ CORE_BINARY = Path(os.environ.get("CORE_BINARY", "/app/core"))
 DEFAULT_TIMEOUT = int(os.environ.get("CORE_TIMEOUT_SECONDS", "1800"))
 DATASETS_ROOT = Path(os.environ.get("DATASETS_ROOT", "/app/datasets"))
 LOCKS_ROOT = Path(os.environ.get("DATASETS_LOCKS_ROOT", "/tmp/datasets_locks"))
+# Dataset formats CORE reads besides CSV; JSON is left out, as study folders keep their own JSON files
+CORE_NON_CSV_FORMATS = {".xpt", ".ndjson", ".xlsx", ".parquet"}
 DATASETS_ROOT.mkdir(parents=True, exist_ok=True)
 LOCKS_ROOT.mkdir(parents=True, exist_ok=True)
 
@@ -125,8 +127,6 @@ def _is_number(value: str) -> bool:
 
 
 def _csv_variables(csv_file: Path) -> List[List[object]]:
-    """Describes each column of a domain CSV as a _variables.csv row: Num when every value is a
-    number, Char otherwise, with the length of its longest value (8 for Num, as in SAS)."""
     with open(csv_file, newline="", encoding="utf-8") as f:
         reader = csv.reader(f)
         names = next(reader, [])
@@ -137,22 +137,20 @@ def _csv_variables(csv_file: Path) -> List[List[object]]:
                 if value:
                     numeric[i] = numeric[i] and _is_number(value)
                     lengths[i] = max(lengths[i], len(value.encode("utf-8")))
+    # SAS stores numbers in 8 bytes
     return [[csv_file.stem, name, name, "Num" if numeric[i] else "Char", 8 if numeric[i] else lengths[i]]
             for i, name in enumerate(names)]
 
 
 def _stage_csv_study(data_dir: Path, staging_dir: Path) -> bool:
-    """Links a CSV study into staging_dir with the metadata CORE requires of CSV data.
-
-    CORE reads CSV datasets only with _datasets.csv (Filename, Label) and _variables.csv
-    (dataset, variable, label, type, length) beside them, and exits with code 2 without them.
-    Datagrok studies are plain domain CSVs without labels, so datasets and variables are labeled
-    with their names and variable types and lengths are taken from the data.
-    Returns False, staging nothing, for studies that are not CSV or carry their own _datasets.csv.
-    """
+    # CORE reads CSV data only with _datasets.csv and _variables.csv beside it; our CSVs lack labels: names stand in
     csv_files = sorted(p for p in data_dir.iterdir() if p.is_file() and p.suffix.lower() == ".csv")
     if not csv_files or any(p.name.lower() == "_datasets.csv" for p in csv_files):
         return False
+    other_datasets = [p.name for p in data_dir.iterdir() if p.is_file() and p.suffix.lower() in CORE_NON_CSV_FORMATS]
+    if other_datasets:
+        raise RuntimeError(f"The study mixes CSV and other dataset files ({', '.join(sorted(other_datasets))}): "
+                           "CDISC CORE validates one format at a time.")
     for csv_file in csv_files:
         (staging_dir / csv_file.name).symlink_to(csv_file.resolve())
     with open(staging_dir / "_datasets.csv", "w", newline="", encoding="utf-8") as f:
@@ -165,6 +163,7 @@ def _stage_csv_study(data_dir: Path, staging_dir: Path) -> bool:
         for csv_file in csv_files:
             writer.writerows(_csv_variables(csv_file))
     return True
+
 
 #name: Run CDISC CORE Validation
 #input: string standard
