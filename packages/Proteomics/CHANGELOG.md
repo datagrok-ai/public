@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#2407: Volcano, enrichment, Compare All Conditions: Read only the categories they need instead of creating every distinct string
+* core#2407: Detectors: The protein ID detector reads the 20 rows it checks, not the whole column
 * [public#5022](https://github.com/datagrok-ai/public/issues/5022): Volcano: Fixed proteins labeled with the wrong group ("Enriched in A" for proteins higher in B) in the demo and when the comparison put group 2 on top; the MA plot now subtracts in the same direction
 * [public#5024](https://github.com/datagrok-ai/public/issues/5024): Volcano, QC: Labeled the threshold lines in plain text ("log2FC = 1", "Q-value = 0.05", "M = 0") instead of their formulas
 * [public#5023](https://github.com/datagrok-ai/public/issues/5023): UniProt panel: Fixed group labels overlapping under the Per-Group Quantities bars

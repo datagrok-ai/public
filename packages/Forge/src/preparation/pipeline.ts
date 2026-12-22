@@ -4,6 +4,7 @@ import {BestThresholdMetric, ClassProbabilities, classesOf, isAtThreshold, proba
 import {BINARY_CLASSIFICATION, CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, ONE_HOT, PreparationOptions,
   SKIP_UNIQUE_CATEGORIES} from './preparation-options';
 import {isSemTypeFeature} from './semtype-feature';
+import {categoryIndex} from '../string-categories';
 
 /** The preparation steps chosen for a training, applied after the missing values are handled. With
  * [thresholdMetric], the threshold of two classes is the one that maximizes it on the out-of-fold probabilities
@@ -175,7 +176,7 @@ function oneHotEncoded(columns: DG.Column[], recorded?: {[column: string]: strin
     const codes: ArrayLike<number | string> = isText ? col.getRawData().subarray(0, col.length) :
       Array.from({length: col.length}, (_, i) => col.isNone(i) ? '' : String(col.get(i)));
     for (const category of recorded !== undefined ? recorded[col.name] : col.categories) {
-      const code = isText ? col.categories.indexOf(category) : category;
+      const code = isText ? categoryIndex(col, category) : category;
       encoded.push(DG.Column.fromInt32Array(`${col.name}=${category}`,
         Int32Array.from(codes, (value) => value === code ? 1 : 0)));
     }

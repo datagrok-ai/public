@@ -6,6 +6,7 @@ import {ACT_TRT_ARM, AGE, AGETXT, COL_HAS_ERRORS_POSTFIX, DEATH_DATE, ERRORS_POS
   ETHNIC, HAS_VALIDATION_ERRORS_COL, PLANNED_TRT_ARM, RACE, SEX, SPECIES, SUBJ_REF_ENDT,
   SUBJ_REF_STDT, SUBJECT_ID, VIOLATED_RULES_COL} from '../constants/columns-constants';
 import {studies} from './app-utils';
+import {categoryCount} from './string-categories';
 
 export function updateDivInnerHTML(div: HTMLElement, content: any) {
   div.innerHTML = '';
@@ -90,7 +91,7 @@ export function addDomainFilters(tv: DG.TableView, studyId: string): DG.FilterGr
       const col = studies[studyId].domains.dm.col(colName);
       if (studies[studyId].domains.dm.col(colName)) {
         //keep only filters containing more than one category
-        if (col.type === DG.TYPE.STRING && col.categories.length === 1)
+        if (col.type === DG.TYPE.STRING && categoryCount(col) === 1)
           continue;
         const filterType = [DG.TYPE.INT, DG.TYPE.FLOAT].includes(col.type as DG.TYPE) ? DG.FILTER_TYPE.HISTOGRAM :
           col.type === DG.TYPE.BOOL ? DG.FILTER_TYPE.BOOL_COLUMNS : DG.FILTER_TYPE.CATEGORICAL;

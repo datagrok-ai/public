@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: Grid: The deleted-rows step looked up the "None" category without creating every distinct string
 * core#2657: Calculated Columns: no longer stops with "Cannot set properties of undefined (setting 'expanded')" when the Formula pane comes in after the column header click
 * core#2568: Activity Cliffs, R-Groups Analysis: Fixed the steps that watch the Context Panel stopping with "parameter 1 is not of type 'Node'" when the learner had closed it
 * core#2575: Tutorials: Closing a tutorial mid-step no longer throws "Cannot read properties of undefined"

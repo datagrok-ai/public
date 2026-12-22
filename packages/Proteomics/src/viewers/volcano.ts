@@ -15,6 +15,7 @@ import {
   LOCATION_COLORS,
   ProgressCb,
 } from '../analysis/subcellular-location';
+import {categoryReader} from '../utils/string-categories';
 
 /** -log10 of the smallest representable positive double, used as a sentinel for
  * p-values that underflow to literal 0 (e.g. from t-test extreme inputs).
@@ -329,17 +330,18 @@ export function readVolcanoThresholds(df: DG.DataFrame): {fcThreshold: number; p
  * "several", so this stays cheap even with no filter applied. */
 function distinctFilteredValues(df: DG.DataFrame, col: DG.Column, limit: number): string[] {
   if (col.type !== DG.COLUMN_TYPE.STRING) return [];
-  const cats = col.categories;
   const raw = col.getRawData();
-  const seen = new Uint8Array(cats.length);
+  const categories = categoryReader(col);
+  const seen = new Uint8Array(categories.count);
   const out: string[] = [];
   const filtered = df.filter.getSelectedIndexes();
   for (let k = 0; k < filtered.length; k++) {
     const c = raw[filtered[k]];
     if (seen[c]) continue;
     seen[c] = 1;
-    if (cats[c]) {
-      out.push(cats[c]);
+    const value = categories.get(c);
+    if (value) {
+      out.push(value);
       if (out.length >= limit) break;
     }
   }

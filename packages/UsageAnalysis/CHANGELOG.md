@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: AI usage, Benchmarks dashboard: Looked up the chat of a turn and counted the builds without creating every distinct string
 * [public#4994](https://github.com/datagrok-ai/public/issues/4994): Installation time and Execution time subviews are not restored by F5 or a link
 * [public#4987](https://github.com/datagrok-ai/public/issues/4987): Log and Errors filter panels get another set of filters on every Apply
 * core#2373: BDD: Updated the Projects features for the redesigned Save project dialog (include checkboxes, Live | Snapshot, editable creation script, dependencies, copy-link icon)

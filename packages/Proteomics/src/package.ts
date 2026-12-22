@@ -51,6 +51,7 @@ import {ChoiceInput, NumberInput, Form} from '@datagrok-libraries/u2';
 import {buildProteomicsRibbonMenu} from './menu';
 import {runProteomicsDemo} from './demo/proteomics-demo';
 import {runEnrichmentDemo} from './demo/enrichment-demo';
+import {categoryCount} from './utils/string-categories';
 
 export const _package = new DG.Package();
 export * from './package.g';
@@ -544,7 +545,8 @@ export class PackageFunctions {
     if (!requireSampleLevelData(df, 'Compare All Conditions')) return;
     showAllComparisonsDialog(df, (result) => {
       autoDetectOrganism(result);
-      const comparisons = result.col('Comparison (group1/group2)')?.categories.length ?? 0;
+      const comparisonCol = result.col('Comparison (group1/group2)');
+      const comparisons = comparisonCol ? categoryCount(comparisonCol) : 0;
       openCandidatesAnalysisView(result, `Computed ${comparisons} comparisons with Spectronaut's t-test`);
     });
   }

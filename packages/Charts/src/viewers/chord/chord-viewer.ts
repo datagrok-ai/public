@@ -12,6 +12,7 @@ import {MessageHandler, RenderSignals, subscribeToColumnRemoval, unsubscribeAll}
 import {chordStatus} from './chord-status';
 
 import '../../../css/chord-viewer.css';
+import {categoryCount} from '../../utils/string-categories';
 
 
 @grok.decorators.viewer({
@@ -130,7 +131,8 @@ export class ChordViewer extends DG.JsViewer {
 
   strColumnNames(): string[] {
     return this.dataFrame.columns.toList().filter((col) => col.type === 'string')
-      .sort((a, b) => a.categories.length - b.categories.length).map((col) => col.name);
+      .sort((a, b) => categoryCount(a) - categoryCount(b))
+      .map((col) => col.name);
   }
 
   numColumnNames(): string[] {
@@ -431,7 +433,8 @@ export class ChordViewer extends DG.JsViewer {
       this._showErrorMessage('Data of a non-string type cannot be plotted.');
       return;
     }
-    if (this.fromColumn!.categories.length * this.toColumn!.categories.length > this.maxLinkNumber!) {
+    const linkCount = categoryCount(this.fromColumn!) * categoryCount(this.toColumn!);
+    if (linkCount > this.maxLinkNumber!) {
       this._showErrorMessage('Too many categories to render.');
       return;
     }

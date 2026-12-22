@@ -1,5 +1,9 @@
 # compute-utils changelog
 
+## v.next
+
+* core#2407: History: Counted the categories of the metadata columns without creating their strings; without `DG.StringColumn` (older platforms, virtual columns) as before
+
 ## 1.49.0 (2026-12-15)
 
 * Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods from sci-comp next to Nelder-Mead, in the view, in workers and in Diff Studio's workers

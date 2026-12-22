@@ -13,6 +13,7 @@ import {twoSampleTTest, TwoSampleTTest, TTestMethod} from './ttest-tools';
 import {
   CONCLUSION_COL_NAME, CONCLUSION_HEADER_TOOLTIP, conclusionColumn, styleConclusionColumn,
 } from '../group-comparison/conclusion-column';
+import {categoryCount, categoryOf} from '../string-categories';
 
 const FEATURE_TYPES = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT] as string[];
 const FACTOR_TYPES = [DG.COLUMN_TYPE.STRING, DG.COLUMN_TYPE.BOOL] as string[];
@@ -39,7 +40,7 @@ const STUDENT_UNEQUAL_VAR_MSG =
 
 /** Number of factorization bins for a categorical column (upper bound on category codes). */
 function binCount(factor: DG.Column): number {
-  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : factor.categories.length;
+  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : categoryCount(factor);
 }
 
 /** Number of non-empty groups in a categorical column (distinct non-null values). */
@@ -62,7 +63,7 @@ function presentGroups(factor: CatCol, feature: NumCol): {code: number, stats: G
 function labelOf(factor: DG.Column, code: number): string {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return code === 1 ? 'true' : 'false';
-  return String(factor.categories[code]);
+  return String(categoryOf(factor, code));
 }
 
 // --- Conclusion column (see ttest-results-table-spec.md; shared infra in conclusion-column.ts) ---

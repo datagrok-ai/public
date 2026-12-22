@@ -9,6 +9,7 @@ import {UaToolbox} from '../ua-toolbox';
 import {UaFilter} from '../filter';
 import {queries} from '../package-api';
 import '../../css/usage_analysis.css';
+import {categoryIndex} from '../string-categories';
 
 const COLUMNS = ['time', 'period', 'user', 'uid', 'groups', 'feature', 'model', 'status', 'chat_id', 'turn_id',
   'duration_ms', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'tokens', 'cost'] as const;
@@ -223,7 +224,7 @@ export class AiUsageView extends UaView {
         return at < 0 ? [calls[k], ''] : [calls[k].slice(0, at), calls[k].slice(at + 2)];
       }, ['Tool', 'Details']);
     });
-    const chatIndex = col(t, 'chat_id').categories.indexOf(chatId);
+    const chatIndex = categoryIndex(col(t, 'chat_id'), chatId);
     const chatOf = col(t, 'chat_id').getRawData();
     const chat: number[] = [];
     for (let j = t.rowCount - 1; j >= 0; j--) {

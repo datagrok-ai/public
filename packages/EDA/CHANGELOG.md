@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: t-test, Control comparisons, Pareto front, Probabilistic scoring: Read category counts, labels and lookups without creating every distinct string
 * core#533: Reduce Dimensionality, MCL, DBSCAN: Plot into the view of the table run on, also when its name is empty or shared with another open table (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `Sequence column removed after a cliff click` (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `View closed after a cliff click` (the fix is in the ml library)

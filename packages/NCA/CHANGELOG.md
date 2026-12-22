@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: Results: Counted the routes and clearance bases without creating every distinct string
 * Hub demo studies: five simulated studies of one discovery program (Series X, lead DGK-0007), installed with the new `ncaSeedDemoStudies()` function, which any user can run — **once per server, and again by the demo's owner or an administrator after every sci-comp update** (it re-creates out-of-date demo studies). See README, *Demo data → Demo studies*.
 * Studies and analyses are stored in the platform database (EMS). The analysed table is kept as a snapshot with each analysis.
 * Studies saved before this version are not carried over.
