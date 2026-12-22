@@ -67,7 +67,7 @@ export function createTableView(
   let viewHelper;
   const validator = new ValidationHelper(domainsAndColsToCheck, studyId);
   const viewData = validator.validate() ? createViewHelper(studyId, paramsForHelper) : null;
-  if (viewData?.placeholder) { //the data for the table is not available (yet), show the reason instead
+  if (viewData?.placeholder) {
     tableView = DG.View.create();
     tableView.root.append(viewData.placeholder);
   } else if (viewData) {
