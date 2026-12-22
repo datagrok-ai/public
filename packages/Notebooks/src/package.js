@@ -49,6 +49,12 @@ function attachWidget(widget, host) {
   widget.processMessage(Widget.Msg.AfterAttach);
 }
 
+function detachWidget(widget) {
+  widget.processMessage(Widget.Msg.BeforeDetach);
+  widget.node.remove();
+  widget.processMessage(Widget.Msg.AfterDetach);
+}
+
 function scopeOutputStyles(container) {
   const prefix = '@scope (.notebooks-editor)';
   const scope = (css) => {
@@ -372,9 +378,9 @@ class NotebookView extends DG.ViewBase {
       {unsubscribe: () => {
         completer.processMessage(Widget.Msg.BeforeDetach);
         outputStyles.disconnect();
-        // stops the kernel connection and its reconnects; the kernel itself keeps running.
-        // The widget goes first: closing it through the manager would ask to save a dirty notebook again.
         this.nbContext = null;
+        // The widget goes first: closing it through the manager would ask to save a dirty notebook again.
+        detachWidget(nbWidget);
         nbWidget.dispose();
         docManager.dispose();
         manager.dispose();
