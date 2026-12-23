@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2984: dapi/projects-open.js opens a dashboard the server has, not a "demog" project only the Samples package brings
 * core#2407: Added data-frame/string-column.js: one category, the count and an index of a string column without creating every distinct string
 * core#2608: ui/viewers/types/markup-eeg.js passes the fetched SVG text, not the fetch Response, to the markup viewer
 * core#2339: Samples: Fixed the table input sample failing when the blank table is picked
