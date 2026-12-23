@@ -14,7 +14,7 @@ def PyKNNTrain(
     metric: str,
     algorithm: str
 ) -> bytes:
-    """Train a KNN model and return it serialized: a regressor for continuous targets, a classifier otherwise."""
+    """Train a KNN model and return it serialized."""
     X = df.drop(columns=[predictColumn])
     y = df[predictColumn].to_numpy()
 
