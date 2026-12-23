@@ -104,6 +104,7 @@ export class ClinicalStudy {
   dmFilters: DG.Viewer;
   studyId: string;
   validated = false;
+  validationError: string | null = null;
   subjSitesCountsProcessed = false;
   initCompleted = false;
   config: ClinStudyConfig;
@@ -213,21 +214,29 @@ export class ClinicalStudy {
 
   async validate(): Promise<void> {
     let validationResStr = '';
-    if (await grok.dapi.files
-      .exists(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`)) {
-      validationResStr = await grok.dapi.files
-        // eslint-disable-next-line max-len
-        .readAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`);
-    } else {
-      validationResStr = await funcs.runCoreValidate(
-        this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
-        `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
-      grok.dapi.files
-        // eslint-disable-next-line max-len
-        .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,
-          validationResStr);
+    this.validationError = null;
+    try {
+      if (await grok.dapi.files
+        .exists(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`)) {
+        validationResStr = await grok.dapi.files
+          // eslint-disable-next-line max-len
+          .readAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`);
+      } else {
+        validationResStr = await funcs.runCoreValidate(
+          this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
+          `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
+        grok.dapi.files
+          // eslint-disable-next-line max-len
+          .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,
+            validationResStr).catch(console.error);
+      }
+      this.validationResults = JSON.parse(validationResStr) as ValidationResult;
+    } catch (e: any) {
+      this.validationError = e?.message ?? String(e);
+      console.error(e);
+      this.validationCompleted.next(false);
+      return;
     }
-    this.validationResults = JSON.parse(validationResStr) as ValidationResult;
     this.validated = true;
     this.validationCompleted.next(true);
   }

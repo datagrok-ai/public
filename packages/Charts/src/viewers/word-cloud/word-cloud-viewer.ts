@@ -11,6 +11,7 @@ import {Observable, Subject} from 'rxjs';
 
 import {ERROR_CLASS, LayoutSettler, MessageHandler, subscribeToColumnRemoval, unsubscribeAll} from '../../utils/utils';
 import {laidOutWordCount, wordCloudStatus} from './word-cloud-status';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 
 const MAX_UNIQUE_CATEGORIES_NUMBER = 500;
@@ -114,7 +115,8 @@ export class WordCloudViewer extends DG.JsViewer {
 
   wordColumnNames(): string[] {
     return this.dataFrame.columns.toList().filter((col) => col.type === DG.TYPE.STRING &&
-      col.categories.length <= MAX_UNIQUE_CATEGORIES_NUMBER && col.categories.length > 1).map((col) => col.name);
+      categoryCount(col) <= MAX_UNIQUE_CATEGORIES_NUMBER && categoryCount(col) > 1)
+      .map((col) => col.name);
   }
 
   addSubs() {
@@ -175,7 +177,8 @@ export class WordCloudViewer extends DG.JsViewer {
       return;
     }
     const wordColumn = this.dataFrame.col(this.wordColumnName);
-    if (!wordColumn || wordColumn.categories.length > MAX_UNIQUE_CATEGORIES_NUMBER) {
+    // `get` returns null for a missing value of any other type, and the words are read as strings
+    if (!wordColumn || wordColumn.type !== DG.TYPE.STRING || wordColumn.categories.length > MAX_UNIQUE_CATEGORIES_NUMBER) {
       this.showError('The Word cloud viewer requires categorical column with 500 or fewer unique categories');
       return;
     }

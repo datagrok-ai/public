@@ -1,5 +1,15 @@
 # Grokky changelog
 
+## 1.1.4 (2026-12-22)
+
+* Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends
+
+## 1.1.3 (2026-12-22)
+
+* Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1
+* [public#4650](https://github.com/datagrok-ai/public/issues/4650): On a 1.28.1 platform, whose `ui.markdown` ignores `sanitize`, replies, Execute plans and the SQL confirmation are parsed with the platform's marked in an inert document, keeping plain markup and web links only, so HTML or `#{...}` markup in model text runs nothing
+* core#2966: Viewers skill: documents the trellis inner viewer options (`innerViewerLook` through `setOptions`)
+
 ## 1.1.2 (2026-12-21)
 
 * [public#5054](https://github.com/datagrok-ai/public/issues/5054): Setting that prevents sending any data outside the organization

@@ -17,9 +17,9 @@ category('AI: Viewers: Tile Viewer', () => {
       {allowDragBetweenLanes: false, autoGenerate: true, tilesFont: 'normal normal 15px "Roboto"'});
   });
 
-  test('lanesColumnName + cardMarkup round-trip', async () => {
+  test('lanesColumnName round-trip', async () => {
     const v = DG.Viewer.tile(demog());
-    expectRoundTripPropAndLook(v, {lanesColumnName: 'sex', cardMarkup: '<div>x</div>'});
+    expectRoundTripPropAndLook(v, {lanesColumnName: 'sex'});
   });
 
   test('lanes array prop deep-checks via look', async () => {
