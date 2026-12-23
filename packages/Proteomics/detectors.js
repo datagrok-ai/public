@@ -9,7 +9,7 @@ class ProteomicsPackageDetectors extends DG.Package {
     if (name === 'protein ids' || name === 'protein id' || name === 'majority protein ids' ||
       name === 'primary protein id' || name === 'leading protein' || name === 'leading razor protein' ||
       name === 'uniprot' || name === 'accession') {
-      const sample = col.toList().slice(0, 20).filter((v) => v != null);
+      const sample = Array.from({length: Math.min(col.length, 20)}, (_, i) => col.get(i)).filter((v) => v != null);
       const uniprotPattern = /^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})$/;
       if (sample.some((v) => uniprotPattern.test(v.split(';')[0]))) {
         col.semType = 'Proteomics-ProteinId';

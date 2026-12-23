@@ -1,7 +1,7 @@
 import re
 from abc import ABC, abstractmethod
 from typing import ClassVar, NamedTuple
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from .. import hermes
 from ..formats import FORMATS, ApiFormat, ApiMode
@@ -16,6 +16,16 @@ LOCAL_HOST = r'(127\.0\.0\.1|localhost|\[::1\]|host\.docker\.internal)'
 # Hermes sends any other sk-ant-* key, a JWT or a cc- token to api.anthropic.com as a Claude subscription login under
 # Claude Code's identity (agent/anthropic_credentials.py _is_oauth_token), which Anthropic allows only in its own apps.
 SUBSCRIPTION_TOKEN = re.compile(r'^(sk-ant-(?!api|usr|svc|admin)|eyJ|cc-)')
+# The model clients append their route to the path and cannot carry user info or a fragment; a query goes out on
+# every request (hermes.add_to_requests). A host with a trailing dot or outside ASCII is refused: Hermes drops the dot,
+# and IDNA may map a fullwidth letter onto its ASCII one, either of which can turn another host into
+# api.anthropic.com. Plain http is allowed for a self-hosted service without TLS; the key and the conversations then
+# travel unencrypted.
+BASE_URL = re.compile(r'https?://[\w-]+(\.[\w-]+)*(:\d+)?(/[^?#\s]*)?(\?[^#\s]*)?', re.ASCII)
+# A `header.<name>` credential sends the header <name> with every model request.
+HEADER = 'header.'
+HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+HEADER_VALUE = re.compile(r'[\x20-\x7e]*')
 
 
 class ProviderError(ValueError):
@@ -32,7 +42,9 @@ class Route(NamedTuple):
 
 class Provider(ABC):
     """A model API the agent runs on: the Grokky credentials it takes, the wire formats it serves and where, and
-    the one model every turn runs on, named by the `model` credential as the provider names it."""
+    the one model every turn runs on, named by the `model` credential as the provider names it. A gateway's alias or
+    a deployment's own name says nothing of the model behind it, by which Hermes sets thinking and output limits and
+    a provider picks the format: `baseModel` names that model, and `model` still goes out on the wire."""
 
     name: ClassVar[str]
     # What the apiKey credential must be, for the message when it is missing.
@@ -46,6 +58,9 @@ class Provider(ABC):
     def __init__(self, credentials: Credentials) -> None:
         self.test_upstream = credentials.get('TEST_UPSTREAM')
         self.model = self._model(credentials)
+        self.base_model = (credentials.get('baseModel') or '').strip() or self.model
+        # The baseUrl credential's query, sent with every request.
+        self.query: dict[str, str] = {}
         routes = self.routes(credentials)
         mode = next(iter(routes)) if len(routes) == 1 else self.mode()
         self.format: ApiFormat = FORMATS[mode]
@@ -57,10 +72,22 @@ class Provider(ABC):
             raise ProviderError('The apiKey Grokky credential contains whitespace or control characters')
         self.check_key(key)
         self.key = key
+        self.key_header = (credentials.get('apiKeyHeader') or '').strip() or None
+        if self.key_header and not HEADER_NAME.fullmatch(self.key_header):
+            raise ProviderError('The apiKeyHeader Grokky credential is not an HTTP header name')
+        self.headers: dict[str, str] = {}
+        for name, value in credentials.items():
+            if not name.startswith(HEADER):
+                continue
+            if not HEADER_NAME.fullmatch(name[len(HEADER):]):
+                raise ProviderError(f'The {name} Grokky credential does not name an HTTP header')
+            if not HEADER_VALUE.fullmatch(value):
+                raise ProviderError(f'The {name} Grokky credential contains characters a header cannot carry')
+            self.headers[name[len(HEADER):]] = value
 
     def mode(self) -> ApiMode:
         """The format of the model on a provider that serves several."""
-        return 'anthropic_messages' if CLAUDE.search(self.model) else 'codex_responses'
+        return 'anthropic_messages' if CLAUDE.search(self.base_model) else 'codex_responses'
 
     @abstractmethod
     def routes(self, credentials: Credentials) -> dict[ApiMode, Route]:
@@ -83,19 +110,32 @@ class Provider(ABC):
                       output_schema: JsonObject | None) -> JsonObject:
         """The outgoing request with the turn's system prompt, if any, and output format."""
         out = FORMATS[api_mode].patch(request, system_prompt, output_schema)
-        # Hermes renames Claude on the Messages format (anthropic/claude-sonnet-5.5 → claude-sonnet-5-5); the
-        # provider routes by its own name.
-        if api_mode == 'anthropic_messages':
-            out['model'] = self.model
+        # Hermes renames Claude on the Messages format (anthropic/claude-sonnet-5.5 → claude-sonnet-5-5) and knows
+        # only the base model; the provider routes by its own name.
+        if api_mode == 'anthropic_messages' or self.base_model != self.model:
+            out['modelId' if api_mode == 'bedrock_converse' else 'model'] = self.model
         return out
 
     def cost(self, usage: Usage) -> float | None:
         """USD for one call, or None when Hermes has no price for the model."""
-        return hermes.usage_cost(self.model, usage, self.billing, self.route.url) if self.billing else None
+        return hermes.usage_cost(self.base_model, usage, self.billing, self.route.url) if self.billing else None
 
     def error_hint(self, status: int | None) -> str:
         """Added to a failed call's message, e.g. what to check for a rejected key."""
         return ''
+
+    def base_url(self, credentials: Credentials) -> str | None:
+        """The baseUrl credential without its query, which goes to `query`, and without a trailing slash; None when
+        it is not set."""
+        url = (credentials.get('baseUrl') or '').strip()
+        if not url:
+            return None
+        if not BASE_URL.fullmatch(url):
+            raise ProviderError('The baseUrl Grokky credential must be an http or https URL, without user info or a '
+                                'fragment')
+        parts = urlsplit(url)
+        self.query = dict(parse_qsl(parts.query, keep_blank_values=True))
+        return urlunsplit(parts._replace(query='')).rstrip('/')
 
     def endpoint(self, url: str) -> str:
         """The URL, or with TEST_UPSTREAM set, the URL with its scheme, host and port replaced: the path stays, so a

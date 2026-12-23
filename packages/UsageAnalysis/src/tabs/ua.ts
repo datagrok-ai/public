@@ -21,6 +21,7 @@ export class UaView extends DG.ViewBase {
   initialized: boolean = false;
   systemId: string = '00000000-0000-0000-0000-000000000000';
   rout?: string;
+  routs: string[] = [];
   /** Settles once the tab's viewers exist; the tab's sub-view switches act on them. */
   viewersReady?: Promise<void>;
   private _toolboxReady: Promise<void>;
@@ -86,5 +87,7 @@ export class UaView extends DG.ViewBase {
 
   async initViewers(path?: string): Promise<void> {}
 
-  switchRout(): void {}
+  switchRout(): void {
+    this.rout = this.routs.find((r) => r !== this.rout);
+  }
 }

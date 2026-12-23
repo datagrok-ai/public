@@ -5,7 +5,7 @@ import {_package} from '../package-test';
 
 // tests for dimensionality reduction
 
-import {before, category, expect, test, uiSettled} from '@datagrok-libraries/test/src/test';
+import {before, category, expect, test, uiSettled, waitUntil} from '@datagrok-libraries/test/src/test';
 import {PcaEditor, pcaComponentsError, pcaFeaturesError} from '../pca-editor';
 import {DimReductionMethods} from '@datagrok-libraries/ml/src/multi-column-dimensionality-reduction/types';
 import {KnownMetrics, NumberMetricsNames, StringMetricsNames, VectorMetricsNames}
@@ -54,6 +54,14 @@ category('Dimensionality reduction: UMAP', () => {
     const colNames = allDemogCols.map((col) => col.name);
     await testDimensionalityReductionUI( colNames, DimReductionMethods.UMAP, distFuncs);
   });
+
+  test('Table with no name', async () => {
+    await testPlotGoesToOwnView(false);
+  }, {timeout: 60000});
+
+  test('Table named like another open table', async () => {
+    await testPlotGoesToOwnView(true);
+  }, {timeout: 60000});
 });
 
 category('Dimensionality reduction: T-SNE', () => {
@@ -191,6 +199,24 @@ async function testDimensionalityReductionUI(
       'Embedding column has null-ish values');
   }
   await uiSettled(`${methodName} of ${columns}`);
+}
+
+/** Reduces a table named like another open table, or with no name, while the other table's view is current */
+async function testPlotGoesToOwnView(shareName: boolean) {
+  const other = grok.data.demo.demog(100);
+  const otherView = grok.shell.addTableView(other);
+  const df = grok.data.demo.demog(100);
+  const tv = grok.shell.addTableView(df);
+  const name = shareName ? other.name : null;
+  df.name = name!;
+  expect(df.name, name);
+  grok.shell.v = otherView;
+  await multiColReduceDimensionality(df, [df.col(DEMOG_COLNAMES.AGE)!], DimReductionMethods.UMAP,
+    [NumberMetricsNames.Difference], [1], [undefined], 'EUCLIDEAN', true, false, {preprocessingFuncArgs: [{}]});
+  // a view lists a viewer added in the background once it is shown
+  grok.shell.v = tv;
+  await waitUntil(() => Array.from(tv.viewers).some((v) => v.type === DG.VIEWER.SCATTER_PLOT),
+    'the plot is not in the view of its table');
 }
 
 category('PCA: Dialog', () => {

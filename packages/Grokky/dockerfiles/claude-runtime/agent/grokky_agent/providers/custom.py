@@ -1,18 +1,11 @@
-import re
-
 from ..formats import BY_CREDENTIAL, ApiMode
 from .base import Credentials, Provider, ProviderError, Route
 
-# The model clients append their route to the path and cannot carry user info, a query or a fragment. A host with a
-# trailing dot or outside ASCII is refused: Hermes drops the dot, and IDNA may map a fullwidth letter onto its ASCII
-# one, either of which can turn another host into api.anthropic.com. Plain http is allowed for a self-hosted service
-# without TLS; the key and the conversations then travel unencrypted.
-BASE_URL = re.compile(r'https?://[\w-]+(\.[\w-]+)*(:\d+)?(/[^?#\s]*)?', re.ASCII)
 # What to check after a failed call, by its HTTP status; without one nothing answered as the API (a connection error,
 # a login page instead of an event stream).
 HINTS: dict[int | None, str] = {
     None: 'the baseUrl Grokky credential',
-    401: 'the apiKey Grokky credential: a key the endpoint takes as a Bearer token',
+    401: 'the apiKey Grokky credential: a key the endpoint takes as a Bearer token, or in the apiKeyHeader header',
     404: 'the baseUrl, apiFormat and model Grokky credentials'}
 
 
@@ -28,10 +21,9 @@ class CustomProvider(Provider):
         api_format = BY_CREDENTIAL.get(credentials.get('apiFormat') or '')
         if api_format is None:
             raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(BY_CREDENTIAL)}')
-        url = credentials.get('baseUrl') or ''
-        if not BASE_URL.fullmatch(url):
-            raise ProviderError("The baseUrl Grokky credential must be the endpoint's http or https URL, without user "
-                                'info, a query or a fragment')
+        url = self.base_url(credentials)
+        if url is None:
+            raise ProviderError("The baseUrl Grokky credential is not set: set the endpoint's http or https URL")
         route = Route(self.endpoint(url), bearer=True)
         self.refuse_subscription_token(credentials.get('apiKey') or '', route.url)
         return {api_format.mode: route}

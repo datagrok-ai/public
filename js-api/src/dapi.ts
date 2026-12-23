@@ -1442,16 +1442,15 @@ export class ProjectsDataSource extends HttpDataSource<Project> {
      return new HttpDataSource<Project>(api.grok_Dapi_RecentProjects());
   }
 
-  /** Opens the specified project. */
-  open(name: string, options?: ProjectOpenOptions): Promise<Project> {
-    return this
-      .filter(name)
-      .first()
-      .then(p => {
-        if (p)
-          return p.open(options);
-        return Promise.reject(`Project ${name} not found`);
-      });
+  /** Opens the project named [name]. A project whose friendly name (the name shown in the UI) is exactly
+   * [name] is preferred over the other matches of the free-text search; the projects that only wrap another
+   * entity (a connection, a package, ...) cannot be opened and are never picked by this exact match. */
+  async open(name: string, options?: ProjectOpenOptions): Promise<Project> {
+    const p = await this.filter(`name = ${JSON.stringify(name)} and isEntity = false`).first() ??
+      await this.filter(name).first();
+    if (p)
+      return p.open(options);
+    return Promise.reject(`Project ${name} not found`);
   }
 
   /** Saves the Project */

@@ -4,7 +4,8 @@ import * as DG from 'datagrok-api/dg';
 import {AUTO_LABELS_SELECTION, AUTO_AXES_SELECTION, SCATTER_ROW_LIM, SIZE, COL_NAME, OPT_TYPE,
   NumericArray, LABEL, DIFFERENCE} from './defs';
 import {getParetoMask} from './pareto-computations';
-import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
+import {getMissingValsIndices, SUPPORTED_COLUMN_TYPES} from '../missing-values-imputation/knn-imputer';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export class ParetoFrontViewer extends DG.JsViewer {
   private title: string;
@@ -125,8 +126,9 @@ export class ParetoFrontViewer extends DG.JsViewer {
     const cols = this.dataFrame.columns;
     const colList = cols.toList();
 
-    // Extract numerical columns: empty columns are skipped
-    this.numCols = colList.filter((col) => col.isNumerical && (col.stats.missingValueCount < this.rowCount));
+    // Extract numerical columns of the supported types (bigint is not): empty columns are skipped
+    this.numCols = colList.filter((col) => col.isNumerical && SUPPORTED_COLUMN_TYPES.includes(col.type) &&
+      (col.stats.missingValueCount < this.rowCount));
     this.numColNames = this.numCols.map((col) => col.name);
     this.numColsCount = this.numCols.length;
 
@@ -487,7 +489,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
       if (col.type !== DG.COLUMN_TYPE.STRING)
         return false;
 
-      return col.categories.length === this.rowCount;
+      return categoryCount(col) === this.rowCount;
     }).map((col) => col.name);
   } // getLabelColNames
 } // ParetoFrontViewer

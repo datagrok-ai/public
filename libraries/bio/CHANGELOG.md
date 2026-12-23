@@ -1,5 +1,12 @@
 # bio changelog
 
+## v.next
+
+* core#2972: `RenderServiceBase.consumerCounter` is protected, so a service that drops a task still hands out a new consumer id
+* core#2671: `trees/phylocanvas.ts`: `parseNewick` throws an 'Invalid Newick' error for a ',' or ')' outside of any '(' instead of dereferencing an empty ancestors stack
+* core#991: Renderer backs: `getGridCellColTemp` destroys and drops a back built for another column, as when a query refresh re-binds the grid column to the new table, so hovering no longer throws 'Invalid argument (index): null'
+* core#991: MonomerPlacer: a back destroyed during `init()` no longer subscribes to monomer library and highlight events
+
 ## 6.2.3 (2026-12-18)
 
 * `utils/macromolecule/utils.ts`: `BilnSeqSplitted` keeps the brackets of an inline-SMILES monomer (`M-[*:1]C[*:2]-G`): only a symbol's own brackets are dropped, so the SMILES reaches HELM as `[[*:1]C[*:2]]` instead of `[*:1]C[*:2]`

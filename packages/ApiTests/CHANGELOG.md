@@ -2,6 +2,9 @@
 
 ## v.next
 
+* core#2407: Data: Added `DataFrame: StringColumn`: string columns from every source are `DG.StringColumn`s, and `getCategory`, `categoryCount` and `getCategoryIndex` agree with `getCategories`
+* Object handlers: Added `JS: domain handlers` 'DomainObjectHandler: a command it registers does not break the lookup for other objects'
+* core#1004: Data: Added `DataFrame: ColumnList` 'addNewVirtual bigint': stats of a bigint virtual column whose getter returns JS BigInts
 * core#2629: Grid: Added a test that the string renderer draws a value cell outside a grid
 * Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
 * core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'
