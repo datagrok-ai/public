@@ -8,7 +8,7 @@ import {toJs} from "../wrappers";
 import {_getIterator, _toIterable} from "../utils_convert";
 import wu from "wu";
 import {IDartApi} from "../api/grok_api.g";
-import type {Column, DateTimeColumn} from "./column";
+import type {Column, DateTimeColumn, StringColumn} from "./column";
 import type {DataFrame} from "./data-frame";
 import type {IndexSetter} from "./types";
 import {Qnum} from "./qnum";
@@ -255,7 +255,7 @@ export class ColumnList {
   }
 
   /** Creates and adds a string column. */
-  addNewString(name: string): Column<string> { return this.addNew(name, TYPE.STRING); }
+  addNewString(name: string): StringColumn { return this.addNew(name, TYPE.STRING) as StringColumn; }
 
   /** Creates and adds an integer column
    *  {@link https://public.datagrok.ai/js/samples/data-frame/modification/add-columns} */

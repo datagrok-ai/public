@@ -2762,6 +2762,8 @@ export interface IPieChartSettings {
   segmentLength: string;
   segmentLengthColumnName: string;
 
+  /** Aggregation to be used for determining the length of the segment.
+   * See also *Segment Length Column*. */
   segmentLengthAggrType: string;
 
   /** Action to be performed when you click on a pie */
