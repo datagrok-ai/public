@@ -4,6 +4,7 @@
 
 * [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets
 * core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
+* core#3122: Globe: Fixed the crash on a latitude, longitude, magnitude or color column that is not a stored int or double one (big int, virtual, ...); the viewer picks only such columns and shows a message for others. Test: "Viewers: Globe | a latitude column other than a stored int or double one shows a message"
 * core#3099: Radar: Shows the "requires a minimum of 1 numerical column" message instead of erroring on every redraw when none of the selected columns is numerical
 * core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the shown rows of the category, and a click on a point selects its row
 
