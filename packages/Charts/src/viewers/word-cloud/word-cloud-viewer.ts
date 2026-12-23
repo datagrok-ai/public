@@ -175,7 +175,8 @@ export class WordCloudViewer extends DG.JsViewer {
       return;
     }
     const wordColumn = this.dataFrame.col(this.wordColumnName);
-    if (!wordColumn || wordColumn.categories.length > MAX_UNIQUE_CATEGORIES_NUMBER) {
+    // `get` returns null for a missing value of any other type, and the words are read as strings
+    if (!wordColumn || wordColumn.type !== DG.TYPE.STRING || wordColumn.categories.length > MAX_UNIQUE_CATEGORIES_NUMBER) {
       this.showError('The Word cloud viewer requires categorical column with 500 or fewer unique categories');
       return;
     }
