@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3130: Signature Editor: Fixed editing a cell in the parameters grid failing on a renamed parameter, ignoring edits of the first one, and misplacing a parameter added to a script with captioned inputs
 * core#2389: Test manager: A package whose tests fail to load shows the error and can be expanded again, instead of loading forever
 * [core#1892](https://github.com/datagrok-ai/core/issues/1892): Test manager: Fixed the Tests details panel failing to open after an unhandled exception on a node with no results of its own
 
