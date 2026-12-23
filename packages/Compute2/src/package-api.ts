@@ -24,6 +24,20 @@ export namespace funcs {
     return await grok.functions.call('Compute2:ModelCatalogTreeBrowser', { treeNode, browseView });
   }
 
+  /**
+   * Shows how the outputs of a function change with its inputs, around the values of a run
+   */
+  export async function sensitivityAnalysisOfRun(call: any ): Promise<void> {
+    return await grok.functions.call('Compute2:SensitivityAnalysisOfRun', { call });
+  }
+
+  /**
+   * Fits the inputs of a function to target outputs, from the values of a run; returns the accepted fit
+   */
+  export async function fittingOfRun(call: any ): Promise<any> {
+    return await grok.functions.call('Compute2:FittingOfRun', { call });
+  }
+
   export async function customFunctionViewEditor(call: any ): Promise<DG.View> {
     return await grok.functions.call('Compute2:CustomFunctionViewEditor', { call });
   }
@@ -81,6 +95,20 @@ export namespace funcs {
   }
 
   /**
+   * Picks a saved run of a function in the run browser; returns it loaded, or null when cancelled.
+   */
+  export async function openRunDialog(func: any ): Promise<any> {
+    return await grok.functions.call('Compute2:OpenRunDialog', { func });
+  }
+
+  /**
+   * Asks where and under which name to save a run; returns {metadata, target}, or null when cancelled.
+   */
+  export async function saveRunDialog(call: any ): Promise<any> {
+    return await grok.functions.call('Compute2:SaveRunDialog', { call });
+  }
+
+  /**
    * The exports of a function's runs as its Export menu lists them, [{id, name}]; the first is default.
    */
   export async function callExports(func: any ): Promise<any> {
@@ -119,6 +147,31 @@ export namespace funcs {
    */
   export async function runOptimizer(params: any ): Promise<any> {
     return await grok.functions.call('Compute2:RunOptimizer', { params });
+  }
+
+  /**
+   * Fits the varied inputs of a function to target outputs. Returns the final point of each start, best first: objects with inputs, loss, iterations, iterationLimitReached and the function outputs at the point. Call DescribeFitting first to see what can be varied and fitted.
+   * @param {any} func - Function to fit, or its name such as Package:Name
+   * @param {any} variedInputs - Ranges of the varied double inputs by name, as objects with min and max
+   * @param {any} targets - Targets by output name: a number for a scalar output. For a dataframe output, a dataframe, the name of an open table, or an object with table, optional argument and optional columns. The argument column defaults to the first one, the compared columns to all others
+   * @param {any} fixedInputs - Values of the fixed inputs by name. A dataframe input takes a dataframe or the name of an open table. Inputs neither fixed nor varied take their defaults
+   * @param {string} method - Optimization method: Nelder-Mead, Particle swarm, L-BFGS-B, L-BFGS, Gradient descent or Adam. Default is the fittingSettings method of the function, else Nelder-Mead
+   *   choices: ["Nelder-Mead","Particle swarm","L-BFGS-B","L-BFGS","Gradient descent","Adam"]
+   * @param {any} settings - Method settings by name, such as maxIter and tolerance. Missing ones come from fittingSettings, then the method defaults. An unknown name is an error listing the valid ones
+   * @param {string} loss - Loss function, RMSE by default
+   *   choices: ["RMSE","MAD"]
+   * @param {number} samplesCount - Number of start points. Default is the fittingSettings value of the function, else 1
+   */
+  export async function fitParameters(func: any , variedInputs: any , targets: any , fixedInputs: any | null, method: string | null, settings: any | null, loss: string | null, samplesCount: number | null): Promise<any> {
+    return await grok.functions.call('Compute2:FitParameters', { func, variedInputs, targets, fixedInputs, method, settings, loss, samplesCount });
+  }
+
+  /**
+   * Describes how FitParameters can fit a function: the double inputs that can be varied with their defaults and limits, the other inputs and whether they need a value, the outputs that can be fitted, the default method and the settings of each method.
+   * @param {any} func - Function to fit, or its name such as Package:Name
+   */
+  export async function describeFitting(func: any ): Promise<any> {
+    return await grok.functions.call('Compute2:DescribeFitting', { func });
   }
 
   /**

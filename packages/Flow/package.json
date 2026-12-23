@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/flow",
   "friendlyName": "Flow",
-  "version": "0.0.1",
+  "version": "1.0.5",
   "description": "Flow package",
   "author": {
     "name": "Davit Rizhinashvili",
@@ -10,7 +10,7 @@
   "dependencies": {
     "@datagrok-libraries/utils": "workspace:^",
     "cash-dom": "catalog:",
-    "datagrok-api": "workspace:^",
+    "datagrok-api": "^1.28.1",
     "dayjs": "catalog:",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -25,13 +25,16 @@
   },
   "devDependencies": {
     "@types/react": "^18.3.28",
-    "@types/react-dom": "^18.3.7"
+    "@types/react-dom": "^18.3.7",
+    "@datagrok-libraries/bdd": "workspace:^",
+    "@playwright/test": "^1.62.1"
   },
   "scripts": {
     "build": "grok build",
     "typecheck": "grok tsc --noEmit -p tsconfig.json",
     "lint": "eslint --ext .ts,.tsx src",
-    "test": "grok test"
+    "test": "grok test",
+    "test:bdd": "grok-bdd run"
   },
   "canEdit": [
     "Developers"
@@ -47,8 +50,12 @@
   "grok": {
     "testDependencies": [
       "@datagrok/bio",
+      "@datagrok/biostructure-viewer",
+      "@datagrok/charts",
       "@datagrok/chem",
-      "@datagrok/curves"
+      "@datagrok/curves",
+      "@datagrok/helm",
+      "@datagrok/power-pack"
     ]
   }
 }

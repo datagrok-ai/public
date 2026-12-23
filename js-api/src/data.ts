@@ -303,6 +303,28 @@ export interface LinkTablesOptions {
   filterAllOnNoRowsSelected?: boolean;
 }
 
+/**
+ * A link between two tables, made by {@link Data.linkTables}: changes to the first table's current row, mouse-over row,
+ * filter or selection are applied to the second one until {@link detach} is called.
+ * @example
+ * const link = grok.data.linkTables(t1, t2, ['id'], ['id'], [DG.SYNC_TYPE.SELECTION_TO_FILTER]);
+ * link.detach();
+ * @see {@link https://public.datagrok.ai/js/samples/data-frame/join-link/link-tables-detach} */
+export class TableLink {
+  public dart: any;
+
+  constructor(dart: any) {
+    this.dart = dart;
+  }
+
+  /** Removes the link: changes to the first table no longer reach the second one, and what the link set there is
+   * reset. A "to filter" link refilters the second table without it (its other filters stay), a "to selection" link
+   * clears the second table's selection, and "row to row" clears its current row. Calling it again does nothing. */
+  detach(): void {
+    api.grok_DataFrameLink_Detach(this.dart);
+  }
+}
+
 export class Data {
   public demo: DemoDatasets = new DemoDatasets();
   public files: Files = new Files();
@@ -339,14 +361,19 @@ export class Data {
   }
 
   /**
-   * Links tables by the specified key columns using the specified link types (such as "current row to filter", see {@link DG.SYNC_TYPE}).
+   * Links tables by the specified key columns using the specified link types (such as "current row to filter", see {@link DG.SYNC_TYPE}),
+   * and returns the link; {@link TableLink.detach} removes it.
    * Tables are synchronized on the first change, set the {@link initialSync} option to reflect the current table state according to the sync type.
+   * @example
+   * const link = grok.data.linkTables(t1, t2, ['id'], ['id'], [DG.SYNC_TYPE.SELECTION_TO_FILTER]);
+   * link.detach();
+   * @see {@link https://public.datagrok.ai/js/samples/data-frame/join-link/link-tables}
    * */
-  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], options?: LinkTablesOptions): void;
-  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync?: boolean, filterAllOnNoRowsSelected?: boolean): void;
-  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync: boolean | LinkTablesOptions = false, filterAllOnNoRowsSelected = false): void {
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], options?: LinkTablesOptions): TableLink;
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync?: boolean, filterAllOnNoRowsSelected?: boolean): TableLink;
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync: boolean | LinkTablesOptions = false, filterAllOnNoRowsSelected = false): TableLink {
     const o: LinkTablesOptions = typeof initialSync === 'boolean' ? {initialSync, filterAllOnNoRowsSelected} : initialSync ?? {};
-    api.grok_LinkTables(t1.dart, t2.dart, keyColumns1, keyColumns2, linkTypes, o.initialSync ?? false, o.filterAllOnNoRowsSelected ?? false);
+    return new TableLink(api.grok_LinkTables(t1.dart, t2.dart, keyColumns1, keyColumns2, linkTypes, o.initialSync ?? false, o.filterAllOnNoRowsSelected ?? false));
   };
 
   /**
@@ -366,6 +393,7 @@ export class Data {
 
   /**
    * Merges two tables by the specified key columns.
+   * Rows with an empty key match no row (like SQL NULL); left, right and outer joins keep them as unmatched rows.
    * @param t1 - a table to join
    * @param t2 - a table to join
    * @param keyColumns1 - key column names from the first table
@@ -452,36 +480,38 @@ export class Data {
 
 export class Detector {
   /**
-   * Calls [check] function against a random subset of the column values, returns true
+   * Calls [check] function against evenly spaced categories of the column, returns true
    * if all checks return true. Useful for the efficient auto-detection of the column semantic type.
+   *
+   * Reads only the categories it checks. In a detector, prefer it to `column.categories`, `column.toList()` and
+   * `column.values()`, which create every string of the column.
    *
    * @param min - minimum number of categories. Returns false if less than that.
    * @param max - number of checks to make
    * @param ratio - [0-1] range: minimum allowed number of the success/total checks.
-   * @param minStringLength - values shorter than that are not considered checks */
+   * @param minStringLength - values shorter than that are not considered checks; false if there are no others */
   static sampleCategories(column: Column, check: StringPredicate, min: number = 5, max: number = 10, ratio: number = 1, minStringLength: number = 1): boolean {
     if (column.type !== TYPE.STRING)
       return false;
 
-    let categories = column.categories;
-    if (categories.length < min)
+    const count: number = api.grok_Column_Get_CategoriesLength?.(column.dart) ?? column.categories.length;
+    if (count < min)
       return false;
 
-    if (!categories.some(cat => cat.length >= minStringLength))
-      return false;
-
-    let checksCount = Math.min(max, categories.length);
+    let checksCount = Math.min(max, count);
     let maxFailed = checksCount * (1 - ratio);
     let failed = 0;
+    let skipped = 0;
 
     for (let i = 0; i < checksCount; i++) {
-      let categoryIndex = Math.floor(categories.length * i / checksCount);
-      let s = categories[categoryIndex];
-      if (s.length >= minStringLength && !check(s) && ++failed > maxFailed)
+      let s = column.getCategory(Math.floor(count * i / checksCount));
+      if (s.length < minStringLength)
+        skipped++;
+      else if (!check(s) && ++failed > maxFailed)
         return false;
     }
 
-    return true;
+    return skipped < checksCount;
   }
 }
 

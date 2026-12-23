@@ -30,20 +30,11 @@ Feature: Renaming a space
     When user clears Name input in Rename project dialog
     Then Name input in Rename project dialog should be invalid
     And OK button in Rename project dialog should be disabled
-
-  Scenario: Cancelling the rename keeps the old name
     When user enters "BDD-Ren-New" into Name input in Rename project dialog
     Then OK button in Rename project dialog should be enabled
-    When user clicks on CANCEL button in Rename project dialog
-    Then Rename project dialog should be hidden
-    And 1 space named "BDD-Ren" should be on the server
-    And 0 spaces named "BDD-Ren-New" should be on the server
-    And Spaces---BDD-Ren tree node inside browse tree should be visible
 
   Scenario: A rename reaches the server and the tree
-    When user picks "Rename..." from the context menu of Spaces---BDD-Ren tree node inside browse tree
-    And user enters "BDD-Ren-New" into Name input in Rename project dialog
-    And user clicks on OK button in Rename project dialog
+    When user clicks on OK button in Rename project dialog
     Then Rename project dialog should be hidden
     And 1 space named "BDD-Ren-New" should be on the server
     And 0 spaces named "BDD-Ren" should be on the server

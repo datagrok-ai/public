@@ -36,3 +36,6 @@ surface — heat map mode" (`core/client/d4/lib/src/viewers/grid/CLAUDE.md`), th
 - An Alt-click zooming to one row: incidental. An Alt-drag on a sorted map, Sort > Custom with the empty value first:
   unmeasured, and the custom order dialog is the grid's. AGE removed under the map: the shared viewer rule (Dart
   `Column removal`).
+- BDD round 13 Dec 2026: "Is Heatmap on again brings the whole table back on screen" is the second half of
+  `heat-map-navigation`'s Is Heatmap off scenario; "The title bar closes the map" is every viewer's close icon, used
+  throughout the viewer features.

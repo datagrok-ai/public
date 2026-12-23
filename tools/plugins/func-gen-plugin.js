@@ -87,7 +87,7 @@ function preparseIvpModel(parser, text) {
   // viewers for packages that ship `.ivp` models without depending on DiffStudio.
   const facetSegment = ivp.updates ? `, segmentColumnName: "${STAGE_COL_NAME}"` : '';
   const viewer = `Grid(block: 100) | Line chart(block: 100, multiAxis: "${multiAxis}",${segments} ` +
-    `multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false")` +
+    `autoLayout: "false", showAggrSelectors: "false")` +
     ` | DiffStudio Facet(block: 100${facetSegment})`;
   const metas = {runOnOpen: 'true', runOnInput: 'true', features: '{"sens-analysis": true, "fitting": true}'};
   let isModel = false;

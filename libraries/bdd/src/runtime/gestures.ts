@@ -1,4 +1,4 @@
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
 import {type Locator, type Page} from '@playwright/test';
 import {expect} from './patience.js';
 import type {ElementRef} from './args.js';
@@ -141,7 +141,10 @@ export async function chooseFile(page: Page, target: ElementRef, file: string): 
   const loc = await locate(page, target);
   const chooser = page.waitForEvent('filechooser', {timeout: 5000});
   await loc.click();
-  await (await chooser).setFiles(resolve(process.env.BDD_ROOT ?? process.cwd(), file));
+  const opened = await chooser;
+  // the browser's own chooser is never in a picture: a guide draws one, with the file picked in it
+  await guide.fileChooseShown(page, basename(file));
+  await opened.setFiles(resolve(process.env.BDD_ROOT ?? process.cwd(), file));
 }
 
 /** The page's clipboard text — headless Chromium keeps a clipboard of its own per browser. */
@@ -245,7 +248,14 @@ export async function hasFocus(loc: Locator): Promise<boolean> {
  * and so is one that refuses the text (read-only, disabled): refusing it is what the step after
  * such a typing claims. */
 export async function typeVerified(editor: Locator, text: string, what: string): Promise<void> {
+  const page = editor.page();
+  const had = guide.filming(page) ?
+    await editor.evaluate((e) => String((e as HTMLInputElement).value ?? e.textContent ?? '')).catch(() => '') : '';
   await editor.press('ControlOrMeta+A');
+  // filmed, the text a field holds is seen selected before the new text replaces it, the keys on a key cap — unless the
+  // new text goes on from it (a column picker's search opened by the name's first letter): then it is a typing going on
+  if (had.trim() && !text.startsWith(had.trim()))
+    await guide.still(page, ['ControlOrMeta+A']);
   await editor.pressSequentially(text);
   const refuses = await editor.evaluate((e) => (e as HTMLInputElement).readOnly || (e as HTMLInputElement).disabled ||
     e.getAttribute('aria-readonly') === 'true' || e.getAttribute('aria-disabled') === 'true').catch(() => false);
@@ -278,14 +288,15 @@ export async function typeInto(page: Page, target: ElementRef, text: string, com
 /** A paste, not a typing: the text goes to the page's clipboard and the platform's paste key puts
  * it into the editor over whatever it held — an editor that reads a pasted value differently from
  * typed keys (a list rewritten on paste) sees the paste. `\n` in the text is a line break. A guide
- * pictures the text going in first, as a typing is (`guide.pictureTyping`): a paste is all at once. */
+ * shows it as a person makes it, all at once: the keys as key caps, the editor before and after. */
 export async function paste(page: Page, editor: Locator, text: string): Promise<void> {
   const value = text.replace(/\\n/g, '\n');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate((t) => navigator.clipboard.writeText(t), value);
   if (!await hasFocus(editor))
     await editor.click();
-  await guide.pictureTyping(page, editor, value);
+  guide.keyPressed(page, 'ControlOrMeta+A');
+  guide.keyPressed(page, 'ControlOrMeta+V');
   await editor.press('ControlOrMeta+A');
   await editor.press('ControlOrMeta+V');
 }
@@ -294,6 +305,9 @@ export async function clear(page: Page, target: ElementRef): Promise<void> {
   const editor = await editorOf(page, target);
   await editor.click();
   await editor.press('ControlOrMeta+A');
+  // filmed, the text is seen selected (Ctrl + A on a key cap) and then deleted (Del on a key cap)
+  await guide.still(page, ['ControlOrMeta+A']);
+  guide.keyPressed(page, 'Delete');
   await editor.press('Delete');
 }
 
@@ -412,8 +426,13 @@ export async function pickInColumnGrid(page: Page, option: string, what: string,
  * press that opened no column grid is made again on the selector as it is now. */
 export async function openColumnSelector(page: Page, selector: Locator, leave = true): Promise<void> {
   const popup = page.locator('.d4-column-grid:has(.d4-column-selector-backdrop)').filter({visible: true});
+  // a selector that aggregates (a bar chart's Value, a line chart's Y) starts with its aggregation's <select>: the
+  // press goes on the column's name, which opens the picker
+  const column = selector.locator('.d4-column-selector-column').first();
+  const aggregates = await selector.locator('select').count() > 0;
+  const target = aggregates && await column.isVisible().catch(() => false) ? column : selector;
   for (let attempt = 1; ; attempt++) {
-    const box = await selector.boundingBox();
+    const box = await target.boundingBox();
     if (!box)
       throw new Error('the column selector has no box');
     await page.mouse.move(box.x + Math.min(10, box.width / 2), box.y + box.height / 2);
@@ -432,14 +451,19 @@ export async function openColumnSelector(page: Page, selector: Locator, leave = 
 
 /** A guide's pointer steps just off the selector, clear of the picker it opened: the page's corner,
  * where a test's goes, is a flight across the video and back. */
-async function besidePicker(page: Page, box: guide.GuideBox): Promise<{x: number; y: number}> {
+export async function besidePicker(page: Page, box: guide.GuideBox): Promise<{x: number; y: number}> {
   const popup = page.locator('.d4-column-grid:has(.d4-column-selector-backdrop)').filter({visible: true}).last();
   await popup.waitFor({state: 'visible', timeout: 5000}).catch(() => undefined);
   const picker = await popup.boundingBox().catch(() => null);
   const view = page.viewportSize() ?? {width: 1920, height: 1080};
+  // the sidebar's icons slide their panels out under a resting pointer: a selector at the view's left edge (a tree
+  // map's Color) stepped aside onto it, and the Toolbox slid over the clip until the pick ended
+  const sidebar = await page.locator('.layout-sidebar').filter({visible: true}).first().boundingBox({timeout: 200})
+    .catch(() => null);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   const clear = (p: {x: number; y: number}): boolean => p.x > 0 && p.y > 0 && p.x < view.width && p.y < view.height &&
+    (!sidebar || p.x > sidebar.x + sidebar.width + 8) &&
     (!picker || p.x < picker.x - 4 || p.x > picker.x + picker.width + 4 || p.y < picker.y - 4 || p.y > picker.y + picker.height + 4);
   return [{x: box.x - 16, y: cy}, {x: cx, y: box.y - 16}, {x: box.x + box.width + 16, y: cy}, {x: cx, y: box.y + box.height + 16}]
     .find(clear) ?? {x: 2, y: 2};
@@ -683,6 +707,10 @@ function optionsNamed(page: Page, option: string): Locator {
 
 export const CHECKABLE = 'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="switch"]';
 
+/** Two buttons that set an on/off state, the first one on (the Save project dialog's Live | Snapshot): a group of
+ * `aria-pressed` buttons, not a switch, since a switch hides its children from assistive tech. */
+export const PRESSED_PAIR = '[role="group"]:has(> button[aria-pressed])';
+
 /** The locator once something matches it, so a choice between the element and a control inside it
  * is made on what the page shows, not on a dialog still building its rows (a Data sync switch is
  * hidden until the dialog has looked at the table's source). */
@@ -693,8 +721,9 @@ export async function whenPresent(loc: Locator): Promise<Locator> {
 
 export async function setChecked(page: Page, target: ElementRef, checked: boolean): Promise<void> {
   const loc = await whenPresent(await locate(page, target));
-  // the Dart switch keeps its checkbox hidden and takes the click on a div, so it is not settable
-  if (await loc.first().locator('.ui-input-switch').count() > 0)
+  // the Dart switch keeps its checkbox hidden and takes the click on a div, and a pressed pair (Live | Snapshot)
+  // takes it on the button that sets the state: neither is settable as a checkbox
+  if (await loc.first().locator(`.ui-input-switch, ${PRESSED_PAIR}`).count() > 0)
     return setSwitched(page, target, checked);
   const box = loc.locator(CHECKABLE).first();
   if (await box.count() > 0) {
@@ -715,6 +744,12 @@ export async function toggle(page: Page, target: ElementRef): Promise<void> {
  * pointer goes to the close icon. */
 export async function close(page: Page, target: ElementRef): Promise<void> {
   const loc = await locate(page, target);
+  // a dock tab's own close button has no name; it closes on mousedown, which a click sends
+  const tabClose = loc.locator(':scope > .tab-handle-close-button').first();
+  if (await tabClose.count() > 0) {
+    await tabClose.click();
+    return;
+  }
   const button = loc.locator(DIALOG_CLOSE).first();
   if (await button.count() > 0) {
     if (guide.filming(page)) {
@@ -900,7 +935,7 @@ export async function setExpanded(page: Page, target: ElementRef, expanded: bool
 
 /** A switch that governs something: the Dart `SwitchInput` draws it as `div.ui-input-switch` and
  * keeps its real checkbox hidden, so neither a click nor a read can go through the control. */
-const SWITCH = '[role="switch"], .ui-input-switch';
+const SWITCH = `[role="switch"], .ui-input-switch, ${PRESSED_PAIR}`;
 
 /** The switch of an element, which a parameter form does not put inside it: the sensitivity
  * analysis form inserts the switch into the input's own host, the fitting form leaves it as a
@@ -926,9 +961,12 @@ export async function switchOf(page: Page, target: ElementRef): Promise<Locator>
   return page.locator('[data-bdd-switch]');
 }
 
-/** `aria-checked` when the platform says it, else the class the Dart switch carries. */
+/** `aria-checked` when the platform says it, the first button of a pressed pair, else the class the Dart switch carries. */
 export function readSwitch(loc: Locator): Promise<boolean | null> {
   return loc.first().evaluate((el) => {
+    const first = el.querySelector(':scope > button[aria-pressed]');
+    if (first !== null)
+      return first.getAttribute('aria-pressed') === 'true';
     const aria = el.getAttribute('aria-checked');
     if (aria !== null)
       return aria === 'true';
@@ -942,7 +980,14 @@ export async function setSwitched(page: Page, target: ElementRef, on: boolean): 
   const sw = await switchOf(page, target);
   if (await readSwitch(sw) === on)
     return;
-  await sw.click();
+  // the switch can sit outside the input it governs (a fitting form puts it before the input): a guide lights it, not
+  // the input the step named
+  await guide.hop(page, sw);
+  // a pressed pair (the Save project dialog's Live | Snapshot) takes the press of the button that sets the state
+  if (await sw.first().evaluate((el) => el.querySelectorAll(':scope > button[aria-pressed]').length === 2))
+    await sw.first().locator(':scope > button').nth(on ? 0 : 1).click();
+  else
+    await sw.click();
   await expect.poll(() => readSwitch(sw),
     {message: `the switch of ${target.phrase} after switching it ${on ? 'on' : 'off'}`}).toBe(on);
 }

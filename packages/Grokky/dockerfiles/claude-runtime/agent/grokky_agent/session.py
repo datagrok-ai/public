@@ -9,7 +9,16 @@ from typing import Any, Literal
 
 from . import browser_tools, formats, guard, hermes, skills, structured
 from .hermes import Usage
-from .protocol import BrowserResultCommand, ContinueCommand, Emit, JsonObject, McpServer, Metrics, TurnCommand
+from .protocol import (
+    BrowserResultCommand,
+    ContinueCommand,
+    Emit,
+    JsonObject,
+    McpServer,
+    Metrics,
+    PromptMode,
+    TurnCommand,
+)
 from .providers import Provider
 
 MAX_STRUCTURED_ATTEMPTS = 5
@@ -32,7 +41,19 @@ PROVIDER_MESSAGE = re.compile(r"""['"]message['"]: (?:'((?:[^'\\]|\\.)*)'|"((?:[
 # api_request_error's reason when the provider's safety filter stops an answer; its message is the cut-off answer.
 SAFETY_FILTER = 'content_policy_blocked'
 SAFETY_FILTER_MESSAGE = "The model provider's safety filter stopped this answer. Try rewording the request."
-BASE_TOOLSETS = ['file', 'terminal', 'skills', 'web', browser_tools.TOOLSET]
+READ_TOOLSET = 'grokky-read'
+MCP_TOOLSET = f'mcp-{MCP_SERVER}'
+BASE_TOOLSETS = ['file', 'terminal', 'skills', 'web', MCP_TOOLSET]
+# Toolsets that reach third parties: off when the administrator restricts external access.
+EXTERNAL_TOOLSETS = {'web'}
+BROWSER_TOOLSETS = [browser_tools.TOOLSET, browser_tools.VIEW_TOOLSET]
+MODE_TOOLSETS: dict[PromptMode, list[str]] = {
+    'datagrok': [*BASE_TOOLSETS, *BROWSER_TOOLSETS],
+    'bash': [*BASE_TOOLSETS, *BROWSER_TOOLSETS],
+    'search': BASE_TOOLSETS,
+    'help': [READ_TOOLSET],
+    'none': [],
+}
 # The connection test's call: no system prompt, no tools, a reply of a word or two. Hermes may call again after an
 # empty reply, which a limit of one would refuse and report as the provider's error.
 RETRY_STRUCTURED = ('Your reply did not match the required JSON schema: {}. '
@@ -146,13 +167,16 @@ class Session:
         self.latest: Turn | None = None
         self.view_tools: list[str] = []
         self.view_specs: list[hermes.ToolSpec] = []
+        self.mode: PromptMode = 'datagrok'
+        self.restricted = False
         self.mcp: McpServer | None = None
         # The stored session this process reloads, until a turn has restored it.
         self.restore: str | None = None
         self.calls: dict[str, BrowserCall] = {}
         self.skills: list[skills.Skill] = []
         self.hooks_registered = False
-        browser_tools.register(registry, self.call_browser)
+        browser_tools.register(registry, self.call_browser, self.show_in_browser)
+        hermes.define_toolset(READ_TOOLSET, ['read_file', 'search_files', 'skills_list', 'skill_view'])
         threading.Thread(target=self._beat_every_second, daemon=True).start()
 
     def register_hooks(self, ctx: hermes.PluginContext) -> None:
@@ -175,6 +199,8 @@ class Session:
         self.emit({'type': 'tool_start', 'name': tool_name, 'args': args})
         why = guard.violation(tool_name, args, t.user_dir, self.homes, self.spillover) or \
             t.approvals.check(tool_name, args)
+        if self.restricted and self.agent and tool_name not in self.agent.valid_tool_names:
+            why = f"{tool_name} is off: the administrator keeps the assistant's data inside the organization."
         if why:
             return {'action': 'block', 'message': why}
         if not t.redirected and (why := skills.redirect(tool_name, args, self.skills)):
@@ -282,7 +308,7 @@ class Session:
         assert self.agent is not None, 'a continue follows its turn'
         self._run(self.agent, t, cmd['text'])
 
-    def cancel(self) -> None:
+    def cancel(self, reason: str | None = None) -> None:
         t = self.latest
         if t is None or t.cancelled:
             return
@@ -290,7 +316,7 @@ class Session:
         if self.turn is t and self.agent:
             self.agent.interrupt('cancelled by the user', hard_cancel=True)
         for call in list(self.calls.values()):
-            call.answer(error='aborted')
+            call.answer(error=reason or 'aborted')
 
     def browser_answer(self, cmd: BrowserResultCommand) -> None:
         call = self.calls.get(cmd['id'])
@@ -309,9 +335,12 @@ class Session:
             raise RuntimeError(call.error)
         return call.value
 
+    def show_in_browser(self, name: str, args: JsonObject) -> None:
+        self.emit({'type': 'browser_show', 'name': name, 'input': args})
+
     def build_agent(self, hermes_session: str | None = None) -> hermes.Agent:
         self.hermes_session = hermes_session or uuid.uuid4().hex
-        self.agent = hermes.new_agent(self.provider.model, self.provider.connection(), self.hermes_session,
+        self.agent = hermes.new_agent(self.provider.base_model, self.provider.connection(), self.hermes_session,
                                       self.store, self._toolsets(), self._on_delta)
         self.emit({'type': 'session', 'id': self.hermes_session})
         return self.agent
@@ -331,6 +360,8 @@ class Session:
             agent = self.agent
         hermes.set_terminal_cwd(self.key, cmd['cwd'])
         changed = self._set_view_tools(browser_tools.view_tool_specs(cmd.get('clientTools')))
+        changed = cmd['mode'] != self.mode or cmd['restricted'] != self.restricted or changed
+        self.mode, self.restricted = cmd['mode'], cmd['restricted']
         changed = self._set_mcp(cmd.get('datagrokMcp')) or changed
         if changed:
             agent.enabled_toolsets = self._toolsets()
@@ -339,8 +370,9 @@ class Session:
         return agent
 
     def _toolsets(self) -> list[str]:
-        return BASE_TOOLSETS + ([browser_tools.VIEW_TOOLSET] if self.view_tools else []) + \
-            ([f'mcp-{MCP_SERVER}'] if self.mcp else [])
+        missing = {browser_tools.VIEW_TOOLSET: not self.view_tools, MCP_TOOLSET: not self.mcp}
+        return [t for t in MODE_TOOLSETS[self.mode] if not missing.get(t) and
+                not (self.restricted and t in EXTERNAL_TOOLSETS)]
 
     def _set_view_tools(self, specs: list[hermes.ToolSpec]) -> bool:
         if specs == self.view_specs:

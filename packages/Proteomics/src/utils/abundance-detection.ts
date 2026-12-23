@@ -1,4 +1,5 @@
 import * as DG from 'datagrok-api/dg';
+import {floatRaw, floatRaws} from '../utils/raw-buffers';
 
 import {findColumn} from './column-detection';
 import {getGroups} from '../analysis/experiment-setup';
@@ -34,9 +35,10 @@ function log10OrNull(v: number): number | null {
 
 /** Single linear-abundance column → per-row log10. */
 function columnToLog10(col: DG.Column): (number | null)[] {
+  const raw = floatRaw(col);
   const out: (number | null)[] = new Array(col.length);
   for (let i = 0; i < col.length; i++)
-    out[i] = col.isNone(i) ? null : log10OrNull(col.get(i) as number);
+    out[i] = raw[i] === DG.FLOAT_NULL ? null : log10OrNull(raw[i]);
   return out;
 }
 
@@ -61,25 +63,22 @@ function groupMeanToLog10(
   const out: (number | null)[] = new Array(n).fill(null);
   if (cols.length === 0) return out;
 
-  // Detect log2 scale from the observed maximum across the group's columns.
+  // Detect log2 scale from the observed maximum across the group's columns
+  // (the column's cached max — no row scan).
   let maxVal = -Infinity;
   for (const c of cols) {
-    for (let i = 0; i < n; i++) {
-      if (!c.isNone(i)) {
-        const v = c.get(i) as number;
-        if (Number.isFinite(v) && v > maxVal) maxVal = v;
-      }
-    }
+    const v = c.max;
+    if (Number.isFinite(v) && v > maxVal) maxVal = v;
   }
   const isLog2 = Number.isFinite(maxVal) && maxVal < LOG2_MAX_THRESHOLD;
   const LOG10_2 = Math.log10(2);
+  const raws = floatRaws(cols);
 
   for (let i = 0; i < n; i++) {
     let sum = 0; let count = 0;
-    for (const c of cols) {
-      if (c.isNone(i)) continue;
-      const v = c.get(i) as number;
-      if (!Number.isFinite(v)) continue;
+    for (let c = 0; c < raws.length; c++) {
+      const v = raws[c][i];
+      if (v === DG.FLOAT_NULL || !Number.isFinite(v)) continue;
       if (mode === 'geometric') {
         // Mean of log10 values = log10(geometric mean). A log2 column is already
         // a log, so rebase (v * log10 2); a linear column is log10'd (skip <=0).
@@ -92,7 +91,7 @@ function groupMeanToLog10(
       }
       count++;
     }
-    if (count === 0) { out[i] = null; continue; }
+    if (count === 0) {out[i] = null; continue;}
     out[i] = mode === 'geometric' ? sum / count : log10OrNull(sum / count);
   }
   return out;
@@ -136,8 +135,14 @@ export function findAbundanceByCondition(
   // Report path — per-group summary of each group's intensity columns.
   if (groups && groups.group1.columns.length > 0 && groups.group2.columns.length > 0) {
     return {
-      group1: {name: groups.group1.name || 'Group 1', log10Intensity: groupMeanToLog10(df, groups.group1.columns, mode)},
-      group2: {name: groups.group2.name || 'Group 2', log10Intensity: groupMeanToLog10(df, groups.group2.columns, mode)},
+      group1: {
+        name: groups.group1.name || 'Group 1',
+        log10Intensity: groupMeanToLog10(df, groups.group1.columns, mode),
+      },
+      group2: {
+        name: groups.group2.name || 'Group 2',
+        log10Intensity: groupMeanToLog10(df, groups.group2.columns, mode),
+      },
     };
   }
 

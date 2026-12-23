@@ -32,7 +32,7 @@ category('Flow: files tree', () => {
       await probe.addOpenFileNode('System:AppData/Chem/mol1K.csv');
       const node = probe.flow.getNodes()[0];
       expect(node != null, true, 'node added');
-      expect(node.label.endsWith(': mol1K.csv'), true, `title carries the file name (got "${node.label}")`);
+      expect(node.label, 'mol1K.csv', 'the title is the file name alone');
       expect(node.inputValues['fullPath'], 'System:AppData/Chem/mol1K.csv', 'path still configured');
     } finally {
       // the path write arms the live-by-default autorun — detach resets the scheduler

@@ -244,6 +244,7 @@ function Invoke-Enroll {
 Invoke-Enroll (Join-Path $Root 'js-api') 'js-api.yml'
 Invoke-Enroll (Join-Path $Root 'tools') 'tools.yml'
 foreach ($d in Get-ChildItem -Directory (Join-Path $Root 'libraries')) { Invoke-Enroll $d.FullName 'libraries.yaml' }
+Invoke-Enroll (Join-Path $Root 'build-config') 'libraries.yaml'
 foreach ($d in Get-ChildItem -Directory (Join-Path $Root 'misc')) { Invoke-Enroll $d.FullName 'misc.yaml' }
 foreach ($d in Get-ChildItem -Directory (Join-Path $Root 'packages')) { Invoke-Enroll $d.FullName 'packages.yaml' }
 

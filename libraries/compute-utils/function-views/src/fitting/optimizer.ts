@@ -1,16 +1,17 @@
-/** the Nelder-Mead optimizer */
+/** Fitting optimization: dispatches a method run to the main thread or the worker pool */
 import * as DG from 'datagrok-api/dg';
 
 import {OptimizationResult, OutputTargetItem, ValueBoundsData} from './optimizer-misc';
-import {LOSS, ReproSettings, EarlyStoppingSettings} from './constants';
+import {LOSS, METHOD, ReproSettings, EarlyStoppingSettings} from './constants';
 import {ExecutorChoice, MainExecutor, canHandle, runWithSharedPool}
   from './worker/executor';
 
-export async function performNelderMeadOptimization(
+export async function performOptimization(
   {
     objectiveFunc,
     inputsBounds,
     samplesCount = 1,
+    method = METHOD.NELDER_MEAD,
     settings,
     reproSettings,
     earlyStoppingSettings,
@@ -30,6 +31,7 @@ export async function performNelderMeadOptimization(
     objectiveFunc: (x: Float64Array) => Promise<number|undefined>;
     inputsBounds: Record<string, ValueBoundsData>;
     samplesCount: number,
+    method?: METHOD,
     settings: Map<string, number>;
     reproSettings: ReproSettings;
     earlyStoppingSettings: EarlyStoppingSettings;
@@ -43,6 +45,7 @@ export async function performNelderMeadOptimization(
     objectiveFunc,
     inputsBounds,
     samplesCount,
+    method,
     settings,
     reproSettings,
     earlyStoppingSettings,
@@ -59,3 +62,6 @@ export async function performNelderMeadOptimization(
 
   return new MainExecutor().run(execArgs);
 }
+
+/** @deprecated Use {@link performOptimization} */
+export const performNelderMeadOptimization = performOptimization;

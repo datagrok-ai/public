@@ -2,6 +2,36 @@
 
 ## v.next
 
+* [public#4994](https://github.com/datagrok-ai/public/issues/4994): Installation time and Execution time subviews are not restored by F5 or a link
+* [public#4987](https://github.com/datagrok-ai/public/issues/4987): Log and Errors filter panels get another set of filters on every Apply
+* core#2373: BDD: Updated the Projects features for the redesigned Save project dialog (include checkboxes, Live | Snapshot, editable creation script, dependencies, copy-link icon)
+* core#2588: Test Track: Fixed an error in the report table when its current row is cleared (Esc)
+* core#2366: Overview: Fixed the first click on empty space after a bar click being ignored instead of clearing the selection
+* core#2366: Errors: Fixed a second click on a Top errors bar not clearing the filter it applied
+* [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
+
+## 2.8.1 (WIP)
+
+* BDD and TestTrack: The Hit Design campaign step, the substructure-filter step and the specs `chem-panels-chemistry-mixture` and `chem-substructure-search-top-menu` read molecules by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js; `st-lifecycle-molecule-column` waits for `Chem:getChemModule`
+
+## 2.8.0 (2026-11-27)
+
+* Reports widget: Report descriptions use the full width of the card, cut with an ellipsis instead of at 30 characters, with the full text in the tooltip
+* Usage widget: System shows how many services run and names only those that do not, instead of a list that scrolled inside the card; hovering it lists every service
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Release dashboard: Tickets read GitHub issues instead of Jira (needs the `githubToken` credential)
+* Test dashboards: Ticket verdicts read GitHub issues instead of Jira
+* Test dashboards: Fixed the Test Track tickets status column
+* Removed Jira ticket creation (the Jira connection, Create JIRA ticket, Test Track's Jira Tickets pane)
+* Reports: Added a Ticket column with the report's GitHub issue (needs the `githubToken` credential)
+
+## 2.7.2 (2026-11-17)
+
+* Release dashboard: The Stress alert compares speed (tests per second) and median test duration of the latest sweep with the best sweep that completed the full suite and with the latest release branch, and reports an incomplete sweep; the Stress tab charts speed next to the median duration
+* Release dashboard: Fixed the Stress tab and alert ordering builds by image build date, which several builds can share, instead of by when the sweep ran
+* Tests: Added `trellis-plot-scatter-labels.feature` (core#1644: a scatter plot in a trellis cell labels at most 20 selected rows, Never hides them, the full-screen cell labels as a standalone plot), read through the trellis's new `cell labels shown <cell>` and `full screen labels shown` readings
+* Tests: Added `edit-tooltip-guidance.feature` (the Edit Tooltip dialog's Use tooltip choices, hover help, status line and warnings, Design custom tooltip in the viewer's own mode, Remove/Reset group tooltip); the tooltip features read the dialog's new option labels "Table (shared)" and "<Viewer> only"
+* Release dashboard: Fixed the Stress chart placing builds by name instead of by date, which hid the latest run among older ones
 * Tests: Retired the known failures of [core#626](https://github.com/datagrok-ai/core/issues/626), [core#467](https://github.com/datagrok-ai/core/issues/467) and GROK-20535, fixed in the core; the routing scenario claims the core's 'Project "<name>" was not found'; the dock-layout feature closes the Dashboards panel it opens (left open, its SAVE beside every later table view's ribbon Save made "Save button" ambiguous); the app dashboard feature waits for Usage Analysis' toolbox before it picks a tab
 * Release dashboard: Fixed the Overview, Tests and Benchmarks showing no data: the per-build pivot relied on `first()` of string columns, which the dataframe pivot drops
 * Release dashboard: The Overview fills each card as soon as its own source answers instead of waiting for the slowest one, and logs a source that fails

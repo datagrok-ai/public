@@ -146,12 +146,6 @@ export type AbortPointer = {
   aborted: boolean;
 }
 
-/** True for the Enter / numpad-Enter key. Falls back to `keyCode` because Dartium and
- * Chrome ≤ 50 predate the `KeyboardEvent.key` property (it returns `undefined` there). */
-export function isEnterKey(e: KeyboardEvent): boolean {
-  return e.key === 'Enter' || e.keyCode === 13;
-}
-
 export const SHORTCUT_HINT = 'Ctrl+I';
 
 export function isToggleKey(e: KeyboardEvent): boolean {
@@ -159,8 +153,8 @@ export function isToggleKey(e: KeyboardEvent): boolean {
 }
 
 /** Copies text to the clipboard, resolving to whether it succeeded (never rejects).
- * Falls back to `document.execCommand('copy')` when `navigator.clipboard` is unavailable —
- * Dartium / Chrome ≤ 65 / insecure contexts. */
+ * Falls back to `document.execCommand('copy')` when `navigator.clipboard` is unavailable
+ * (insecure, plain-HTTP contexts). */
 export async function copyToClipboard(text: string): Promise<boolean> {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     try {
@@ -270,10 +264,78 @@ export function linkBareUrls(text: string): string {
     part.replace(/(^|\s)(https?:\/\/[^\s<>()[\]`]*[^\s<>()[\]`.,;:!?'"*_])/g, '$1<$2>')).join('');
 }
 
-/** Null when the platform's markdown parser throws (it did on a paragraph ending in `](`). */
+const MARKED_JS = '/js/common/quill/marked.min.js';
+const INERT_TAGS = new Set(['P', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'STRONG', 'B', 'EM', 'I', 'DEL', 'S',
+  'CODE', 'PRE', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'IMG']);
+const INERT_ATTRS = new Set(['href', 'src', 'alt', 'title', 'align', 'start']);
+let platformSanitizes: boolean | undefined;
+
+/** Whether `ui.markdown` honors `sanitize`. The js-api of a 1.28.1 platform drops the option and renders the HTML
+ * as is, event handlers and `#{...}` markup included; there marked, which that platform ships, starts loading. */
+export function platformSanitizesMarkdown(): boolean {
+  if (platformSanitizes === undefined) {
+    platformSanitizes = !ui.markdown('<b onclick="">x</b>', {sanitize: true}).querySelector('[onclick]');
+    if (!platformSanitizes)
+      DG.Utils.loadJsCss([MARKED_JS]);
+  }
+  return platformSanitizes;
+}
+
+/** Renders markdown from a model or data with its HTML sanitized. Where the platform cannot sanitize, marked parses
+ * it in an inert document, of which only plain markup and web links are kept; null until marked has loaded. */
+export function untrustedMarkdown(text: string): HTMLElement | null {
+  if (platformSanitizesMarkdown())
+    return ui.markdown(text, {sanitize: true});
+  const marked = (window as any).marked;
+  if (!marked)
+    return null;
+  const body = new DOMParser().parseFromString(marked.parse(text), 'text/html').body;
+  keepInertMarkup(body);
+  const root = ui.element('span', 'd4-markup');
+  root.append(...body.childNodes);
+  return root;
+}
+
+function keepInertMarkup(parent: Element): void {
+  for (const node of [...parent.childNodes]) {
+    if (node.nodeType === Node.TEXT_NODE)
+      continue;
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      node.remove();
+      continue;
+    }
+    const el = node as Element;
+    keepInertMarkup(el);
+    if (!INERT_TAGS.has(el.tagName)) {
+      el.replaceWith(...el.childNodes);
+      continue;
+    }
+    for (const {name, value} of [...el.attributes]) {
+      const keep = name === 'class' ? el.tagName === 'CODE' && /^language-[\w-]+$/.test(value) :
+        INERT_ATTRS.has(name) && (name !== 'href' && name !== 'src' || isWebUrl(value));
+      if (!keep)
+        el.removeAttribute(name);
+    }
+    if (el.tagName === 'A') {
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+}
+
+function isWebUrl(url: string): boolean {
+  try {
+    return ['http:', 'https:', 'mailto:'].includes(new URL(url, location.href).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Null when the platform's markdown parser throws (it did on a paragraph ending in `](`), or before the
+ * fallback parser has loaded. */
 export function tryMarkdown(content: string): HTMLElement | null {
   try {
-    return ui.markdown(normalizeMarkdownTables(linkBareUrls(content)));
+    return untrustedMarkdown(normalizeMarkdownTables(linkBareUrls(content)));
   } catch {
     return null;
   }
@@ -288,26 +350,21 @@ export function createStyledMarkdown(content: string): HTMLElement {
   const markDown = tryMarkdown(content) ?? plainTextEl(content);
   markDown.style.position = 'relative';
   dartLike(markDown.style).set('userSelect', 'text').set('maxWidth', '100%');
-  if (markDown.querySelector('pre > code')) {
-    const copyButton = ui.icons.copy(() => {}, 'Copy Code');
-    copyButton.classList.add('d4-ai-copy-code-button');
-    markDown.appendChild(copyButton);
-    copyButton.addEventListener('click', () => {
-      const codeElement = markDown.querySelector('pre > code');
-      if (codeElement) {
-        const header = markDown.children[0];
-        if (header && header.tagName?.toLowerCase() !== 'pre')
-          (header as HTMLElement).style.marginRight = '16px';
-        copyToClipboard(codeElement.textContent || '').then((ok) => {
-          if (!ok) {
-            grok.shell.error('Failed to copy code to clipboard.');
-            return;
-          }
-          copyButton.classList.add('d4-ai-copy-code-button-copied');
-          setTimeout(() => copyButton.classList.remove('d4-ai-copy-code-button-copied'), 600);
-        });
-      }
-    });
-  }
+  markDown.querySelectorAll('pre > code').forEach((code) =>
+    codeCard(code.parentElement!, /language-(\S+)/.exec(code.className)?.[1] ?? 'Code'));
   return markDown;
+}
+
+export function codeCard(pre: HTMLElement, language: string): HTMLElement {
+  const copy = ui.divH([ui.iconFA('copy'), ui.divText('Copy')], 'grokky-code-copy');
+  copy.onclick = async (): Promise<void> => {
+    if (await copyToClipboard(pre.textContent || ''))
+      grok.shell.info('Code copied to clipboard');
+    else
+      grok.shell.error('Failed to copy code to clipboard');
+  };
+  const card = ui.divV([ui.divH([ui.divText(language), copy], 'grokky-code-head')], 'grokky-code-card');
+  pre.replaceWith(card);
+  card.appendChild(pre);
+  return card;
 }

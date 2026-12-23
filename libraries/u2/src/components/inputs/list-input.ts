@@ -37,7 +37,7 @@ export class ListInput extends Input<string[], ListInputOptions> {
       return [];
     return line.split(SPLIT).map((part) => {
       const item = part.trim();
-      return item.startsWith('"') ? item.substring(1, item.length - 1) : item;
+      return item.length > 1 && item.startsWith('"') && item.endsWith('"') ? item.substring(1, item.length - 1) : item;
     });
   }
 

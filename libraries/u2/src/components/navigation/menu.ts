@@ -247,7 +247,8 @@ export class Menu {
     if (off === null)
       el.setAttribute('aria-disabled', 'false');
     else
-      Tooltip.bind(el, off, {owner: scope});
+      // beside the item: below, it would cover the items under it
+      Tooltip.bind(el, off, {owner: scope, placement: 'right'});
     if (options.check !== undefined)
       el.setAttribute('aria-checked', String(options.check));
     if (isGroup) {

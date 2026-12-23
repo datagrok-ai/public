@@ -100,8 +100,10 @@ export class ViewHandler {
     if (path != undefined && path.length > 1) {
       const segments = path.split('/').filter((s) => s != '');
       const urlView = segments.length > 0 ? views.find((v) => ViewHandler.urlName(v) === segments[0].toLowerCase()) : undefined;
-      if (urlView)
+      if (urlView) {
         urlTab = urlView.name;
+        urlView.rout = urlView.routs.find((r) => r.toLowerCase() === `/${segments[1]?.toLowerCase()}`) ?? urlView.rout;
+      }
     }
 
     const indicatorTimer = setTimeout(() => ui.setUpdateIndicator(this.view.root, true, 'Loading...'), 200);
@@ -146,8 +148,7 @@ export class ViewHandler {
       this.updatePath();
       v.viewers[1].root.style.display = 'none';
       v.viewers[0].root.style.display = 'flex';
-      puButton.disabled = true;
-      piButton.disabled = false;
+      this.syncRoutButtons(v);
     });
     const piButton = ui.bigButton('Installation time', () => {
       const v = this.getCurrentView();
@@ -155,8 +156,7 @@ export class ViewHandler {
       this.updatePath();
       v.viewers[0].root.style.display = 'none';
       v.viewers[1].root.style.display = 'flex';
-      puButton.disabled = false;
-      piButton.disabled = true;
+      this.syncRoutButtons(v);
     });
     puButton.disabled = true;
     this.routButtons['Packages'] = {'/Usage': puButton, '/InstallationTime': piButton};
@@ -170,8 +170,7 @@ export class ViewHandler {
       this.updatePath();
       v.functionsExecTime.style.display = 'none';
       v.viewers[0].root.style.display = 'flex';
-      fuButton.disabled = true;
-      feButton.disabled = false;
+      this.syncRoutButtons(v);
     });
     const feButton = ui.bigButton('Execution time', () => {
       const v = this.getCurrentView() as FunctionsView;
@@ -179,11 +178,11 @@ export class ViewHandler {
       this.updatePath();
       v.viewers[0].root.style.display = 'none';
       v.functionsExecTime.style.display = 'flex';
-      fuButton.disabled = false;
-      feButton.disabled = true;
+      this.syncRoutButtons(v);
     });
     fuButton.disabled = true;
     this.routButtons['Functions'] = {'/Usage': fuButton, '/ExecutionTime': feButton};
+    this.syncRoutButtons(views.find((v) => v.name === urlTab)!);
     const fButtons = ui.divH([fuButton, feButton], 'ua-packages-buttons');
     fButtons.style.display = 'none';
     toolbox.filters.root.before(fButtons);
@@ -243,12 +242,20 @@ export class ViewHandler {
     return view.name.replace(/\s/g, '').toLowerCase();
   }
 
-  public getView(name: string) {
-    return this.view.getView(name) as UaView;
+  /** The tab's view once its viewers exist; a tab never opened builds them now. */
+  public async getView(name: string): Promise<UaView> {
+    const v = this.view.getView(name) as UaView;
+    await v.viewersReady;
+    return v;
   }
 
   public getCurrentView(): UaView {
     return this.view.currentView as UaView;
+  }
+
+  private syncRoutButtons(v: UaView): void {
+    for (const [rout, button] of Object.entries(this.routButtons[v.name] ?? {}))
+      button.disabled = v.rout === rout;
   }
 
   public changeTab(name: string) {
@@ -268,13 +275,17 @@ export class ViewHandler {
     if (saveDuringChangingView)
       this.urlParams.set(key, value);
 
-    this.view.path = `/${ViewHandler.urlName(this.getCurrentView())}?${params.join('&')}`.toLowerCase();
+    this.view.path = `${this.tabPath()}?${params.join('&')}`.toLowerCase();
   }
 
    updatePath(): void {
-    const v = this.getCurrentView();
     const s = this.view.path.split('?');
     const params = s.length === 2 ? s[1] : null;
-     this.view.path = `/${ViewHandler.urlName(v)}${v.rout ?? ''}${params ? '?' + params : ''}`.toLowerCase();
+     this.view.path = `${this.tabPath()}${params ? '?' + params : ''}`.toLowerCase();
+  }
+
+  private tabPath(): string {
+    const v = this.getCurrentView();
+    return `/${ViewHandler.urlName(v)}${v.rout ?? ''}`;
   }
 }

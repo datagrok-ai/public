@@ -103,6 +103,18 @@ export interface IDockOptions {
   killOnClose?: boolean;
 }
 
+/** Distances, in pixels, of the corners that floating windows stick to from the host's edges. */
+export interface IDockInsets {
+  /** From the left edge. */
+  left: number;
+  /** From the top edge. */
+  top: number;
+  /** From the right edge. */
+  right: number;
+  /** From the bottom edge. */
+  bottom: number;
+}
+
 /**
  * Window docking manager.
  *
@@ -142,8 +154,26 @@ export class DockManager {
   /** Serializes the current dock layout (panel tree, sizes, orientations) to a JSON string. */
   saveState(): string { return api.grok_DockManager_SaveState(this.dart); }
 
-  /** Restores a dock layout previously produced by {@link saveState}. */
+  /** Restores the arrangement of the panels saved by {@link saveState}, not what is in them: every panel comes back
+   * empty. To save and restore a table view with its viewers, use {@link TableView.saveLayout} and {@link TableView.loadLayout}. */
   loadState(state: string): void { api.grok_DockManager_LoadState(this.dart, state); }
+
+  /** Floating windows dragged near a corner of the host stick to it and follow the host's resizes. On by default. */
+  get autoStickToCorners(): boolean { return api.grok_DockManager_Get_AutoStickToCorners(this.dart); }
+  set autoStickToCorners(value: boolean) { api.grok_DockManager_Set_AutoStickToCorners(this.dart, value); }
+
+  /** Floating windows are half-transparent while the mouse is outside them. Off by default; saved with the layout. */
+  get autoOpacity(): boolean { return api.grok_DockManager_Get_AutoOpacity(this.dart); }
+  set autoOpacity(value: boolean) { api.grok_DockManager_Set_AutoOpacity(this.dart, value); }
+
+  /** Where the corners lie inside the host. Zero by default; a table view keeps the grid's header and scroll bars clear. */
+  get stickInsets(): IDockInsets {
+    const [left, top, right, bottom] = api.grok_DockManager_Get_StickInsets(this.dart);
+    return {left, top, right, bottom};
+  }
+  set stickInsets(value: IDockInsets) {
+    api.grok_DockManager_Set_StickInsets(this.dart, value.left ?? 0, value.top ?? 0, value.right ?? 0, value.bottom ?? 0);
+  }
 
   /**
    * Docks the element relative to the reference node.
@@ -151,7 +181,7 @@ export class DockManager {
    * @param options - `killOnClose`: kill the element when its pane is closed via the ✕
    * button — runs cleanups registered with {@link Widget.registerCleanup} and detaches
    * nested widgets. Off by default; panes that are closed and later reused must not opt in.
-   * @param dockType - Dock type (left | right | top | down | fill).
+   * @param dockType - Dock type (left | right | up | down | fill).
    * @param refNode - reference node
    * @param ratio - Ratio of the area to take (relative to the reference node).
    * @param title - Caption of the docked panel. */

@@ -2,6 +2,15 @@ import * as grok from 'datagrok-api/grok';
 import * as rxjs from 'rxjs';
 import {AiFeature} from './ai-feature';
 import {TurnLog} from './turn-log';
+import {_package} from '../package';
+
+export enum PromptMode {
+  Datagrok = 'datagrok',
+  Search = 'search',
+  Help = 'help',
+  Bash = 'bash',
+  None = 'none',
+}
 
 export type ChunkEvent = {sessionId: string, content: string};
 export type ImageAttachment = {mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp', data: string};
@@ -41,9 +50,8 @@ export class ClaudeRuntimeClient {
   public onSessionReset = new rxjs.Subject<SessionResetEvent>();
   public onAborted = new rxjs.Subject<AbortedEvent>();
   public onInputRequest = new rxjs.Subject<InputRequestEvent>();
-  public onSyncStatus = new rxjs.Subject<{status: string; message?: string; files?: string[]}>();
+  public onSyncStatus = new rxjs.Subject<{status: string; message?: string}>();
   public onClose = new rxjs.Subject<void>();
-  private _skillNames: string[] | null = null;
   private _resumable = new Set<string>();
   private _turnLog = new TurnLog();
 
@@ -102,7 +110,7 @@ export class ClaudeRuntimeClient {
     if (this.connected)
       return;
 
-    if (await this.discover()) {
+    for (let attempt = 0; attempt < 2 && !this.ws && await this.discover(); attempt++) {
       try {
         this.ws = await grok.dapi.docker.dockerContainers.webSocketProxy(this.containerId!, '/ws', 180_000);
       } catch (e) {
@@ -114,7 +122,7 @@ export class ClaudeRuntimeClient {
     }
 
     if (!this.ws)
-      throw new Error('AI runtime container is not running');
+      throw new Error('The AI runtime is not available. Try again in a minute.');
 
     this.ws.onmessage = (event: MessageEvent) => {
       let data: any;
@@ -169,9 +177,7 @@ export class ClaudeRuntimeClient {
         this.onInputRequest.next({sessionId: data.sessionId, requestId: data.requestId, toolName: data.toolName, input: data.input});
         break;
       case 'sync_status':
-        if (data.status === 'done' && Array.isArray(data.files))
-          this._skillNames = data.files.map((f: string) => f.replace(/\.[^.]+$/, ''));
-        this.onSyncStatus.next({status: data.status, message: data.message, files: data.files});
+        this.onSyncStatus.next({status: data.status, message: data.message});
         break;
       }
     };
@@ -196,7 +202,7 @@ export class ClaudeRuntimeClient {
     this._resumable.add(sessionId);
   }
 
-  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: string;
+  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: PromptMode;
     taskId?: string; clientTools?: {name: string; description: string; inputSchema?: object}[];
     images?: ImageAttachment[]; logPrompt?: string}): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN)
@@ -211,6 +217,7 @@ export class ClaudeRuntimeClient {
       ...(options?.taskId ? {taskId: options.taskId} : {}),
       ...(options?.clientTools?.length ? {clientTools: options.clientTools} : {}),
       ...(options?.images?.length ? {images: options.images} : {}),
+      ...(String(_package.settings?.restrictExternalAccess) === 'true' ? {restrictExternalAccess: true} : {}),
     }));
     this._turnLog.start(sessionId, options?.logPrompt);
   }
@@ -227,10 +234,6 @@ export class ClaudeRuntimeClient {
       scope,
       ...(packageName ? {packageName} : {}),
     }));
-  }
-
-  getSkillNames(): string[] {
-    return this._skillNames ?? [];
   }
 
   abort(sessionId: string): void {
@@ -254,7 +257,7 @@ export class ClaudeRuntimeClient {
   }
 
   async query(message: string, options: {feature: AiFeature, sessionId?: string, outputSchema?: object,
-    systemPromptMode?: string, timeoutMs?: number, logPrompt?: string}): Promise<any> {
+    systemPromptMode?: PromptMode, timeoutMs?: number, logPrompt?: string}): Promise<any> {
     await this.ensureConnected();
     const sid = options.sessionId ?? `${options.feature}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
     // Bounds a turn whose socket or runtime vanished: no final or error arrives then.

@@ -1,7 +1,8 @@
 @journey @viewers @realizes:viewers.filters
 Feature: Categorical filter card
-  What the categorical card does with its categories: a click on a name keeps one while a click on
-  a checkbox adds one, the indicator menu's batch operations select, deselect and invert them all,
+  What the categorical card does with its categories (a click on a name keeping one and a click on a
+  checkbox adding one are the ladder's, `filter-panel-ladder.feature`, and the start of the Radio
+  scenario here): the indicator menu's batch operations select, deselect and invert them all,
   Radio mode keeps exactly one of the two kept and drops the batch items from the menu while
   Multi-Select brings them back, the in-card search narrows the table to the categories that match
   and a pasted list of lines keeps exactly the listed ones (GROK-20242), rows deleted and brought
@@ -33,18 +34,6 @@ Feature: Categorical filter card
     And the "categories of DIS_POP" reading of filter panel should be "AS, Indigestion, PsA, Psoriasis, RA, UC"
     And all rows should pass the filter
     And counter of filter panel should be hidden
-
-  Scenario: A name click keeps one category, a checkbox click adds another
-    When user clicks on the "category RA of DIS_POP" area of filter panel
-    Then 434 rows should pass the filter
-    And the filter should pass exactly the rows where "DIS_POP" is "RA"
-    And the "selected categories of DIS_POP" reading of filter panel should be "RA"
-    And counter of filter panel should have text "1"
-    When user clicks on the "checkbox UC of DIS_POP" area of filter panel
-    Then 557 rows should pass the filter
-    And the "selected categories of DIS_POP" reading of filter panel should be "RA, UC"
-    And counter of filter panel should have text "1"
-    And no errors should have been logged
 
   Scenario: The indicator menu selects, deselects and inverts every category
     When user picks "Deselect all" from the indicator menu of the "DIS_POP" filter card

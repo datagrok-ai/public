@@ -208,10 +208,10 @@ test('PowerPack: Add new column — function insertion (plus icon, drag-and-drop
     try { df = await grok.dapi.files.readCsv('System:DemoFiles/chem/SPGI.csv'); }
     catch (_) { df = await grok.dapi.files.readCsv('System:DemoFiles/chem/SPGI.csv'); }
     grok.shell.addTableView(df);
-    // Molecule semtype detection needs the Chem package (RDKit) loaded and runs asynchronously —
+    // Molecule semtype detection needs the Chem package loaded and runs asynchronously —
     // warm up the bundle and poll until the Structure column is classified, rather than resolving on
     // the first (possibly non-Molecule) semtype event, which left semType='' on a cold session.
-    try { await grok.functions.call('Chem:getRdKitModule', {}); } catch (_) { /* detector may still run */ }
+    try { await grok.functions.call('Chem:init', {}); } catch (_) { /* detector may still run */ }
     for (let i = 0; i < 60; i++) {
       if (df.col('Structure')?.semType === 'Molecule') break;
       await new Promise((r) => setTimeout(r, 500));

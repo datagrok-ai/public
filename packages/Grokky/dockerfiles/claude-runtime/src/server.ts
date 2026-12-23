@@ -7,7 +7,7 @@ import {syncUserFiles} from './sync/orchestrator';
 import {userDirs} from './user/user-dir';
 import {startWorkspaceSync} from './sync/workspace';
 import {buildHelpIndex} from './help-index';
-import {WORKSPACE, apiUrlFromMcpUrl, rewriteForDocker} from './constants';
+import {WORKSPACE, apiUrlFromMcpUrl, containerMcpUrl} from './constants';
 import {emit} from './stream-filter';
 import type {WsSender} from './stream-filter';
 import {handleMessage, handleAbort, handleInputResponse, handleDisconnect} from './session';
@@ -18,6 +18,7 @@ import {CONTAINER_TOKEN_HEADER, userCredentials} from './credentials';
 const PORT = 5355;
 // The life of the container token a connection brings: its credentials are not re-read after that.
 const CREDENTIALS_TTL_MS = 15 * 60_000;
+const KEEPALIVE_MS = 20_000;
 
 const app = new Hono();
 const {injectWebSocket, upgradeWebSocket} = createNodeWebSocket({app});
@@ -62,8 +63,13 @@ app.get('/ws', upgradeWebSocket((c) => {
     closeIfStale();
   }, CREDENTIALS_TTL_MS);
   const sessionIds = new Set<string>();
+  const keepalive = setInterval(() => {
+    if (turns)
+      socket?.send(JSON.stringify({type: 'keepalive'}));
+  }, KEEPALIVE_MS);
   const disconnect = (_evt: unknown, ws: WsSender) => {
     clearTimeout(expiry);
+    clearInterval(keepalive);
     handleDisconnect(sessionIds, ws);
   };
   return {
@@ -80,7 +86,7 @@ app.get('/ws', upgradeWebSocket((c) => {
       }
 
       if (data.apiKey && (data.type === 'user_message' || data.type === 'sync_user_files')) {
-        userDirs.ensureDir(data.apiKey, apiUrlFromMcpUrl(rewriteForDocker(data.mcpServerUrl || ''))).catch((e: any) =>
+        userDirs.ensureDir(data.apiKey, apiUrlFromMcpUrl(containerMcpUrl(data.mcpServerUrl))).catch((e: any) =>
           console.warn(`user-dir pre-hook (${data.type}, session ${data.sessionId ?? '?'}):`, e.message));
       }
 
@@ -95,7 +101,7 @@ app.get('/ws', upgradeWebSocket((c) => {
       }
 
       if (data.type === 'sync_user_files') {
-        const mcpUrl = rewriteForDocker(data.mcpServerUrl || '');
+        const mcpUrl = containerMcpUrl(data.mcpServerUrl);
         const apiUrl = apiUrlFromMcpUrl(mcpUrl);
         if (apiUrl && data.apiKey) {
           const scope = data.scope || 'all';

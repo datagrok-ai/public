@@ -1,0 +1,16 @@
+upload.keys.json
+node_modules/
+dist/
+.DS_Store
+.vscode/*
+!.vscode/settings.json
+*.code-workspace
+.history/
+.idea/
+
+# bdd runs (the features, bindings and generated specs are committed)
+bdd/node_modules/
+bdd/test-results/
+bdd/e2e/
+bdd/.auth.json
+bdd/guides/

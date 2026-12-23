@@ -36,7 +36,7 @@ import {toDart, toJs} from './src/wrappers';
 import {Functions} from './src/functions';
 import $ from 'cash-dom';
 import {__obs, DragDropArgs} from './src/events';
-import {HtmlUtils, _isDartium, _options, Utils} from './src/utils';
+import {HtmlUtils, _options, Utils} from './src/utils';
 import * as rxjs from 'rxjs';
 import {CanvasRenderer, Grid, GridCell, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
 import {DataConnection, Entity, FileInfo, Func, Group, Property, User} from './src/entities';
@@ -228,11 +228,19 @@ export function tags(entity: Entity): HTMLElement {
   return api.grok_UI_Tags(entity.dart);
 }
 
-/**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown}
- */
-export function markdown(text: string): HTMLElement {
-  return api.grok_UI_Markdown(text);
+export interface IMarkdownOptions {
+  /** Renders the HTML in the text as is, with inline styles, event handlers, scripts and markup that runs code.
+   * Pass it only for text the package itself ships, never for text from data, users or a model. */
+  trusted?: boolean;
+  /** @deprecated Use {@link IMarkdownOptions.trusted}: markdown is sanitized unless it is trusted. Removed in 1.30. */
+  sanitize?: boolean;
+}
+
+/** Renders markdown. The HTML in it is sanitized: scripts, event handlers, inline styles and markup that runs code
+ * are dropped, and links and images keep only web URLs. Pass `trusted: true` for the package's own text that needs them.
+ * @see {@link https://public.datagrok.ai/js/samples/ui/components/markdown} */
+export function markdown(text: string, options?: IMarkdownOptions): HTMLElement {
+  return api.grok_UI_Markdown(text, !(options?.trusted ?? options?.sanitize === false));
 }
 
 /** An icon by name: Font Awesome by default (`'plus'`), an SVG icon for `.svg` names or `style: 'svg'`,
@@ -443,12 +451,13 @@ export function divH(items: (HTMLElement | null)[], options: string | ElementOpt
 }
 
 /** The Space row of the Save project dialog from the {@link FUNC_TYPES.SPACE_SAVE_ROW} function, or null without one.
- * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project. */
-export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null):
-  Promise<Widget | null> {
+ * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project;
+ * `options` replace what the empty space box shows and its tooltip, for a dialog that saves something else. */
+export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null,
+  options?: {placeholder?: string, tooltip?: string}): Promise<Widget | null> {
   const func = Func.find({meta: {role: FUNC_TYPES.SPACE_SAVE_ROW}})[0];
   return func === undefined ? null :
-    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null});
+    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null, ...options});
 }
 
 /** Renders content as a card. */
@@ -1266,13 +1275,11 @@ export namespace input {
     return _create(d4.InputType.Tags, name, config);
   }
 
-  /** Renders [markdown] to an element (loads the renderer on first use). */
+  /** Renders [markdown] to an element (loads the renderer on first use), with scripts, event handlers, inline styles and non-web URLs removed. */
   export async function markdownPreview(markdown: string): Promise<HTMLDivElement> {
     await Utils.loadJsCss(['/js/common/quill/marked.min.js']);
-    const markdownPreview = div([], { style: { padding: '12px' } });
-    //@ts-ignore
-    markdownPreview.innerHTML = marked.parse(markdown ?? '');
-    return markdownPreview;
+    const html: string = (window as any).marked.parse(markdown ?? '');
+    return div([api.grok_UI_SanitizedHtml(html)], { style: { padding: '12px' } });
   }
 
 }
@@ -1309,25 +1316,6 @@ export function schemeInput(gradient: number[]): HTMLElement {
 /**
  * Example: {@link https://public.datagrok.ai/js/samples/ui/ui-events} */
 export function onSizeChanged(element: HTMLElement): rxjs.Observable<any> {
-
-  if (_isDartium()) {
-    // Polyfill for Dartium which does not have a native ResizeObserver
-    return new rxjs.Observable(function(observer: any) {
-      let width = element.clientWidth;
-      let height = element.clientHeight;
-      let interval = setInterval(() => {
-        let newWidth = element.clientWidth;
-        let newHeight = element.clientHeight;
-        if (newWidth !== width || newHeight !== height) {
-          width = newWidth;
-          height = newHeight;
-          observer.next(element);
-        }
-      }, 100);
-      return () => clearInterval(interval);
-    });
-  }
-
   return new rxjs.Observable(function (observer: { next: (arg0: ResizeObserverEntry) => void; }) {
     const resizeObserver = new ResizeObserver(observerEntries => {
       // trigger a new item on the stream when resizes happen
@@ -1407,17 +1395,6 @@ export class tools {
 
   /** Waits until the specified element is in the DOM. */
   static waitForElementInDom(element: HTMLElement): Promise<HTMLElement> {
-    if (_isDartium()) {
-      return new Promise(resolve => {
-        const intervalId = setInterval(function() {
-          if (document.contains(element)) {
-            clearInterval(intervalId);
-            return resolve(element);
-          }
-        }, 100);
-      });
-    }
-
     tools.mutationObserver ??=  new MutationObserver((_) => {
       tools.mutationObserverElements.forEach((item, index) => {
         if (document.contains(item.element)) {
@@ -1438,7 +1415,7 @@ export class tools {
     });
   }
 
-  private static formResizeObserver = _isDartium() || (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
+  private static formResizeObserver = (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
     for (let r of records) {
       setTimeout(() => {
         let shouldHandle = tools.handleFormResize(r.target as HTMLElement);
@@ -1533,8 +1510,7 @@ export class tools {
     this.calcWidths(form);
     this.setLabelsWidth(form, tools.formMinInputWidths.get(form)!);
     this.handleFormResize(form);
-    if (!_isDartium())
-      this.formResizeObserver!.observe(form);
+    this.formResizeObserver!.observe(form);
   }
 
   private static getInputsMinWidths(form: HTMLElement): number[] {
@@ -1832,6 +1808,13 @@ export class ObjectHandler<T = any> {
     return null;
   }
 
+  /** Whether rendering the markup ({@link markupRegexp}) may run code. Such markup shows as text where markup is
+   * sanitized (text from data or from other users); return false when {@link renderMarkup} only displays the matches.
+   * Example: {@link https://public.datagrok.ai/js/samples/ui/handlers/markup-handlers} */
+  get markupRunsCode(): boolean {
+    return true;
+  }
+
   /** Gets called once upon the registration of meta export class. */
   init(): void { }
 
@@ -1844,7 +1827,7 @@ export class ObjectHandler<T = any> {
     if (meta.markupRegexp != null)
       api.grok_MarkupHandler_Register(`${meta.markupRegexp}`, `JS object ${meta.type}`, (matches: string[]) => {
         return meta.renderMarkup(meta.fromMarkup(matches));
-      });
+      }, meta.markupRunsCode);
   }
 
   /** All registered handlers */
@@ -1887,7 +1870,7 @@ export class ObjectHandler<T = any> {
    * @param name - function name
    * @param run - a function that takes exactly one parameter */
   registerParamFunc(name: string, run: (param: any) => any): void {
-    new Functions().registerParamFunc(name, this.type, run, this.isApplicable);
+    new Functions().registerParamFunc(name, this.type, run, (x) => this.isApplicable(x));
   }
 }
 
@@ -1953,16 +1936,17 @@ export function boxFixed(item: Widget | InputBase | HTMLElement | null, options:
 /** Positions child elements vertically and allows you to resize them.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/splitters}
 */
-export function splitV(items: HTMLElement[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
+export function splitV(items: (HTMLElement | Widget | InputBase)[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
   let b = box(null, options);
   if (resize && items.length > 1){
-    items.forEach((v, i) => {
+    const boxes = items.map((item) => box(item));
+    boxes.forEach((v, i) => {
       let divider = box();
       divider.className='ui-split-v-divider';
-      $(b).addClass('ui-split-v').append(box(v))
-      if (i != items.length - 1) {
+      $(b).addClass('ui-split-v').append(v)
+      if (i != boxes.length - 1) {
         $(b).append(divider)
-        spliterResize(divider, items[i], items[i + 1])
+        spliterResize(divider, boxes[i], boxes[i + 1])
       }
     });
 
@@ -2017,17 +2001,18 @@ export function splitV(items: HTMLElement[], options: ElementOptions | null = nu
 /** Positions child elements horizontally and allows you to resize them.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/splitters}
 */
-export function splitH(items: HTMLElement[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
+export function splitH(items: (HTMLElement | Widget | InputBase)[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
   let b = box(null, options);
 
   if (resize && items.length > 1) {
-    items.forEach((v, i) => {
+    const boxes = items.map((item) => box(item));
+    boxes.forEach((v, i) => {
       let divider = box();
       divider.className='ui-split-h-divider';
-      $(b).addClass('ui-split-h').append(box(v))
-      if (i != items.length - 1) {
+      $(b).addClass('ui-split-h').append(v)
+      if (i != boxes.length - 1) {
         $(b).append(divider)
-        spliterResize(divider, items[i], items[i + 1], true);
+        spliterResize(divider, boxes[i], boxes[i + 1], true);
       }
     });
     const ratios: number[] = items.map((_) => 1);
@@ -2113,11 +2098,6 @@ divider.style.backgroundPosition = 'center';
 divider.style.backgroundColor = 'var(--grey-1)';
 
 function onMouseDown(e: any) {
-  if (!nextSibling.classList.contains('ui-box'))
-  nextSibling = nextSibling.parentElement!;
-  if (!previousSibling.classList.contains('ui-box'))
-  previousSibling = previousSibling.parentElement!;
-
   md = {
       e,
       offsetLeft: divider.offsetLeft,

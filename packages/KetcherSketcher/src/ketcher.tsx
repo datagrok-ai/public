@@ -7,8 +7,8 @@ import * as DG from 'datagrok-api/dg';
 import {_package} from './package';
 import {Editor} from 'ketcher-react';
 import {StandaloneStructServiceProvider} from 'ketcher-standalone';
-import {Ketcher, MolSerializer, Pile, SettingsService, SupportedFormat} from 'ketcher-core';
-import {asKetcherQuery, withQueries} from './query-molfile';
+import {Ketcher, MolSerializer, Pile, SettingsService, SupportedFormat, ZoomTool} from 'ketcher-core';
+import {asKetcherQuery, awaitChemModule, withQueries} from './query-molfile';
 import 'ketcher-react/dist/index.css';
 import '../css/editor.css';
 
@@ -34,6 +34,19 @@ Object.defineProperty(SVGLength.prototype, 'value', {
     }
   },
 });
+
+// The hidden macromolecules editor's ZoomTool finds its canvas by a page-wide id, absent while the host is out of the
+// page; observeCanvasResize is an instance field. Remove once ketcher-core looks the canvas up in the editor's tree.
+const _initZoomTool = ZoomTool.initInstance;
+ZoomTool.initInstance = (...args: Parameters<typeof ZoomTool.initInstance>): ZoomTool => {
+  const tool = _initZoomTool.apply(ZoomTool, args);
+  const observeCanvasResize = tool.observeCanvasResize;
+  tool.observeCanvasResize = (): void => {
+    if (tool.canvasWrapper.node() != null)
+      observeCanvasResize();
+  };
+  return tool;
+};
 
 /** How long an Indigo request is waited for before it is given up (`KetcherSketcher._inTurn`, `pageStructServiceProvider`). */
 const INDIGO_ANSWER_MS = 15000;
@@ -269,7 +282,7 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
       return;
     }
     // what ketcher-core's V2000 leaves out of a query, its SMARTS-only atom properties and its custom bond queries, put
-    // back where RDKit reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
+    // back where Chem's search reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
     try {
       molV2000 = withQueries(drawn, molV2000);
     } catch (e) {
@@ -344,7 +357,9 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
     this.host = host;
     if (this.host.isResizing)
       this.ketcherHost.classList.add('ketcher-resizing');
-    await this._ready;
+    // Chem's engine module, waited for while Ketcher loads: the query SMARTS (withQueries) are then the engine's from the
+    // first drawing, not RDKit's while Crux is still loading (query-molfile.ts)
+    await Promise.all([this._ready, awaitChemModule()]);
   }
 
   get supportedExportFormats() {

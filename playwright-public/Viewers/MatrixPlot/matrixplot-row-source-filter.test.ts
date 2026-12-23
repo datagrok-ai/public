@@ -62,7 +62,8 @@ test('Matrix Plot — Row Source and Filtering', async ({page}: {page: Page}) =>
     });
     const restoreInk = await settledMatrixInkAfterChange(page, selInk, 800);
 
-    expect(restoreInk).toBe(baseline);
+    // on CI the restored paint lands up to 20 px off the first paint; the deltas measured above are 650+
+    expect(Math.abs(restoreInk - baseline)).toBeLessThan(100);
   });
 
   await softStep('Scenario 2 — Filter Panel SEX = M narrows the shared filter', async () => {
@@ -115,7 +116,7 @@ test('Matrix Plot — Row Source and Filtering', async ({page}: {page: Page}) =>
       mp.props.filter = '';
     });
     const restoreInk = await settledMatrixInkAfterChange(page, filterInk, 900);
-    expect(restoreInk).toBe(baseline);
+    expect(Math.abs(restoreInk - baseline)).toBeLessThan(100);
   });
 
   await v.closeAllAndWait(page);

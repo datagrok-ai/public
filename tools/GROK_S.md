@@ -207,11 +207,22 @@ flips `status` to `Blocked` and terminates active sessions; unblocking restores 
 ```bash
 grok s shares add "MyUser:MyConnection" Chemists,Biologists --access Edit
 grok s shares list "MyUser:MyConnection"
+grok s shares revoke "MyUser:MyConnection" Chemists              # every grant of the group
+grok s shares revoke "MyUser:MyConnection" Chemists --access Edit   # one permission
+grok s shares list Chem                                          # a package, by name
+grok s shares revoke DatagrokPublic Developers                   # a package repository, by name
 ```
 
-The entity argument accepts either a UUID or an `"author:name"` pair. `--access`
-defaults to `View`. `shares list` prints one row per group and permission, including the
-grants inherited through the entity's project links (`inherited: true`).
+The entity argument accepts a UUID, an `"author:name"` pair, or the bare name of a package or
+of a package repository that has an installed package. `--access` defaults to `View`.
+`shares list` prints one row per group and permission, including the grants inherited through
+the entity's project links (`inherited: true`) and those held by a project or space the entity
+is in (`via`: the holder's id). A grant on a repository is not listed under its packages.
+
+`shares revoke` deletes the group's grants held by the entity itself and prints one row per
+permission (`revoked`). A grant that comes from a link or a container is left in place and
+printed as `inherited`: revoke it on the holder. The command exits 1 when it revoked nothing.
+`grok s shares` alone prints the usage.
 
 ## Running functions
 
@@ -1001,9 +1012,10 @@ rules, and `push` refuses the same connections even if a bundle was hand-edited 
 ### Credentials: `--creds`
 
 A pushed connection arrives without its secrets. Author a YAML file **for the target** and
-pass it to `push` or `migrate`; the values are merged into the connection's parameters before
-the save, and the server encrypts and masks them itself. Nothing is ever read back into the
-bundle.
+pass it to `push` or `migrate`. A key the source masked among the connection's parameters (a
+password-class parameter) goes back into the parameters; the rest, such as a database `login` and
+`password`, are saved as the connection's credentials for all users. The server encrypts and masks
+them itself, and nothing is ever read back into the bundle.
 
 ```yaml
 # creds.yaml — keys are connection nqNames as the bundle spells them

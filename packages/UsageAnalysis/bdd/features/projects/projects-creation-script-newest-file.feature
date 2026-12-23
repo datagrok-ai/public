@@ -44,7 +44,7 @@ Feature: A project whose table comes from the user's own script picks up the new
     Then "Save project" dialog should be visible
     And Data sync switch in "BDDCcsScript{time}" project table in "Save project" dialog should be checked
     When user clicks on "Creation script" button in "BDDCcsScript{time}" project table in "Save project" dialog
-    Then "BDDCcsScript{time}" project table in "Save project" dialog should contain text ":BDDCcsScript{time}()"
+    Then the text area of "BDDCcsScript{time}" project table in "Save project" dialog should contain ":BDDCcsScript{time}()"
     When user enters "BDDCcsProject{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close

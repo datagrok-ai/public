@@ -23,7 +23,7 @@ Feature: NX — Tools > Show regression line on a scatter plot that shows only t
     When user sets "Row Source" property of scatter plot viewer to "FilteredSelected"
     Then the "rows shown" reading of scatter plot viewer should be 499
 
-  Scenario: The regression line is drawn on a scatter plot that shows only the selected rows
+  Scenario: The regression line is drawn on a scatter plot that shows only the selected rows, and Select > None takes it away with the rows
     Then the "regression lines" reading of scatter plot viewer should be 0
     And scatter plot viewer should not have a "regression line" area
     When user picks "Tools > Show Regression Line" from the context menu of scatter plot viewer
@@ -32,11 +32,6 @@ Feature: NX — Tools > Show regression line on a scatter plot that shows only t
     And scatter plot viewer should have a "regression line" area
     And the "rows shown" reading of scatter plot viewer should be 499
     And no errors should have been logged
-
-  Scenario: Select > None takes the regression line away with the rows
-    When user picks "Tools > Show Regression Line" from the context menu of scatter plot viewer
-    And user closes the context menu
-    Then the "regression lines" reading of scatter plot viewer should be 1
     When user picks "Select > None" from the top menu
     Then no rows should be selected
     And the "rows shown" reading of scatter plot viewer should be 0

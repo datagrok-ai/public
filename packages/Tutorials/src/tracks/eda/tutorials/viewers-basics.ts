@@ -70,12 +70,15 @@ export class ViewersTutorial extends Tutorial {
         const hint = ui.hints.addHint(gallerySearch(dlg)!, ui.markdown('Type **Sunburst** here'), 'bottom');
         return () => hint.remove();
       }).pipe(takeUntil(dlg.onClose)))).subscribe();
-    await this.action('Type "Sunburst" in the search box', merge(
-      fromEvent<InputEvent>(document, 'input').pipe(filter((e) =>
-        (e.target as HTMLElement)?.getAttribute('name') === 'viewer-gallery-search' &&
-        (e.target as HTMLInputElement).value.toLowerCase().includes('sunburst'))),
-      sunburstAdded), searchInput, '', () => Tutorial.setInputValue(searchInput()!, 'Sunburst'));
-    typeHintSub.unsubscribe();
+    try {
+      await this.action('Type "Sunburst" in the search box', merge(
+        fromEvent<InputEvent>(document, 'input').pipe(filter((e) =>
+          (e.target as HTMLElement)?.getAttribute('name') === 'viewer-gallery-search' &&
+          (e.target as HTMLInputElement).value.toLowerCase().includes('sunburst'))),
+        sunburstAdded), searchInput, '', () => Tutorial.setInputValue(searchInput()!, 'Sunburst'));
+    } finally {
+      typeHintSub.unsubscribe();
+    }
 
     // the card appears only once the search has filtered the gallery, so it is resolved per tick
     const hasSunburst = Array.from(grok.shell.tv.viewers).some((v: DG.Viewer) => v.type === 'Sunburst');

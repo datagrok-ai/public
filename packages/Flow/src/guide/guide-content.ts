@@ -91,8 +91,8 @@ const loadDemogViaFiles = (skipIf?: (ctx: GuideContext) => boolean): GuideStep[]
     },
     {
       title: 'Add it to the canvas',
-      text: `Double-click “${DEMOG_FILE}” (highlighted) — or drag it onto the canvas — to drop an ` +
-        'Open File node already pointing at that file. No path typing needed.',
+      text: `Double-click “${DEMOG_FILE}” (highlighted) — or drag it onto the canvas — to drop a ` +
+        'node that opens that file, titled with its name. No path typing needed.',
       target: byFileTreeFile(DEMOG_FILE),
       until: untilFuncNodeWithInput('OpenFile', 'fullPath', 'demog'),
     },
@@ -148,9 +148,9 @@ const loadDataAddColumn: Guide = {
     },
     {
       // "Node not there yet" counts as skipped too — otherwise the step-count estimate shrinks mid-run.
-      title: 'Move it clear of Open File',
-      text: 'Give it room: drag the “Add New Column” node by its title bar to the right of Open ' +
-        'File, so there\'s space to wire them together.',
+      title: 'Move it clear of demog.csv',
+      text: 'Give it room: drag the “Add New Column” node by its title bar to the right of ' +
+        'demog.csv, so there\'s space to wire them together.',
       skipIf: (ctx) => !byNodeFunc('AddNewColumn')(ctx) ||
         nodeIsApart(byNodeFunc('AddNewColumn'))(ctx),
       target: byNodeFunc('AddNewColumn'),
@@ -159,7 +159,7 @@ const loadDataAddColumn: Guide = {
     },
     {
       title: 'Connect the data',
-      text: 'Drag from Open File\'s result output dot (right) to Add New Column\'s table input dot ' +
+      text: 'Drag from demog.csv\'s result output dot (right) to Add New Column\'s table input dot ' +
         '(left). Both dots are highlighted — matching colors mean compatible types. A line between ' +
         'the nodes means it worked.',
       target: byNodeFunc('AddNewColumn'),
@@ -589,7 +589,8 @@ const interfaceTour: Guide = {
     },
     {
       title: 'A node\'s title bar',
-      text: 'Every node shows a colored title bar — the color encodes its role. Below it, a plain-language ' +
+      text: 'Every node shows a colored title bar — the color encodes its role, and the icon what the step ' +
+        'does: a file by its type, a chart by its viewer, a filter, a sum. Below it, a plain-language ' +
         'summary tells you what the node does.',
       target: bySel('.ff-node [data-testid="ff-node-title"]'),
       position: 'right',
@@ -745,7 +746,7 @@ const publishDashboard: Guide = {
     ensureBuiltin(TABLE_OUTPUT_TYPE, 'Table Output'),
     {
       title: 'Connect the table',
-      text: 'Drag from Open File\'s result output dot (highlighted) to the Table Output\'s dot at ' +
+      text: 'Drag from demog.csv\'s result output dot (highlighted) to the Table Output\'s dot at ' +
         'the very right edge — outputs dock in the OUTPUTS strip there (also highlighted).',
       skipIf: tableOutputConnected,
       target: byNodeType(TABLE_OUTPUT_TYPE),
@@ -842,7 +843,7 @@ export const QUESTIONS: Guide[] = [
     ensureFuncNode('AddNewColumn', 'Add New Column'),
     {
       title: 'Wire the table in',
-      text: 'Drag from Open File\'s result output dot (highlighted) to Add New Column\'s table ' +
+      text: 'Drag from demog.csv\'s result output dot (highlighted) to Add New Column\'s table ' +
         'input dot (highlighted) — the formula needs data to work on.',
       skipIf: ancTableConnected,
       target: byNodeFunc('AddNewColumn'),
@@ -984,8 +985,8 @@ export const QUESTIONS: Guide[] = [
     ...loadDemogViaFiles(openFileHasPath),
     ensureFuncNode('AddNewColumn', 'Add New Column'),
     {
-      title: 'Move it clear of Open File',
-      text: 'The new node landed overlapping Open File. Drag the “Add New Column” node aside (by ' +
+      title: 'Move it clear of demog.csv',
+      text: 'The new node landed overlapping demog.csv. Drag the “Add New Column” node aside (by ' +
         'its title bar) until both nodes are fully visible.',
       skipIf: (ctx) => !byNodeFunc('AddNewColumn')(ctx) || ancTableConnected(ctx) ||
         nodeIsApart(byNodeFunc('AddNewColumn'))(ctx),
@@ -995,7 +996,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Wire the table in',
-      text: 'The editor needs real data. Drag from Open File\'s result output dot (highlighted) to ' +
+      text: 'The editor needs real data. Drag from demog.csv\'s result output dot (highlighted) to ' +
         'Add New Column\'s table input dot (highlighted).',
       skipIf: ancTableConnected,
       target: byNodeFunc('AddNewColumn'),
@@ -1039,7 +1040,7 @@ export const QUESTIONS: Guide[] = [
     ...loadDemogViaFiles(openFileHasPath),
     {
       title: 'Run up to here & preview',
-      text: 'Right-click Open File\'s result output dot (highlighted) and choose “Run up to here & ' +
+      text: 'Right-click demog.csv\'s result output dot (highlighted) and choose “Run up to here & ' +
         'preview”. Flow runs just that slice and shows the data — no full run or output node needed.',
       target: byNodeFunc('OpenFile'),
       position: 'top',
@@ -1166,8 +1167,8 @@ export const QUESTIONS: Guide[] = [
       until: untilNodeType('Viewers/Scatter Plot'),
     },
     {
-      title: 'Move it clear of Open File',
-      text: 'Drag the “Scatter Plot” node to the right until it no longer overlaps Open File.',
+      title: 'Move it clear of demog.csv',
+      text: 'Drag the “Scatter Plot” node to the right until it no longer overlaps demog.csv.',
       skipIf: nodeIsRightOf(byNodeType('Viewers/Scatter Plot'), byNodeFunc('OpenFile'), 200),
       target: byNodeType('Viewers/Scatter Plot'),
       position: 'top',
@@ -1175,7 +1176,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Feed data into the chart',
-      text: 'Drag from Open File\'s result output dot (highlighted) to the Scatter Plot\'s table ' +
+      text: 'Drag from demog.csv\'s result output dot (highlighted) to the Scatter Plot\'s table ' +
         'input dot (highlighted).',
       target: byNodeType('Viewers/Scatter Plot'),
       position: 'top',
@@ -1227,7 +1228,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Wire the Bar Chart up',
-      text: 'Drag from Open File\'s result output dot (highlighted) to the Bar Chart\'s table input ' +
+      text: 'Drag from demog.csv\'s result output dot (highlighted) to the Bar Chart\'s table input ' +
         'dot (highlighted).',
       setup: fitGraph,
       target: byNodeType('Viewers/Bar Chart'),
@@ -1257,7 +1258,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Wire the Pie Chart up',
-      text: 'Drag from Open File\'s result output dot (highlighted) to the Pie Chart\'s table input ' +
+      text: 'Drag from demog.csv\'s result output dot (highlighted) to the Pie Chart\'s table input ' +
         'dot (highlighted).',
       setup: fitGraph,
       target: byNodeType('Viewers/Pie Chart'),
@@ -1270,11 +1271,34 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Run to see the charts',
-      text: 'Click Run (the ▶ icon). When every node reports Done, click any chart node to render ' +
-        'it in the bottom panel — use the gear in a chart\'s corner to fine-tune every setting.',
+      text: 'Click Run (the ▶ icon). When every node reports Done, each chart draws right on its node: ' +
+        'drag its corner grip to resize it, and use the gear in a chart\'s corner to fine-tune every ' +
+        'setting. ⊟ in a node\'s title hides its chart; clicking the node then shows it in the bottom panel.',
       target: byTid('ribbon', 'run'),
       position: 'bottom',
       until: untilClick(byTid('ribbon', 'run')),
+    },
+  ]),
+  q('how-chart-on-node', 'How do I show a chart on its node?', [
+    {
+      ...ensureBuiltin('Viewers/Scatter Plot', 'Scatter Plot'),
+      skipIf: (ctx) => !!bySel('.ff-node[data-node-type-name^="Viewers/"]')(ctx),
+    },
+    {
+      title: 'The chart lives on the node',
+      text: 'A viewer node draws its chart right on the card, in the box under its inputs; the chart ' +
+        'appears there once the flow runs. ⊟ in the node\'s title (highlighted) hides the box, and ⊞ ' +
+        'brings it back. The node\'s right-click menu has the same switch: Show or Hide preview on node.',
+      target: bySel('.ff-node[data-node-type-name^="Viewers/"] [data-testid="ff-node-preview-toggle"]'),
+      position: 'top',
+    },
+    {
+      title: 'Size it and use it',
+      text: 'Drag the grip at the box\'s bottom-right corner to resize the chart; the size is saved with ' +
+        'the flow. The chart is the real viewer: hover, select, and right-click it for its own menu. Any ' +
+        'step whose result is a viewer or a widget (a function returning one, too) can show it this way.',
+      target: bySel('.ff-node[data-node-type-name^="Viewers/"]'),
+      position: 'right',
     },
   ]),
   q('how-join', 'How do I join two tables?', [
@@ -1298,7 +1322,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Add the second table',
-      text: `Double-click “${DEMOG_FILE}” (highlighted) to drop a second Open File node. (We use ` +
+      text: `Double-click “${DEMOG_FILE}” (highlighted) to drop a second demog.csv node. (We use ` +
         'the same file twice so the columns are guaranteed to match — with your data these would ' +
         'be two different tables.)',
       target: byFileTreeFile(DEMOG_FILE),
@@ -1306,7 +1330,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Move the new file aside',
-      text: 'If the second Open File overlaps anything, drag it (by its title bar) below the ' +
+      text: 'If the second demog.csv node overlaps anything, drag it (by its title bar) below the ' +
         'first one so both are fully visible.',
       skipIf: (ctx) => !byNodeFuncNth('OpenFile', 1)(ctx) ||
         nodeIsApart(byNodeFuncNth('OpenFile', 1))(ctx),
@@ -1324,7 +1348,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Move it into open space',
-      text: 'Drag the “Join Tables” node to the right of both Open File nodes, clear of everything, ' +
+      text: 'Drag the “Join Tables” node to the right of both demog.csv nodes, clear of everything, ' +
         'so you can wire both tables into it.',
       skipIf: (ctx) => !byNodeFunc('JoinTables')(ctx) || nodeIsApart(byNodeFunc('JoinTables'))(ctx),
       target: byNodeFunc('JoinTables'),
@@ -1333,7 +1357,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Connect the first table',
-      text: 'Drag from the first Open File node\'s result output dot (highlighted) to Join Tables\' ' +
+      text: 'Drag from the first demog.csv node\'s result output dot (highlighted) to Join Tables\' ' +
         'table1 input dot (highlighted).',
       setup: fitGraph,
       target: byNodeFunc('JoinTables'),
@@ -1346,7 +1370,7 @@ export const QUESTIONS: Guide[] = [
     },
     {
       title: 'Connect the second table',
-      text: 'Now drag from the second Open File node\'s result output dot (highlighted) to Join ' +
+      text: 'Now drag from the second demog.csv node\'s result output dot (highlighted) to Join ' +
         'Tables\' table2 input dot (highlighted).',
       setup: fitGraph,
       target: byNodeFunc('JoinTables'),
@@ -1472,6 +1496,6 @@ export const QUESTIONS: Guide[] = [
     title: 'Re-publish — same project',
     text: 'Just Save again with “Create dashboard” checked: the dashboard remembers its flow, so ' +
       'every publish updates the same project in place — tables, views, and layouts. To start a ' +
-      'fresh project instead, click “publish as new” in the Save dialog\'s Dashboard section.',
+      'fresh project instead, pick “As a new dashboard” under Publish in the Save dialog\'s Dashboard section.',
   }),
 ];

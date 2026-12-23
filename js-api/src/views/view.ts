@@ -42,6 +42,17 @@ type UiType = typeof uiType;
 declare let ui: UiType;
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
 
+/** What closing a view would lose; see {@link ViewBase.unsavedWork}. */
+export interface UnsavedWork {
+  /** What the user changed, as the question before the close says it: `['Edited the flow']`. */
+  changes: string[];
+  /** Saves the changes.
+   * @returns whether they are saved; the view stays open otherwise. */
+  save: () => Promise<boolean>;
+  /** Text of the link that calls {@link save}; 'save the changes' by default. */
+  saveLink?: string;
+}
+
 /**
  * Subclass ViewBase to implement a Datagrok view in JavaScript.
  * */
@@ -165,6 +176,12 @@ export class ViewBase extends Widget {
   get statusBarPanels(): HTMLDivElement[] { return api.grok_View_Get_StatusBarPanels(this.dart); }
   set statusBarPanels(panels: HTMLDivElement[]) { api.grok_View_Set_StatusBarPanels(this.dart, panels); }
 
+  /** Override to name the changes that closing this view would lose, or null when there are none. A close the user
+   * starts then asks first: CLOSE discards the changes, {@link UnsavedWork.saveLink} saves them and closes the view.
+   * A close from code ({@link close}, `grok.shell.closeAll()`) never asks.
+   * Sample: {@link https://public.datagrok.ai/js/samples/ui/views/unsaved-work} */
+  get unsavedWork(): UnsavedWork | null { return null; }
+
   /** Whether the view is currently closing. */
   get closing(): boolean { return this._closing; }
   set closing(c: boolean) { this._closing = c; }
@@ -239,7 +256,8 @@ export class ViewBase extends Widget {
   /** Closes this view. */
   close(): void {
     this._closing = true;
-    api.grok_View_Close(this.dart);
+    if (api.grok_View_Close(this.dart) === false)
+      this._closing = false;
   }
 }
 
@@ -309,9 +327,16 @@ export class View extends ViewBase {
     return v;
   }
 
-  /** Creates one of the standard views based on the view type (such as 'functions') */
+  /** Creates one of the standard views based on the view type (such as 'functions').
+   * Throws for a view type that is created asynchronously: use {@link createByTypeAsync}. */
   static createByType(viewType: ViewType | string, options?: any): View {
     return new View(api.grok_View_CreateByType(viewType, options));
+  }
+
+  /** Creates a view of any type, including one that is created asynchronously
+   * (such as 'App', an application view, or a view a package registers). */
+  static async createByTypeAsync(viewType: ViewType | string, options?: object): Promise<View> {
+    return toJs(await api.grok_View_CreateByTypeAsync(viewType, options));
   }
 
   static fromViewAsync(getViewAsync: () => Promise<View>, ribbon: boolean = true) {

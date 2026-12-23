@@ -380,7 +380,8 @@ if (flag('--update-baseline')) {
   const out = {
     description: 'Shrink-only counts per u2 consumer (scripts/audit-consumers.mjs). Neutral, not ratcheted: ' +
       NEUTRAL.join(', ') + '.',
-    trees: snapshot(),
+    // trees outside this repository, which check-consumer records
+    trees: {...snapshot(), ...Object.fromEntries(Object.entries(baseline?.trees ?? {}).filter(([k]) => k.startsWith('../')))},
     growth: log,
   };
   writeFileSync(baselineFile, JSON.stringify(out, null, 2) + '\n');

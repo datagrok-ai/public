@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 
-import {category, expect, settled, test, testViewer} from '@datagrok-libraries/test/src/test';
+import {category, expect, settled, test, testViewer, waitUntil} from '@datagrok-libraries/test/src/test';
 
 const viewersToSkip: {[v: string]: string} = {
   // 'Globe': 'GROK-14320',
@@ -11,6 +11,87 @@ const viewersToSkip: {[v: string]: string} = {
 
 const chartsViewers = (): string[] =>
   DG.Func.find({package: 'Charts', meta: {role: DG.FUNC_TYPES.VIEWER}}).map((f) => f.friendlyName);
+
+category('Viewers: Globe', () => {
+  test('three-globe loaded after a 3D scatter plot builds its scene with the bundled three', async () => {
+    const df = await grok.data.getDemoTable('geo/earthquakes.csv');
+    const tv = grok.shell.addTableView(df);
+    try {
+      tv.addViewer(DG.VIEWER.SCATTER_PLOT_3D);
+      await waitUntil(() => (globalThis as any).THREE != null, '3D scatter plot did not load three.js');
+      // loaded only now, like the Charts bundle in a session that opened a 3D scatter plot first
+      const {default: ThreeGlobe} = await import('three-globe');
+      const foreign: string[] = [];
+      let meshes = 0;
+      new ThreeGlobe().traverse((obj: any) => {
+        if (obj.material == null || obj.geometry == null)
+          return;
+        meshes++;
+        for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+          if (typeof m.onBeforeRender !== 'function')
+            foreign.push(`${obj.type} material ${m.type}`);
+        }
+        if (typeof obj.geometry.applyMatrix4 !== 'function')
+          foreign.push(`${obj.type} geometry ${obj.geometry.type}`);
+      });
+      expect(meshes > 0, true);
+      expect(foreign.join(', '), '');
+    } finally {
+      tv.close();
+      grok.shell.closeTable(df);
+    }
+  });
+});
+
+category('Viewers: Multiplot', () => {
+  test('clicking a category label or a timeline selects the rows of its category', async () => {
+    const df = DG.DataFrame.fromCsv(`cat,start,end,test
+a,1,3,p
+b,2,5,q
+a,4,6,p
+c,5,8,q`);
+    const tv = grok.shell.addTableView(df);
+    try {
+      const viewer: any = await df.plot.fromType('Multiplot', {});
+      tv.addViewer(viewer);
+      viewer.tables = {t: df};
+      viewer.options = {xAxisMinMax: {}, series: [
+        {tableName: 't', title: 'Events', type: 'timeLine', y: 'cat', x: ['start', 'end'], yType: 'category',
+          height: '1flex', show: 1},
+        {tableName: 't', title: 'Ends', type: 'line', x: 'start', y: 'end', yType: 'value', height: '1flex', show: 1},
+        {tableName: 't', title: 'Tests', type: 'line', x: 'start', y: 'end', extraFields: ['test'],
+          multiLineFieldIndex: 2, splitByColumnName: 'test', categories: [''], maxLimit: 1, height: '1flex', show: 1},
+      ]};
+      viewer.onTableAttached();
+      viewer.updatePlotByCategory(2, ['p', 'q'], false);
+      viewer.updatePlots();
+      const click = (params: any) => viewer.echart.trigger('click', {...params, event: {event: new MouseEvent('click')}});
+
+      click({componentType: 'yAxis', componentIndex: 0, value: 'a'});
+      expect(df.selection.getSelectedIndexes().join(','), '0,2');
+
+      click({componentType: 'series', componentIndex: 0, dataIndex: 1, value: [2, 5, 'b']});
+      expect(df.selection.getSelectedIndexes().join(','), '1');
+
+      // a tick of a value axis is not a category
+      click({componentType: 'yAxis', componentIndex: 1, value: 5});
+      expect(df.selection.trueCount, 0);
+
+      // the second point of line 'q' is row 3
+      click({componentType: 'series', componentIndex: 3, dataIndex: 1, value: [5, 8, 'q']});
+      expect(df.selection.getSelectedIndexes().join(','), '3');
+      expect(df.currentRowIdx, 3);
+
+      // rows the filter hides are not drawn and not selected
+      df.filter.set(2, false);
+      click({componentType: 'yAxis', componentIndex: 0, value: 'a'});
+      expect(df.selection.getSelectedIndexes().join(','), '0');
+    } finally {
+      tv.close();
+      grok.shell.closeTable(df);
+    }
+  });
+});
 
 category('Viewers', () => {
   const df = grok.data.demo.demog(100);

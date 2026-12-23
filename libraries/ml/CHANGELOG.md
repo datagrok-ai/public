@@ -2,6 +2,27 @@
 
 ## v.next
 
+* core#533: Reduce Dimensionality, MCL: Plot into the view of the table run on: a table with no name no longer throws `Not a table id: null`, and one sharing its name with another open table no longer plots into that table's view
+* core#2634: Activity cliffs: A cliff made current after its molecule column was removed no longer throws scrolling the table to it
+* core#2634: Activity cliffs: A cliff clicked on the plot just before its view closed no longer throws on the closed plot
+
+## 6.13.0 (2026-12-10)
+
+* Activity cliffs: A pair is a cliff only when its activities differ by more than the min activity difference, 0 by default (the editor's Min activity difference input; `runActivityCliffs` and `getActivityCliffs` take it last, as `minActivityDifference`): pairs of the same activity and pairs with a missing activity are no longer cliffs, and -1 keeps every pair as before. Float activities within a millionth of the larger one count as the same (a file's 0.3 and a formula's are 1.2e-8 apart); integers compare exactly. `activitiesDiffer` is the rule
+
+## 6.12.2 (2026-12-09)
+
+* Dimensionality reduction dialogs (Chemical Space, Sequence Space, Activity Cliffs): Ran on the CPU since they moved to `FuncCallParamsEditor` (2026-07): Use WebGPU turned on after the dialog had synced its options with the funccall, which kept `useWebGPU: false`. `DimReductionBaseEditor.onParamsChanged` fires when the WebGPU check is done, and open UMAP settings show its result; `UMAPOptions.useWebGPU` is null until then, and the check (`gpuChecked`) keeps a value set before it. Chemical Space of 100K molecules from the dialog: 215 s → 4 s on an Apple M5 Pro (with math 1.3.2)
+
+## 6.12.1 (2026-12-01)
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: The worker reports its errors, so a failed clustering rejects instead of never finishing; the viewer shows the error, and no columns is refused with a clear message
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL editor: `getParams()` returns the MCL settings (replaces `params`); multi-column editor: `onColumnsChanged` fires after the column options are rebuilt
+
+## 6.12.0 (2026-11-27)
+
+* Multi-column dimensionality reduction: The UMAP random seed applies on the GPU too: the same seed gives the same coordinates (on the same GPU). If the GPU fit fails, the CPU fit that replaces it gives what a CPU run with that seed gives
+
 * [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL editor: number columns get their per-column parameters; it skipped them for the vector path of Reduce Dimensionality, so MCL clustered no column and never finished
 * core#1146: Multi-column dimensionality reduction no longer waits 300 ms before fitting (a timer cannot make the garbage collector run)
 * Activity cliffs: The Activities input defaults to a column named like an activity or potency (Activity, IC50, Ki, ...), else the first float column, instead of the first numeric one (an ID on most tables)

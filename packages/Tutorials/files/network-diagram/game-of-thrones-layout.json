@@ -1,0 +1,302 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "vertical",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "panel",
+        "state": {
+          "width": 1617,
+          "height": 722,
+          "element": {
+            "id": "25f7e9f0-f1cd-11f1-81c8-6d509ff9a4a1",
+            "type": "Network diagram",
+            "look": {
+              "#type": "NetworkDiagramLook",
+              "improvedLayout": true,
+              "node1Physics": false,
+              "node2Physics": false,
+              "node1ColumnName": "Character",
+              "node2ColumnName": "Interacts With",
+              "edgeColorColumnName": "Relationship",
+              "edgeColorAggrType": "count",
+              "edgeWidthColumnName": "Scenes Together",
+              "edgeWidthAggrType": "sum",
+              "node1SizeColumnName": "Scenes Together",
+              "node1SizeAggrType": "sum",
+              "node2SizeColumnName": "Scenes Together",
+              "node2SizeAggrType": "sum",
+              "node1ColorAggrType": "avg",
+              "node2ColorAggrType": "avg",
+              "node1ImageColumnName": "Character Picture",
+              "node2ImageColumnName": "Interacts With Picture",
+              "node1LabelColumnName": "Character",
+              "node2LabelColumnName": "Interacts With",
+              "node1Shape": "image",
+              "node1Color": 4281297919,
+              "node2Shape": "image",
+              "node2Color": 4281297919,
+              "nodeColor": 4281297919,
+              "edgeWidth": 0.15,
+              "edgeCategoricalColorScheme": [
+                4288324526,
+                4281257024,
+                4293394493
+              ],
+              "node1LinearColorScheme": [
+                4293394493,
+                4291415766,
+                4281257024
+              ],
+              "node2LinearColorScheme": [
+                4293394493,
+                4291415766,
+                4281257024
+              ],
+              "showColumnSelectors": false,
+              "title": "Who meets whom in Season 1: edge color = relationship, width = scenes together, node size = total scenes"
+            },
+            "title": "Who meets whom in Season 1: edge color = relationship, width = scenes together, node size = total scenes"
+          }
+        },
+        "children": []
+      },
+      {
+        "containerType": "fill",
+        "state": {
+          "width": 1617,
+          "height": 126,
+          "documentManager": true
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 1617,
+              "height": 126,
+              "element": {
+                "id": "25f88630-f1cd-11f1-81c8-6d509ff9a4a1",
+                "type": "Grid",
+                "look": {
+                  "#type": "GridLook",
+                  "showAddNewRowIcon": true,
+                  "addNewRowOnLastRowEdit": true,
+                  "rowHeight": 25,
+                  "topLevelDefaultMenu": true,
+                  "allowColumnMenu": true,
+                  "columns": [
+                    {
+                      "width": 36,
+                      "backgroundColor": 4294440951,
+                      "customName": "",
+                      "cellType": "row header",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 135,
+                      "columnName": "Character",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 148,
+                      "columnName": "Interacts With",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 123,
+                      "columnName": "Scenes Together",
+                      "cellType": "number",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "isColorCoded": true,
+                      "width": 98,
+                      "columnName": "Relationship",
+                      "colorCodingType": "Categorical",
+                      "colorCodingCategorical": {
+                        "Friend": "#2ECC40",
+                        "Neutral": "#9AA3AE",
+                        "Enemy": "#E8003D"
+                      },
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 135,
+                      "columnName": "Relationship Score",
+                      "cellType": "number",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 87,
+                      "columnName": "Allegiance",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 200,
+                      "columnName": "Character Picture",
+                      "cellType": "ImageUrl",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 200,
+                      "columnName": "Interacts With Picture",
+                      "cellType": "ImageUrl",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    }
+                  ]
+                },
+                "title": "Grid",
+                "default": true
+              },
+              "isActive": true
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "floating": [],
+    "tableId": "18cbb8b0-f1cd-11f1-81c8-6d509ff9a4a1",
+    "tableName": "Game of Thrones, Season 1"
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Character",
+      "type": "string",
+      "id": "25f8fb61-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Character",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "25f8fb60-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "11"
+      }
+    },
+    {
+      "name": "Interacts With",
+      "type": "string",
+      "id": "262eff81-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Interacts With",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "262eff80-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "11"
+      }
+    },
+    {
+      "name": "Relationship",
+      "type": "string",
+      "id": "266a81e3-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Relationship",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "266a81e0-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": ".color-coding-type",
+          "id": "266a81e1-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "266a81e2-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "11",
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Friend\":\"#2ECC40\",\"Neutral\":\"#9AA3AE\",\"Enemy\":\"#E8003D\"}"
+      }
+    },
+    {
+      "name": "Scenes Together",
+      "type": "int",
+      "id": "269d9fd1-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Scenes Together",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "269d9fd0-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "11"
+      }
+    },
+    {
+      "name": "Character Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "26d810c2-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Character Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "26d810c0-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "26d810c1-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
+      }
+    },
+    {
+      "name": "Interacts With Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "270a9272-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Interacts With Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "270a9270-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "270a9271-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
+      }
+    }
+  ],
+  "id": "717076c0-f003-11f1-99c2-e7a97147d164",
+  "name": "GameOfThronesSeason1",
+  "friendlyName": "Game of Thrones, Season 1"
+}

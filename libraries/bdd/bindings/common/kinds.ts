@@ -366,6 +366,21 @@ kind('project table', {
   match: ['dart'],
   dartNames: ['project-table-{q}'],
 });
+// a source a live table of the Save project dialog depends on (a query, connection or file share), listed
+// under its tables by name: its checkbox shares it with the project, its status reads Shared or Not shared
+kind('project dependency', {
+  selector: '.grok-project-save-depends-row',
+  match: ['label'],
+  labelSelector: 'label',
+  parts: {'status': '.grok-project-save-depends-status'},
+});
+// a card of Browse > Platform > Access requests or My stuff > My requests (permission_request_meta.dart): who asks, and for what
+kind('access request', {
+  selector: '.grok-requests .grok-request-card',
+  match: ['label'],
+  labelSelector: '.grok-request-title .d4-link-label label',
+  description: 'a request card of the Access requests view (or of My requests), by the entity it asks for or by who asks; its Approve, Deny, "Approve with changes..." (or Withdraw) are buttons in it',
+});
 kind('view', {
   selector: '.d4-view-handle, [name^="view-handle: "]',
   match: ['dart', 'text'],

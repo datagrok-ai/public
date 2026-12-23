@@ -44,6 +44,10 @@ export namespace funcs {
     return await grok.functions.call('PowerPack:ActivityDashboardWidget', {});
   }
 
+  export async function showSpotlightPreview(content: any , title?: string ): Promise<void> {
+    return await grok.functions.call('PowerPack:ShowSpotlightPreview', { content, title });
+  }
+
   export async function communityWidget(): Promise<any> {
     return await grok.functions.call('PowerPack:CommunityWidget', {});
   }
@@ -102,8 +106,8 @@ export namespace funcs {
   /**
    * The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
    */
-  export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string ): Promise<any> {
-    return await grok.functions.call('PowerPack:SpaceSaveRow', { homeId, name, projectId });
+  export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string , placeholder?: string , tooltip?: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:SpaceSaveRow', { homeId, name, projectId, placeholder, tooltip });
   }
 
   export async function isFormulaColumn(col: DG.Column ): Promise<boolean> {
@@ -129,8 +133,8 @@ export namespace funcs {
     return await grok.functions.call('PowerPack:PowerPackSearchProvider', {});
   }
 
-  export async function formulaLinesDialog(src?: DG.DataFrame , currentIndexToSet?: number , isDataFrameValue?: boolean , isAnnotationArea?: boolean ): Promise<void> {
-    return await grok.functions.call('PowerPack:FormulaLinesDialog', { src, currentIndexToSet, isDataFrameValue, isAnnotationArea });
+  export async function formulaLinesDialog(src?: DG.DataFrame , currentIndexToSet?: number , isDataFrameValue?: boolean , isAnnotationArea?: boolean , newItem?: string ): Promise<void> {
+    return await grok.functions.call('PowerPack:FormulaLinesDialog', { src, currentIndexToSet, isDataFrameValue, isAnnotationArea, newItem });
   }
 
   export async function powerPackInit(): Promise<void> {

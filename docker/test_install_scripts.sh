@@ -10,6 +10,9 @@
 
 set -o nounset
 
+# Nothing is started here, so there is no server to wait for.
+export DATAGROK_NO_WAIT=1
+
 HERE="$(cd -- "$(dirname -- "$0")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

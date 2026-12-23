@@ -59,6 +59,23 @@ function numericDf(name: string, rows: number): DG.DataFrame {
 }
 
 category('Flow: output views', () => {
+  test('an output fed by nothing does not count toward the dashboard output accessor', async () => {
+    const h = await makeView();
+    try {
+      const input = await addNode(h.flow, 'Inputs/Table Input', 0, 0);
+      input.properties['paramName'] = 'src';
+      const out = await addNode(h.flow, 'Outputs/Table Output', 200, 0);
+      out.properties['paramName'] = 'res';
+      await h.flow.addConnectionByKeys(input.id, 'table', out.id, 'table');
+      const loose = await addNode(h.flow, 'Outputs/Value Output', 200, 100);
+      loose.properties['paramName'] = 'result';
+      const count = (h.view as unknown as {flowOutputCount(): number}).flowOutputCount();
+      expect(count, 1, 'only the fed output is declared, so no `.res` accessor');
+    } finally {
+      destroyView(h);
+    }
+  });
+
   test('the strip renders Canvas plus one tab per table output; scalar outputs stay out', async () => {
     const h = await makeView();
     try {
@@ -351,20 +368,32 @@ category('Flow: output views', () => {
       const typeName = (h.view as unknown as {findOpenFileNodeType(): string | null}).findOpenFileNodeType();
       if (!typeName) throw new Error('OpenFile is not registered as a node');
       const node = await addNode(h.flow, typeName, 0, 0);
-      node.label = 'Open File: demog.csv'; // what the toolbox drop stamped
+      node.label = 'demog.csv'; // what the toolbox drop stamped
       node.inputValues['fullPath'] = 'System:DemoFiles/cars.csv';
       const view = h.view as unknown as {
         executionController: {state: {setNodeStatus(id: string, s: NodeExecStatus): void}};
         refreshOpenFileTitle(id: string): void;
+        markSaved(): void;
       };
+      view.markSaved();
 
       view.executionController.state.setNodeStatus(node.id, NodeExecStatus.running);
       view.refreshOpenFileTitle(node.id);
-      expect(node.label, 'Open File: demog.csv', 'no restamp before completion');
+      expect(node.label, 'demog.csv', 'no restamp before completion');
 
       view.executionController.state.setNodeStatus(node.id, NodeExecStatus.completed);
       view.refreshOpenFileTitle(node.id);
-      expect(node.label, 'Open File: cars.csv', 'the title follows the path after a run');
+      expect(node.label, 'cars.csv', 'the title follows the path after a run');
+      expect(h.view.unsavedWork === null, true, 'a title the editor stamps is not a user change');
+
+      // the older stamp follows too; a title the user typed stays
+      node.label = 'Open File: demog.csv';
+      view.refreshOpenFileTitle(node.id);
+      expect(node.label, 'cars.csv', 'an "Open File: <file>" title is restamped');
+      node.label = 'Car prices';
+      node.inputValues['fullPath'] = 'System:DemoFiles/demog.csv';
+      view.refreshOpenFileTitle(node.id);
+      expect(node.label, 'Car prices', 'a renamed node keeps its name');
     } finally {
       destroyView(h);
     }

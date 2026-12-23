@@ -2,6 +2,33 @@
 
 ## v.next
 
+* core#2988: Sensitivity analysis: Fixed a click in the results grid failing for a function with scalar outputs only
+
+## 1.8.1 (2026-12-17)
+
+* Lowered the required Datagrok API version to 1.28.1
+
+## 1.8.0 (2026-12-15)
+
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods; `RunOptimizer` takes `method` (default: Nelder-Mead)
+* Fitting: Added `FitParameters`, which other packages call to fit a function's inputs to scalar and table targets, with fixed inputs (dataframes included), input ranges, a method and its settings; returns the final point of each start with the outputs there and whether it stopped at `maxIter`. The function and tables can be given by name, and wrong arguments are rejected with the valid choices
+* Fitting: Added `DescribeFitting`, which tells an agent what inputs of a function can be varied, what outputs fitted, and the settings of each method
+
+## 1.7.2 (2026-12-02)
+
+* Runs: Add export selected
+
+## 1.7.1 (2026-11-30)
+
+* Maintenance release: Deps updated
+
+## 1.7.0 (2026-11-27)
+
+* Maintenance release: build toolchain and dependency updates
+* Analyses: Added `SensitivityAnalysisOfRun` and `FittingOfRun` (role `functionAnalysis`), which the platform's function view offers on functions whose `meta.features` turn on `sens-analysis` or `fitting`, as RFV does; fitting returns the accepted fit
+* Custom function view: Added `OpenRunDialog` and `SaveRunDialog`, the Open and Save run dialogs, which custom function views and `historyInput` call; the editor no longer gives the view its dialogs
+* Custom function view: Packages get `CustomFunctionView` and `historyInput` from `window.compute2`, so every custom view runs Compute2's one version
+* [core#1407](https://github.com/datagrok-ai/core/issues/1407): Run comparison: Fixed date, time and big integer columns compared as platform objects instead of by their values
 * Custom function view: The editor opens a run from the page link, as RFV does; a run that fails to load shows the error and the view keeps a new call
 * Model Hub: The context panel shows a Launch button, the model's details (type, package, location, status, required groups, versions) and a My runs pane with my last runs and Show all, which opens Browse runs for the model; the Dev pane has only the model's name to copy
 * Model Hub: Fixed a model's context menu having two Add To Favorites items

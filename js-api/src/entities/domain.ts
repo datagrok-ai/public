@@ -7,6 +7,7 @@
 import {toJs} from '../wrappers';
 import {IDartApi} from '../api/grok_api.g';
 import {Entity} from './entity';
+import type {DomainOrigin} from '../domains';
 import dayjs from 'dayjs';
 
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -53,6 +54,12 @@ export class DomainTable extends Entity {
 
   /** Whether writes leave an in-transaction audit trail. */
   get audit(): boolean { return api.grok_DomainTable_Get_Audit(this.dart); }
+
+  /** Who declared the table; undefined from a server that does not say. */
+  get origin(): DomainOrigin | undefined { return api.grok_DomainTable_Get_Origin(this.dart) ?? undefined; }
+
+  /** Needs `.include('tables.columns.property')`. */
+  get userColumns(): string[] { return toJs(api.grok_DomainTable_Get_UserColumns(this.dart)); }
 }
 
 

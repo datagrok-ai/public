@@ -25,7 +25,7 @@ function ranksByAbundance(log10: (number | null)[]): Int32Array {
     .filter((i) => log10[i] != null)
     .sort((a, b) => (log10[b] as number) - (log10[a] as number));
   const ranks = new Int32Array(log10.length); // 0 = not quantified
-  idx.forEach((origIdx, pos) => { ranks[origIdx] = pos + 1; });
+  idx.forEach((origIdx, pos) => {ranks[origIdx] = pos + 1;});
   return ranks;
 }
 
@@ -83,14 +83,14 @@ function clearRankAbundanceLines(df: DG.DataFrame): void {
     const items: any[] = Array.isArray(fl.items) ? fl.items : [];
     fl.items = items.filter((line) =>
       !(typeof line?.formula === 'string' && line.formula.includes(`\${${LOG10_PREFIX}`)));
-  } catch { /* best effort */ }
+  } catch {/* best effort */}
 }
 
 function addLine(df: DG.DataFrame, yCol: string, value: number, color: string, style: string): void {
   try {
     (df as any).meta.formulaLines.addLine(
       {formula: `\${${yCol}} = ${value}`, color, width: 1, style, visible: true});
-  } catch { /* best effort */ }
+  } catch {/* best effort */}
 }
 
 /** Creates one condition's rank-abundance scatter (x = rank, y = log10 intensity)

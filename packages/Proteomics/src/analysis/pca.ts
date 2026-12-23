@@ -1,4 +1,5 @@
 import * as DG from 'datagrok-api/dg';
+import {floatRaw} from '../utils/raw-buffers';
 import {GroupAssignment} from './experiment-setup';
 
 /** Transpose a matrix (rows x cols) -> (cols x rows). */
@@ -42,7 +43,11 @@ function jacobi(matrix: number[][], n: number): {eigenvalues: number[]; eigenvec
     V.push(row);
   }
 
-  const maxIter = 100;
+  // Each iteration is ONE Jacobi rotation; a full sweep of the matrix is
+  // n(n-1)/2 of them, and convergence typically needs ~5-10 sweeps. A flat cap
+  // of 100 rotations left n=24 unconverged with ~15% score error.
+  const rotationsPerSweep = Math.max(1, (n * (n - 1)) / 2);
+  const maxIter = 50 * rotationsPerSweep;
   const tolerance = 1e-10;
   let converged = false;
 
@@ -68,7 +73,10 @@ function jacobi(matrix: number[][], n: number): {eigenvalues: number[]; eigenvec
 
     // Compute rotation angle
     const theta = (A[q][q] - A[p][p]) / (2 * A[p][q]);
-    const t = Math.sign(theta) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+    // Math.sign(0) is 0, which would make this an identity rotation while the
+    // code below still zeroes A[p][q] — the coupling would be silently dropped
+    // whenever two diagonals are exactly equal. theta = 0 means a 45° rotation.
+    const t = theta === 0 ? 1 : Math.sign(theta) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
     const c = 1 / Math.sqrt(t * t + 1);
     const s = t * c;
 
@@ -103,7 +111,7 @@ function jacobi(matrix: number[][], n: number): {eigenvalues: number[]; eigenvec
   }
 
   if (!converged)
-    console.warn(`PCA Jacobi did not converge in ${maxIter} iterations (n=${n}); results may be approximate`);
+    console.warn(`PCA Jacobi did not converge in ${maxIter} rotations (n=${n}); results may be approximate`);
 
   // Extract eigenvalues and sort descending
   const eigenvalues = new Array(n);
@@ -145,12 +153,19 @@ export function computePCA(
   const proteinMeans: number[] = new Array(nProteins).fill(0);
   const proteinCounts: number[] = new Array(nProteins).fill(0);
 
-  for (const colName of intensityCols) {
+  // Raw buffers once per sample column: isNone()/get() per cell were four
+  // native round trips per cell, ~40M on a real report.
+  const raws: ((Float32Array | Float64Array) | null)[] = intensityCols.map((colName) => {
     const col = df.col(colName);
-    if (!col) continue;
+    return col ? floatRaw(col) : null;
+  });
+  const isMissing = (v: number): boolean => v === DG.FLOAT_NULL || !Number.isFinite(v);
+
+  for (const raw of raws) {
+    if (!raw) continue;
     for (let i = 0; i < nProteins; i++) {
-      if (!col.isNone(i)) {
-        proteinMeans[i] += col.get(i) as number;
+      if (!isMissing(raw[i])) {
+        proteinMeans[i] += raw[i];
         proteinCounts[i]++;
       }
     }
@@ -159,15 +174,10 @@ export function computePCA(
     proteinMeans[i] = proteinCounts[i] > 0 ? proteinMeans[i] / proteinCounts[i] : 0;
 
   // Build sample rows with imputation
-  for (const colName of intensityCols) {
-    const col = df.col(colName);
+  for (const raw of raws) {
     const row: number[] = new Array(nProteins);
-    for (let i = 0; i < nProteins; i++) {
-      if (!col || col.isNone(i))
-        row[i] = proteinMeans[i];
-      else
-        row[i] = col.get(i) as number;
-    }
+    for (let i = 0; i < nProteins; i++)
+      row[i] = !raw || isMissing(raw[i]) ? proteinMeans[i] : raw[i];
     matrix.push(row);
   }
 
@@ -221,9 +231,9 @@ export function computePCA(
   const pc1Pct = varianceExplained.length > 0 && isFinite(varianceExplained[0]) ? varianceExplained[0] : 0;
   const pc1Name = nSamples >= 2 ? `PC1 (${pc1Pct}%)` : 'PC1';
   const pc2Pct = varianceExplained.length >= 2 && isFinite(varianceExplained[1]) ? varianceExplained[1] : 0;
-  const pc2Name = nComponents >= 2 && varianceExplained.length >= 2 && nSamples >= 2
-    ? `PC2 (${pc2Pct}%)`
-    : 'PC2';
+  const pc2Name = nComponents >= 2 && varianceExplained.length >= 2 && nSamples >= 2 ?
+    `PC2 (${pc2Pct}%)` :
+    'PC2';
 
   const sampleNames = DG.Column.fromStrings('SampleName', intensityCols);
   const pc1Col = DG.Column.fromFloat32Array(pc1Name,

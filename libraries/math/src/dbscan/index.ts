@@ -1,5 +1,5 @@
-export {getDbscanWorker} from './wasm/dbscan-worker-creator';
-export {dbscan} from './wasm/dbscan';
+export {getDbscanWorker} from './dbscan-worker-creator';
+export {dbscan} from './dbscan';
 export type IDBScanOptions = {
     dbScanEpsilon: number,
     dbScanMinPts: number,

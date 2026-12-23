@@ -2,6 +2,13 @@
 
 ## v.next
 
+* core#2343: Curves: Fixed point tooltips and error bars for fit cells that store point coordinates as quoted numbers
+* Rendering: A curve value without `chartOptions` draws outside a grid with `Curves:_FitChartCellRenderer` (statistics `getChartBounds`); it threw. The README says how to draw a curve outside a grid. Tests: `rendering: outside a grid`
+
+## 1.14.0 (2026-11-27)
+
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Fit: 4PL dose-response curves (the default of Data to Curves) fit their Hill slope instead of staying near the -10 they started from (statistics library)
 * Tests: Added the package test of Data to Curves: wells grouped into one curve per compound, assay, target and run, with each curve's and each group's maximum inhibition
 
 ## 1.13.4 (2026-11-05)

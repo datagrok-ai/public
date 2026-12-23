@@ -87,14 +87,23 @@ export class CalculatedColumnsTutorial extends Tutorial {
         return false;
       })), null, '', () => grok.shell.setCurrentObject(this.t!.getCol(columnName), false));
 
-    accordion!.getPane('Formula').expanded = true;
+    // PowerPack adds the Formula pane after the accordion is constructed, once its condition is checked
+    const formulaPane = await Tutorial.waitFor(() => accordion!.getPane('Formula'));
+    if (formulaPane)
+      formulaPane.expanded = true;
     const editButton = () => $(accordion!.root).find('div.d4-pane-formula button.ui-btn').filter((idx, el) =>
       el.textContent?.trim().toLowerCase() === 'edit in dialog')[0] ?? null;
     const editDlg = await this.openDialog(
       'Click the "Edit in dialog" button under the formula field in the context panel',
       'Edit Column Formula', editButton, 'The <b>Formula</b> pane contains the expression the column ' +
       'is calculated on. You can edit it in the field and apply the changes directly from the context panel, ' +
-      'or re-open the dialog by pressing "Edit in dialog".', () => editButton()!.click());
+      'or re-open the dialog by pressing "Edit in dialog".', async () => {
+        // the pane may have come in after the wait above, or been folded since: its content is built on expand
+        const pane = accordion!.getPane('Formula');
+        if (pane)
+          pane.expanded = true;
+        (await Tutorial.waitFor(editButton))?.click();
+      });
 
     const formulaWithColInfo = 'To apply a function to column values, drag the column into the dialog formula ' +
       'field either from the grid or from the column list in the dialog (use search input to find a column in ' +

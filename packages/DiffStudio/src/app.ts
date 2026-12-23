@@ -13,10 +13,9 @@ import {getIvp2WebWorker, getPipelineCreator, getInputVector, applyPipeline, get
 
 import {CONTROL_EXPR, LOOP, MAX_LINE_CHART} from './constants';
 import {TEMPLATES, DEMO_TEMPLATE} from './templates';
-import {USE_CASES} from './use-cases';
 
-import {HINT, TITLE, LINK, HOT_KEY, ERROR_MSG, INFO, DOCK_RATIO, TEMPLATE_TITLES, EXAMPLE_TITLES,
-  WARNING, MISC, demoInfo, INPUT_TYPE, PATH, UI_TIME, MODEL_HINT, MAX_RECENT_COUNT, MODEL_ICON,
+import {HINT, TITLE, LINK, HOT_KEY, ERROR_MSG, DOCK_RATIO, TEMPLATE_TITLES, EXAMPLE_TITLES,
+  WARNING, MISC, demoInfo, INPUT_TYPE, PATH, UI_TIME, MODEL_HINT, MAX_RECENT_COUNT,
   modelImageLink, CUSTOM_MODEL_IMAGE_LINK, INPUTS_DF,
   LIBRARY_CHANGED_EVENT} from './ui-constants';
 
@@ -39,8 +38,13 @@ import {unusedFileName, sanitizeModelFileName, getTableFromLastRows, getInputsTa
   prefetchFolderListing, getCachedFileInfo, invalidateFolderListing,
   getCachedFileInfoSync,
   loadModelContent, setCachedModelContent, readAndCacheModelContent, prefetchMyModelFilesContent,
-  findParamsIdx, parseStartingInputs,
-  ExternalLibraryEntry} from './utils';
+  findParamsIdx, parseStartingInputs, getArgIssue, ArgSpec,
+  ExternalLibraryEntry, getLineChartOptions, strToVal} from './utils';
+
+import {EDITOR_STATE, MODEL_BY_STATE, STATE_BY_TITLE, TITLE_BY_STATE, MODELS, stateToPath, getLink,
+  buildModelTooltip, getModelIconUrl} from './editor-state';
+import {contrCompletions} from './editor-completions';
+import {Browsing, LastModel, LookupData, UiOptions, ItemPreviewMeta} from './app-types';
 
 import {ModelError, showModelErrorHint, getIsNotDefined, getUnexpected, getNullOutput} from './error-utils';
 
@@ -70,244 +74,6 @@ async function getCM() {
   }
   return _cm;
 }
-
-/** State of IVP code editor */
-export enum EDITOR_STATE {
-  EMPTY = 'empty',
-  BASIC_TEMPLATE = 'basic',
-  ADVANCED_TEMPLATE = 'advanced',
-  FROM_FILE = 'from-file',
-  EXTENDED_TEMPLATE = 'extended',
-  CHEM_REACT = 'chem-react',
-  ROBERT = 'robertson',
-  FERM = 'fermentation',
-  PK = 'pk',
-  PKPD = 'pk-pd',
-  ACID_PROD = 'ga-production',
-  NIMOTUZUMAB = 'nimotuzumab',
-  BIOREACTOR = 'bioreactor',
-  POLLUTION = 'pollution',
-  LOTKA_VOLT = 'lotka-volterra',
-};
-
-/** Build rich tooltip for a model (icon + name + description) matching hub cards */
-function buildModelTooltip(name: string, description: string, iconUrl: string): HTMLElement {
-  const tooltipIcon = ui.iconImage('diff-studio', iconUrl);
-  tooltipIcon.classList.add('diff-studio-hub-tooltip-icon');
-  const tooltipName = ui.label(name);
-  tooltipName.classList.add('diff-studio-hub-tooltip-name');
-  const tooltipHeader = ui.divH([tooltipIcon, tooltipName]);
-  tooltipHeader.classList.add('diff-studio-hub-tooltip-header');
-  const tooltipDesc = ui.divText(description);
-  return ui.divV([tooltipHeader, tooltipDesc]);
-}
-
-/** Icon URL for a built-in model */
-function getModelIconUrl(title: TITLE): string {
-  const iconFile = MODEL_ICON.get(title);
-  return iconFile ? `${_package.webRoot}files/${iconFile}` : `${_package.webRoot}/package.png`;
-}
-
-/** Return path corresponding to state */
-function stateToPath(state: EDITOR_STATE): string {
-  switch (state) {
-  case EDITOR_STATE.FROM_FILE:
-    return PATH.CUSTOM;
-
-  case EDITOR_STATE.EMPTY:
-    return '';
-
-  case EDITOR_STATE.BASIC_TEMPLATE:
-  case EDITOR_STATE.ADVANCED_TEMPLATE:
-  case EDITOR_STATE.EXTENDED_TEMPLATE:
-    return `/${TITLE.TEMPL}/${state}`;
-
-  default:
-    return `/${TITLE.LIBRARY}/${state}`;
-  }
-}
-
-/** State-to-template/use-case map */
-const MODEL_BY_STATE = new Map<EDITOR_STATE, TEMPLATES | USE_CASES>([
-  [EDITOR_STATE.BASIC_TEMPLATE, TEMPLATES.BASIC],
-  [EDITOR_STATE.ADVANCED_TEMPLATE, TEMPLATES.ADVANCED],
-  [EDITOR_STATE.EXTENDED_TEMPLATE, TEMPLATES.EXTENDED],
-  [EDITOR_STATE.CHEM_REACT, USE_CASES.CHEM_REACT],
-  [EDITOR_STATE.ROBERT, USE_CASES.ROBERTSON],
-  [EDITOR_STATE.FERM, USE_CASES.FERMENTATION],
-  [EDITOR_STATE.PK, USE_CASES.PK],
-  [EDITOR_STATE.PKPD, USE_CASES.PK_PD],
-  [EDITOR_STATE.ACID_PROD, USE_CASES.ACID_PROD],
-  [EDITOR_STATE.NIMOTUZUMAB, USE_CASES.NIMOTUZUMAB],
-  [EDITOR_STATE.BIOREACTOR, USE_CASES.BIOREACTOR],
-  [EDITOR_STATE.POLLUTION, USE_CASES.POLLUTION],
-  [EDITOR_STATE.LOTKA_VOLT, USE_CASES.LOTKA_VOLT],
-]);
-
-/** Model title-to-editor state map */
-export const STATE_BY_TITLE = new Map<TITLE, EDITOR_STATE>([
-  [TITLE.BASIC, EDITOR_STATE.BASIC_TEMPLATE],
-  [TITLE.ADV, EDITOR_STATE.ADVANCED_TEMPLATE],
-  [TITLE.EXT, EDITOR_STATE.EXTENDED_TEMPLATE],
-  [TITLE.CHEM, EDITOR_STATE.CHEM_REACT],
-  [TITLE.ROB, EDITOR_STATE.ROBERT],
-  [TITLE.FERM, EDITOR_STATE.FERM],
-  [TITLE.PK, EDITOR_STATE.PK],
-  [TITLE.PKPD, EDITOR_STATE.PKPD],
-  [TITLE.ACID, EDITOR_STATE.ACID_PROD],
-  [TITLE.NIM, EDITOR_STATE.NIMOTUZUMAB],
-  [TITLE.BIO, EDITOR_STATE.BIOREACTOR],
-  [TITLE.POLL, EDITOR_STATE.POLLUTION],
-  [TITLE.LV, EDITOR_STATE.LOTKA_VOLT],
-]);
-
-/** Model state-to-title map */
-const TITLE_BY_STATE = new Map();
-STATE_BY_TITLE.forEach((val, key) => TITLE_BY_STATE.set(val, key));
-
-/** Models & templates */
-const MODELS: string[] = [
-  EDITOR_STATE.BASIC_TEMPLATE,
-  EDITOR_STATE.ADVANCED_TEMPLATE,
-  EDITOR_STATE.EXTENDED_TEMPLATE,
-  EDITOR_STATE.CHEM_REACT,
-  EDITOR_STATE.ROBERT,
-  EDITOR_STATE.FERM,
-  EDITOR_STATE.PK,
-  EDITOR_STATE.PKPD,
-  EDITOR_STATE.ACID_PROD,
-  EDITOR_STATE.NIMOTUZUMAB,
-  EDITOR_STATE.BIOREACTOR,
-  EDITOR_STATE.POLLUTION,
-  EDITOR_STATE.LOTKA_VOLT,
-];
-
-/** Return help link with respect to IVP editor state */
-export function getLink(state: EDITOR_STATE): string {
-  switch (state) {
-  case EDITOR_STATE.CHEM_REACT:
-    return LINK.CHEM_REACT;
-
-  case EDITOR_STATE.ROBERT:
-    return LINK.ROBERTSON;
-
-  case EDITOR_STATE.FERM:
-    return LINK.FERMENTATION;
-
-  case EDITOR_STATE.PK:
-    return LINK.PK;
-
-  case EDITOR_STATE.PKPD:
-    return LINK.PKPD;
-
-  case EDITOR_STATE.ACID_PROD:
-    return LINK.GA_PRODUCTION;
-
-  case EDITOR_STATE.NIMOTUZUMAB:
-    return LINK.NIMOTUZUMAB;
-
-  case EDITOR_STATE.BIOREACTOR:
-    return LINK.BIOREACTOR;
-
-  case EDITOR_STATE.POLLUTION:
-    return LINK.POLLUTION;
-
-  case EDITOR_STATE.LOTKA_VOLT:
-    return LINK.LOTKA_VOLT;
-
-  case EDITOR_STATE.EXTENDED_TEMPLATE:
-    return LINK.INTERFACE;
-
-  default:
-    return LINK.DIF_STUDIO_REL;
-  }
-} // getLink
-
-/** Completions of control expressions */
-const completions = [
-  {label: `${CONTROL_EXPR.NAME}: `, type: 'keyword', info: INFO.NAME},
-  {label: `${CONTROL_EXPR.DESCR}: `, type: 'keyword', info: INFO.DESCR},
-  {label: `${CONTROL_EXPR.DIF_EQ}:\n  `, type: 'keyword', info: INFO.DIF_EQ},
-  {label: `${CONTROL_EXPR.EXPR}:\n  `, type: 'keyword', info: INFO.EXPR},
-  {label: `${CONTROL_EXPR.ARG}: `, type: 'keyword', info: INFO.ARG},
-  {label: `${CONTROL_EXPR.INITS}:\n  `, type: 'keyword', info: INFO.INITS},
-  {label: `${CONTROL_EXPR.PARAMS}:\n  `, type: 'keyword', info: INFO.PARAMS},
-  {label: `${CONTROL_EXPR.CONSTS}:\n  `, type: 'keyword', info: INFO.CONSTS},
-  {label: `${CONTROL_EXPR.TOL}: `, type: 'keyword', info: INFO.TOL},
-  {label: `${CONTROL_EXPR.SOLVER}: `, type: 'keyword', info: INFO.SOLVER},
-  {label: `${CONTROL_EXPR.LOOP}:\n  `, type: 'keyword', info: INFO.LOOP},
-  {label: `${CONTROL_EXPR.UPDATE}:  `, type: 'keyword', info: INFO.UPDATE},
-  {label: `${CONTROL_EXPR.OUTPUT}:\n  `, type: 'keyword', info: INFO.OUTPUT},
-  {label: `${CONTROL_EXPR.COMMENT}: `, type: 'keyword', info: INFO.COMMENT},
-  {label: `${CONTROL_EXPR.INPUTS}: `, type: 'keyword', info: INFO.INPUS},
-];
-
-/** Control expressions completion utility */
-function contrCompletions(context: any) {
-  const before = context.matchBefore(/[#]\w*/);
-
-  if (!context.explicit && !before) return null;
-  return {
-    from: before ? before.from : context.pos,
-    options: completions,
-    validFor: /^\w*$/,
-  };
-}
-
-/** Return options of line chart */
-function getLineChartOptions(colNames: string[]): Partial<DG.ILineChartSettings> {
-  const count = colNames.length;
-  return {
-    xColumnName: colNames[0],
-    yColumnNames: (count > 1) ? colNames.slice(1).filter((name) => name !== STAGE_COL_NAME) : [colNames[0]],
-    showTitle: true,
-    multiAxis: count > MAX_LINE_CHART,
-    multiAxisLegendPosition: DG.FlexExtendedPosition.RightTop,
-    segmentColumnName: colNames.includes(STAGE_COL_NAME) ? STAGE_COL_NAME: undefined,
-    showAggrSelectors: false,
-    showSplitSelector: false,
-  };
-}
-
-/**  String-to-value */
-const strToVal = (s: string) => {
-  const num = Number(s);
-  return !isNaN(num) ? num : s === 'true' ? true : s === 'false' ? false : s;
-};
-
-/** Browse properties */
-type Browsing = {
-  treeNode: DG.TreeViewGroup,
-  browsePanel: DG.BrowsePanel,
-};
-
-/** Last called model specification */
-type LastModel = {
-  info: string,
-  isCustom: boolean,
-};
-
-/** Lookup data specification */
-type LookupData = {
-  arr: Int32Array | Uint32Array | Float32Array | Float64Array,
-  format: string | null | undefined,
-};
-
-/** Docking options */
-export type UiOptions = {
-  inputsTabDockRatio: number,
-  graphsDockRatio: number,
-  /** Skip prefetching user models and library entries (not needed by demos, slows their start) */
-  skipPrefetch?: boolean,
-};
-
-/** Metadata attached to a tree item; consumed by the centralized selection handler and the
- *  context-menu builder. Carries the display/section/help fields the menu needs so it can be
- *  built from `node.value` alone. */
-type ItemPreviewMeta =
-  | {kind: 'builtin', state: EDITOR_STATE, name: TITLE, section: TITLE}
-  | {kind: 'custom', path: string, name: string}
-  | {kind: 'external', path: string, name: string, helpUrl: string | undefined};
 
 /** Solver of differential equations */
 export class DiffStudio {
@@ -339,25 +105,20 @@ export class DiffStudio {
       } else { // Process starting URL
         const modelIdx = this.startingPath.lastIndexOf('/') + 1;
         const paramsIdx = findParamsIdx(this.startingPath);
+        const name = this.startingPath.slice(modelIdx, paramsIdx > -1 ? paramsIdx : undefined);
 
-        if (paramsIdx > -1) { // There are parameters in URL
-          const model = this.startingPath.slice(modelIdx, paramsIdx);
+        if (MODELS.includes(name)) { // Built-in model, with or without parameters
+          this.startingInputs = parseStartingInputs(this.startingPath);
+          await this.setState(name as EDITOR_STATE, false);
+        } else {
+          const node = this.appTree.items.find((node) => node.text === name);
 
-          if (MODELS.includes(model)) { // Check & run built-in model
-            this.startingInputs = parseStartingInputs(this.startingPath);
-            await this.setState(model as EDITOR_STATE, false);
-          } else // Unknown model, run last called model
-            await this.runLastCalledModel();
-        } else { // Check folder with models
-          const folderName = this.startingPath.slice(modelIdx);
-          const node = this.appTree.items.find((node) => node.text === folderName);
-
-          if (node !== undefined) { // Folder exists
+          if (node !== undefined) { // Folder with models
             setTimeout(() => {
               node.root.click();
               this.solverView.close();
             }, UI_TIME.SWITCH_TO_FOLDER);
-          } else // Run last called model
+          } else // Unknown name, run last called model
             await this.runLastCalledModel();
         }
       }
@@ -374,15 +135,15 @@ export class DiffStudio {
     this.updateRibbonWgts();
 
     this.toChangePath = false;
-    const helpMD = ui.markdown(demoInfo);
-    helpMD.classList.add('diff-studio-demo-app-div-md');
-    const divHelp = ui.div([helpMD], 'diff-studio-demo-app-div-help');
-    grok.shell.windows.help.showHelp(divHelp);
     grok.shell.windows.context.visible = true;
-    grok.shell.windows.showContextPanel = false;
     grok.shell.windows.showContextPanel = false;
     grok.shell.windows.help.visible = true;
     await this.runSolving();
+
+    // Last: showing the panel and solving switch it to the view's help, which would replace the demo info
+    const helpMD = ui.markdown(demoInfo, {trusted: true});
+    helpMD.classList.add('diff-studio-demo-app-div-md');
+    grok.shell.windows.help.showHelp(ui.div([helpMD], 'diff-studio-demo-app-div-help'));
   } // runSolverDemoApp
 
   /** Return file preview view. When `addToRecent` is true (default), the file is
@@ -1579,9 +1340,6 @@ export class DiffStudio {
     const customSettings = (ivp.solverSettings !== DEFAULT_SOLVER_SETTINGS);
 
     try {
-      if (this.toChangePath)
-        this.solverView.path = `${this.mainPath}${this.entityPath}${PATH.PARAM}${inputsPath}`;
-
       const start = ivp.arg.initial.value;
       const finish = ivp.arg.final.value;
       const step = ivp.arg.step.value;
@@ -1591,6 +1349,10 @@ export class DiffStudio {
 
       if ((step <= 0) || (step > finish - start))
         return;
+
+      // Only after the checks: a shared link must not carry inputs that were not solved
+      if (this.toChangePath)
+        this.solverView.path = `${this.mainPath}${this.entityPath}${PATH.PARAM}${inputsPath}`;
 
       if (this.toCheckPerformance && !customSettings)
         ivp.solverSettings = `{maxTimeMs: ${this.secondsLimit * 1000}}`;
@@ -1941,25 +1703,75 @@ export class DiffStudio {
 
     // Inputs for argument. Lookup keys use the script-form names (`_t0`/`_t1`/`_h`) so the values
     // lookup matches the dataframe columns by the same names the model and RFV use.
-    const argLookupKey: Record<string, string> = {
+    const argLookupKey: ArgSpec<string> = {
       initial: `_${ivp.arg.name}0`, final: `_${ivp.arg.name}1`, step: '_h',
     };
-    for (const key of ARG_INPUT_KEYS) {
-      //@ts-ignore
-      options = getOptions(key, ivp.arg[key], CONTROL_EXPR.ARG);
+    const argKeys = ARG_INPUT_KEYS as (keyof ArgSpec<unknown>)[];
+    const argDefaults: ArgSpec<number> = {
+      initial: ivp.arg.initial.value, final: ivp.arg.final.value, step: ivp.arg.step.value,
+    };
+    const argOptions = {} as ArgSpec<DG.IProperty>;
+    const argCaptions = {} as ArgSpec<string>;
+    const argInputs = {} as ArgSpec<DG.InputBase>;
+
+    for (const key of argKeys) {
+      argOptions[key] = getOptions(key, ivp.arg[key], CONTROL_EXPR.ARG);
+      argCaptions[key] = argOptions[key].friendlyName ?? argOptions[key].name!;
+    }
+
+    /** Return the current argument range of the model */
+    const getArgValues = (): ArgSpec<number> => ({
+      initial: ivp.arg.initial.value, final: ivp.arg.final.value, step: ivp.arg.step.value,
+    });
+
+    // The parser rejects an invalid range in the model text, so here it can only come from the link
+    const linkIssue = getArgIssue(getArgValues(), argCaptions);
+    if (linkIssue !== null) {
+      for (const key of argKeys) {
+        ivp.arg[key].value = argDefaults[key];
+        argOptions[key].defaultValue = argDefaults[key];
+      }
+      grok.shell.warning(`Invalid ${linkIssue.culprit} in the link (${linkIssue.shortRule}). ` +
+        ERROR_MSG.LINK_DEFAULTS_USED);
+    }
+
+    /** Solve the model; with an invalid argument range, keep the previous solution and say why */
+    const trySolve = () => {
+      const issue = getArgIssue(getArgValues(), argCaptions);
+      if (issue !== null)
+        grok.shell.warning(`${issue.rule}. ${ERROR_MSG.PREV_SOLUTION_SHOWN}`);
+      else
+        this.solve(ivp, getInputsPath());
+    };
+
+    for (const key of argKeys) {
+      options = argOptions[key];
       const input = ui.input.forProperty(DG.Property.fromOptions(options));
-      input.caption = options.friendlyName ?? options.name;
+      input.caption = argCaptions[key];
+      argInputs[key] = input;
 
       DG.debounce(input.onChanged, UI_TIME.SOLVE_DEBOUNCE_MS).subscribe((value) => {
         if (value !== null) {
-          //@ts-ignore
           ivp.arg[key].value = value;
-          this.solve(ivp, getInputsPath());
+          // The range constraints involve all three inputs, so a change may set or clear the others' marks
+          argKeys.forEach((k) => argInputs[k].validate());
+          trySolve();
         }
       });
 
       categorizeInput(options, input);
       saveInput(argLookupKey[key], input);
+    }
+
+    for (const key of argKeys) {
+      argInputs[key].addValidator((value) => {
+        const values: ArgSpec<number> = {
+          initial: argInputs.initial.value, final: argInputs.final.value, step: argInputs.step.value,
+        };
+        values[key] = Number(value); // the edited value may not be committed to the input yet
+        const issue = getArgIssue(values, argCaptions);
+        return (issue !== null) && issue.keys.includes(key) ? issue.rule : null;
+      });
     }
 
     // Inputs for initial values
@@ -1971,7 +1783,7 @@ export class DiffStudio {
       DG.debounce(input.onChanged, UI_TIME.SOLVE_DEBOUNCE_MS).subscribe((value) => {
         if (value !== null) {
           ivp.inits.get(key)!.value = value;
-          this.solve(ivp, getInputsPath());
+          trySolve();
         }
       });
 
@@ -1989,7 +1801,7 @@ export class DiffStudio {
         DG.debounce(input.onChanged, UI_TIME.SOLVE_DEBOUNCE_MS).subscribe((value) => {
           if (value !== null) {
             ivp.params!.get(key)!.value = value;
-            this.solve(ivp, getInputsPath());
+            trySolve();
           }
         });
 
@@ -2009,7 +1821,7 @@ export class DiffStudio {
       DG.debounce(input.onChanged, UI_TIME.SOLVE_DEBOUNCE_MS).subscribe((value) => {
         if (value !== null) {
           ivp.loop!.count.value = value;
-          this.solve(ivp, getInputsPath());
+          trySolve();
         }
       });
 

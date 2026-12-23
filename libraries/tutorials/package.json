@@ -12,18 +12,22 @@
     "access": "public"
   },
   "friendlyName": "Tutorials",
-  "version": "1.7.11",
+  "version": "1.8.1",
   "description": "Helpers for creating tutorials",
   "dependencies": {
     "@datagrok-libraries/compute-utils": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
     "cash-dom": "catalog:",
-    "datagrok-api": "^1.27.7",
+    "datagrok-api": "workspace:^",
     "dayjs": "catalog:",
     "rxjs": "catalog:"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "devDependencies": {
     "@types/wu": "catalog:",

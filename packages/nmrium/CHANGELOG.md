@@ -1,5 +1,13 @@
 # NMRium changelog
 
+## v.next
+
+* core#2948: Load OpenChemLib with the package, so NMR previews open when no other package has loaded it
+
+## 1.4.0 (2026-11-27)
+
+* Maintenance release: build toolchain and dependency updates
+
 ## 1.3.1 (2026-07-12)
 
 * GROK-18695: Dependency security updates (moved vite-plugin-pwa to devDependencies and added a d3-color override to clear npm audit advisories from the production graph)

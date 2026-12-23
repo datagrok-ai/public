@@ -3,7 +3,7 @@
  *  no conversation content ever enters the queue. */
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {ClaudeRuntimeClient} from './runtime-client';
+import {ClaudeRuntimeClient, PromptMode} from './runtime-client';
 
 // Bounds a hold whose turn end was never observed (runtime restarted mid-poll).
 const HOLD_CAP_MS = 30 * 60_000;
@@ -62,7 +62,7 @@ async function taskRoute(): Promise<DG.Func | null> {
 }
 
 export interface ChatTurnOptions {
-  systemPromptMode?: string;
+  systemPromptMode?: PromptMode;
   clientTools?: {name: string; description: string; inputSchema?: object}[];
   logPrompt?: string;
 }

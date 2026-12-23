@@ -83,9 +83,9 @@ async function canonicalMatchCount(page: Page, colA: string, colB: string, sampl
     const n = Math.min(sampleN, t.rowCount);
     // Chem:canonicalize is _convertMolNotation(mol, Unknown, Smiles), which returns
     // MALFORMED_INPUT_VALUE instead of throwing — so both sides of the equality below collapse to
-    // the same sentinel on a build where RDKit parses nothing, and the row-for-row claim would
-    // hold without a single molecule being compared. Chem:isSmiles reaches RDKit's own parser
-    // through a different platform function, so one value cannot satisfy both.
+    // the same sentinel on a build where the engine parses nothing, and the row-for-row claim would
+    // hold without a single molecule being compared. Chem:isSmiles reaches the engine's own parser
+    // (get_mol) through a different platform function, so one value cannot satisfy both.
     const isStructure = (s: any) => {
       if (typeof s !== 'string' || s === '' || s === malformed) return false;
       try { return !!grok.chem.checkSmiles(s); } catch (e) { return false; }
@@ -179,7 +179,7 @@ test('Chem: Transform notation roundtrip — Convert Notation, Recalculate Coord
       // MALFORMED_MOL_V2000 carries "V2000" and "M  END", holds newlines and differs from the
       // source SMILES, so it satisfies every text-shape counter above. A real molblock declares
       // at least one atom in its counts line (the placeholder declares zero) and parses through
-      // Chem:isSmiles, which reaches RDKit's own parser rather than Chem:convertMolNotation.
+      // Chem:isSmiles, which reaches the engine's own parser (get_mol) rather than Chem:convertMolNotation.
       for (let i = 0; i < n; i++) {
         const v = mb.get(i); const o = orig.get(i);
         if (o == null || o === '') continue;
@@ -414,9 +414,9 @@ test('Chem: Transform notation roundtrip — Convert Notation, Recalculate Coord
         if (v != null && v !== '') {
           resolved++;
           if (blank) blankNamesResolved++;
-          // Chem:canonicalize returns MALFORMED_INPUT_VALUE instead of throwing when RDKit cannot
+          // Chem:canonicalize returns MALFORMED_INPUT_VALUE instead of throwing when the engine cannot
           // parse the value, and that return is non-empty — so a non-empty test counts any garbage
-          // as parseable. Chem:isSmiles goes through RDKit's own parser instead.
+          // as parseable. Chem:isSmiles goes through the engine's own parser (get_mol) instead.
           let canon: any = null;
           try { canon = await grok.functions.call('Chem:canonicalize', {molecule: v}); } catch (e) {}
           let isStructure = false;

@@ -10,6 +10,7 @@ import {PreprocessFunctionReturnType} from '../functionEditors/dimensionality-re
 import {Options} from '@datagrok-libraries/utils/src/type-declarations';
 import * as rxjs from 'rxjs';
 import {MCLComputationInfo} from './types';
+import {findTableView} from '../multi-column-dimensionality-reduction/reduce-dimensionality';
 
 
 export type MCLClusterViewerResult = {
@@ -30,6 +31,8 @@ export async function markovCluster(
   preprocessingFuncArgs: any[], threshold: number = 80, maxIterations: number = 10,
   useWebGPU: boolean = false, inflate: number = 2, minClusterSize: number = 5, scp?: DG.ScatterPlotViewer
 ): Promise<undefined | MCLClusterViewerResult> {
+  if (cols.length === 0)
+    throw new Error('no columns were chosen');
   const scatterPlotProps = {
     showXAxis: false,
     showYAxis: false,
@@ -40,7 +43,7 @@ export async function markovCluster(
   let tv: DG.TableView | null = null;
   let sc: DG.ScatterPlotViewer | undefined = scp;
   if (!sc) {
-    tv = grok.shell.tableView(df.name) ?? grok.shell.addTableView(df);
+    tv = findTableView(df) ?? grok.shell.addTableView(df);
     sc = tv.scatterPlot({...scatterPlotProps, title: 'MCL'});
   }
 

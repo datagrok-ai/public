@@ -29,8 +29,9 @@ scope_reductions:
       `System:DemoFiles/chem/smiles.csv` the only categorical column is
       `canonical_smiles` itself, and its 1000 values are 1000 distinct strings.
       So the partition the dialog pre-selects puts every molecule in a cluster
-      of one, and the multi-member branch of `clusterMCS`
-      (public/packages/Chem/src/rdkit-service/rdkit-service.ts#L633-L648) never
+      of one, and the multi-member branch of the cluster MCS
+      (public/packages/Chem/src/engine/analysis-jobs.ts `clusterMcsByEngine`: the Crux workers in Crux
+      mode, `RdKitService.clusterMCS` in RDKit mode) never
       runs. No categorical column with repeats is reachable in this scenario,
       by fixture or by any earlier step, so the multi-member path is left
       uncovered rather than faked.
@@ -39,18 +40,18 @@ scope_reductions:
       the feature.
       What S3.4 asserts instead: the column is appended, is tagged
       `semType: Molecule` (set only on the success path,
-      `package.ts#L860`), the row count is unchanged, and every row carries a
+      `performClusterMCS`), the row count is unchanged, and every row carries a
       non-empty structure string — which fails on the empty-entry failure paths
-      (pre-filled '' at `rdkit-service.ts#L618`, the 45s worker-timeout restart
-      at #L634-L645, the per-worker catch at #L643-L645, and a failed
-      `get_smiles()` re-parse at #L667).
+      (the '' each cluster starts with, a cluster past its time limit — 45 s on
+      an RDKit worker —, a worker's error, and a failed `get_smiles()` re-parse in
+      `mol-creation_rdkit.ts` `clusterMcsSmiles`).
       An earlier revision asserted "at least one cell differs from that row's
       own molecule" and claimed such a cell could only come from a real
       multi-member computation. That is false and must not be restored: every
       entry, singleton pass-through included, is re-emitted through
-      `getQueryMolSafe(it).get_smiles()`
-      (`rdkit-service.ts#L659-L669`), so a passed-through molecule returns
-      RDKit-canonicalized and differs from the source string whenever the
+      `get_smiles()` (`mol-creation_rdkit.ts` `clusterMcsSmiles`: a singleton read as a
+      molecule, an MCS as a query), so a passed-through molecule returns
+      canonicalized by the engine in effect and differs from the source string whenever the
       source spelling was not already canonical. The 2026-08-22 run measured
       exactly that shape: 1000 rows, 929 differing, 71 already canonical.
       The premise itself is guarded: S3.4 asserts the largest cluster is
@@ -224,13 +225,14 @@ Steps:
   named ambient noise is excluded by name, never by a broad `Failed to load resource` pattern
   that could hide a real failure.
 - What a failed Cluster MCS run actually looks like: there is no error cell. The per-cluster
-  result array is pre-filled with empty strings
-  (`public/packages/Chem/src/rdkit-service/rdkit-service.ts#L618`); a cluster of one molecule
-  gets that molecule copied through (`#L632`) and then canonicalized like every other entry
-  (`#L659-L669`); the 45-second worker timeout restarts
-  the worker and leaves the entry empty (`#L634-L645`); and the one failure handler raises the
+  result array starts with empty strings
+  (`public/packages/Chem/src/engine/analysis-jobs.ts` `clusterMcsByEngine`; RDKit mode:
+  `rdkit-service.ts` `RdKitService.clusterMCS`); a cluster of one molecule
+  gets that molecule copied through and then canonicalized like every other entry
+  (`mol-creation_rdkit.ts` `clusterMcsSmiles`); a cluster past its time limit (on an RDKit worker,
+  45 seconds, after which the worker restarts) is left empty; and the one failure handler raises the
   balloon `Cluster MCS Error` plus a console line and returns the column untouched
-  (`public/packages/Chem/src/package.ts#L864-L866`, column created at `#L850`). A run that fails
+  (`public/packages/Chem/src/package.ts` `performClusterMCS`, which creates the column). A run that fails
   outright therefore produces an all-empty, untagged column — never a cell holding an error
   message. An earlier version of this scenario asked the tester to confirm the absence of a raw
   error cell: that is a state the product has no code path to produce, so the check could not
@@ -239,8 +241,8 @@ Steps:
   Do not reinstate the error-cell check.
   A cell differing from its own row's molecule is **not** such an observable, and an earlier
   revision of this file wrongly said it was. Every entry — singleton pass-through included — is
-  re-emitted through `getQueryMolSafe(it).get_smiles()` (`rdkit-service.ts#L659-L669`), so a
-  passed-through molecule comes back RDKit-canonicalized and differs from the source string
+  re-emitted through `get_smiles()` (`mol-creation_rdkit.ts` `clusterMcsSmiles`), so a
+  passed-through molecule comes back canonicalized by the engine in effect and differs from the source string
   whenever the source spelling was not already canonical. Do not restore that check either.
 - derived_from: atlas entry `chem.cp.calculate-clustering` references
   `public/packages/Chem/src/package.ts#L797` (BitBIRCH registration) and

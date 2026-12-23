@@ -99,11 +99,12 @@ export class Column<T = any, TInit = T> {
   }
 
   /**
-   * Crates a {@link Column} of string type from categories and indexes
-   * @param name
-   * @param categories
-   * @param indexes */
-  static fromIndexes(name: string, categories: string[], indexes: Int32Array): Column {
+   * Creates a {@link Column} of string type from categories and indexes.
+   * The column sorts the categories, so its {@link Column.categories} may come in another order than `categories`.
+   * @param name - column name
+   * @param categories - distinct values
+   * @param indexes - index into `categories` per row; a negative index is an empty cell */
+  static fromIndexes(name: string, categories: string[], indexes: Int32Array): StringColumn {
     return toJs(api.grok_Column_FromIndexes(name, categories, indexes));
   }
 
@@ -125,8 +126,8 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Creates a string column with the specified name and length. */
-  static string(name: string, length: number = 0): Column<string> {
-    return Column.fromType(TYPE.STRING, name, length);
+  static string(name: string, length: number = 0): StringColumn {
+    return Column.fromType(TYPE.STRING, name, length) as StringColumn;
   }
 
   /** Creates a boolean column with the specified name and length. */
@@ -258,7 +259,7 @@ export class Column<T = any, TInit = T> {
 
   /** Performs deep cloning, optionally taking mask of the rows to be included.
    * Note that the cloned colum is not added to this column's dataframe. */
-  clone(mask?: BitSet): Column<T> { return new Column(api.grok_Column_Clone(this.dart, toDart(mask))); }
+  clone(mask?: BitSet): Column<T> { return toJs(api.grok_Column_Clone(this.dart, toDart(mask))); }
 
   /** FOR EXPERT USE ONLY!
    * Returns the raw buffer containing data.
@@ -279,7 +280,13 @@ export class Column<T = any, TInit = T> {
       if (v instanceof TypedArray)
         return v;
     }
-    return api.grok_Column_GetRawDataDartium(this.dart);
+    // DDC keeps Dart fields under symbol keys
+    for (const s of Object.getOwnPropertySymbols(handle)) {
+      const v = handle[s];
+      if (v instanceof TypedArray)
+        return v;
+    }
+    throw new Error(`Column '${this.name}': raw data is not a typed array`);
   }
 
   /** Linearly maps idx-th value to the [0,1] interval, where 0 represents column minimum, and 1 represents maximum. */
@@ -370,7 +377,10 @@ export class Column<T = any, TInit = T> {
     return api.grok_Column_ToList(this.dart);
   }
 
-  /** Returns all unique strings in a sorted order. Applicable to string column only. */
+  /** Returns all unique strings in a sorted order. Applicable to string column only.
+   * @deprecated Creates every distinct string. Use {@link StringColumn.getCategories} when all of them are needed, and
+   * {@link StringColumn.getCategory}, {@link StringColumn.categoryCount} or {@link StringColumn.getCategoryIndex} for one
+   * value, the count or a lookup. */
   get categories(): string[] {
     return api.grok_Column_Categories(this.dart);
   }
@@ -460,6 +470,33 @@ export class Column<T = any, TInit = T> {
 }
 
 
+/** A column of strings: each distinct value (a category) is kept once, sorted, and every row holds the index of its
+ * category ({@link getRawData}). Reading one category does not create the others, so prefer {@link getCategory},
+ * {@link categoryCount} and {@link getCategoryIndex} to {@link getCategories} when not every value is needed. */
+export class StringColumn extends Column<string> {
+  /** All distinct values in sorted order (the empty string last); every string is created. */
+  getCategories(): string[] {
+    return api.grok_StringColumn_GetCategories(this.dart);
+  }
+
+  /** The i-th distinct value, as `getCategories()[i]`, without creating the others. */
+  getCategory(i: number): string {
+    return api.grok_StringColumn_GetCategory(this.dart, i);
+  }
+
+  /** Number of distinct values, as `getCategories().length`. */
+  get categoryCount(): number {
+    return api.grok_StringColumn_Get_CategoryCount(this.dart);
+  }
+
+  /** Index of [value] among the distinct values, as `getCategories().indexOf(value)`; -1 when absent. A binary search
+   * that creates only the strings it compares. */
+  getCategoryIndex(value: string): number {
+    return api.grok_StringColumn_GetCategoryIndex(this.dart, value);
+  }
+}
+
+
 export class FloatColumn extends Column<number> {
   get doublePrecision(): boolean {
     return api.grok_FloatColumn_GetDoublePrecision(this.dart);
@@ -479,8 +516,7 @@ export class BigIntColumn extends Column<BigInt> {
     if (v == null)
       return null;
 
-    // @ts-ignore: fallback for the browsers that don't support BigInt, such as Dartium
-    return BigInt ? BigInt(v) : parseInt(v);
+    return BigInt(v);
   }
 
   /**

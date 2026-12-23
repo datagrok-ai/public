@@ -26,3 +26,6 @@ and the TestTrack checklists (`files/TestTrack/Viewers/Histogram/`); trimmed in 
   `AI: Viewers: Histogram extras` "renders on a table with no rows (core#998)".
 - Min equal to max in the range inputs, the selectors at 200 × 200, a bound past the dates of a date column, a layout
   without its Value column: not worth a scenario, or the shared viewer rules.
+- "The mouse-over row marker follows the grid" (`histogram-selection`, BDD round 13 Dec 2026): the same hover is the
+  first half of `histogram-selectors-and-mouse-over`'s Show Mouse Over Row scenario, which now also claims the marker's
+  #AAAAAA.

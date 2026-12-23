@@ -25,7 +25,8 @@ export class PackagesView extends UaView {
   constructor(uaToolbox?: UaToolbox) {
     super(uaToolbox);
     this.name = 'Packages';
-    this.rout = '/Usage';
+    this.routs = ['/Usage', '/InstallationTime'];
+    this.rout = this.routs[0];
   }
 
   async initViewers(path?: string): Promise<void> {
@@ -82,7 +83,7 @@ export class PackagesView extends UaView {
 
     this.viewers.push(packagesViewer);
     this.viewers.push(packagesTimeViewer);
-    packagesTimeViewer.root.style.display = 'none';
+    (this.rout === '/InstallationTime' ? packagesViewer : packagesTimeViewer).root.style.display = 'none';
     this.root.append(packagesViewer.root);
     this.root.append(packagesTimeViewer.root);
   }
@@ -163,7 +164,7 @@ export class PackagesView extends UaView {
         (await grok.dapi.users.find(filter.users[0])).friendlyName : `${filter.users.length} users`;
       uaToolbox.packagesDD.value = packageNames.length === 1 ?
         packageNames[0] : `${packageNames.length} packages`;
-      const fv = uaToolbox.viewHandler.getView('Functions');
+      const fv = await uaToolbox.viewHandler.getView('Functions');
       fv.viewers[0].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`,
         groups: filter.groups, packages: packageNames});
       if (!fv.viewers[0].activated)
@@ -214,7 +215,7 @@ export class PackagesView extends UaView {
       // uaToolbox.packagesDD.value = packageNames.length === 1 ?
       //   packageNames[0] : `${packageNames.length} packages`;
       uaToolbox.packagesDD.value = '';
-      const ev = uaToolbox.viewHandler.getView('Events');
+      const ev = await uaToolbox.viewHandler.getView('Events');
       ev.viewers[0].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`});
       ev.viewers[1].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`, groups: filter.groups});
       if (!ev.viewers[0].activated) {
@@ -252,10 +253,6 @@ export class PackagesView extends UaView {
         return Object.keys(data).length ? ui.tableFromMap(data) : ui.divText('No data');
       });
     }, true);
-  }
-
-  switchRout(): void {
-    this.rout = this.rout === '/Usage' ? '/InstallationTime' : '/Usage';
   }
 }
 

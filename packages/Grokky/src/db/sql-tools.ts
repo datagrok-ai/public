@@ -3,6 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {BuiltinDBInfoMeta, getDBColumnMetaData, getDBTableMetaData} from './query-meta-utils';
+import {plainTextEl, untrustedMarkdown} from '../utils';
 
 const suspiciousSQlPatterns = ['DROP ', 'DELETE ', 'UPDATE ', 'INSERT ', 'ALTER ', 'CREATE ', 'TRUNCATE ', 'EXEC ', 'MERGE '];
 
@@ -193,7 +194,7 @@ export class SQLGenerationContext {
         const p = new Promise<boolean>((resolve) => {
           ui.dialog('Confirm SQL Execution')
             .add(ui.divText('Our AI is trying to execute a potentially destructive SQL command. For your safety, please confirm if you want to proceed.'))
-            .add(ui.markdown(`\`\`\`sql\n${sql}\n\`\`\``))
+            .add(untrustedMarkdown(`\`\`\`sql\n${sql}\n\`\`\``) ?? plainTextEl(sql))
             .onOK(() => resolve(true))
             .onCancel(() => resolve(false))
             .show();

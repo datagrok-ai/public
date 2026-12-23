@@ -21,22 +21,30 @@ import * as ui from 'datagrok-api/ui';
 import {
   FlowConnection, FlowEditorBridge, FlowNode, FlowScheme, isExecKey, isSetVarNode,
   EXEC_IN_KEY, EXEC_OUT_KEY, hiddenSocketRow, supportsInlinePreview, INLINE_PREVIEW_PROP,
-  INLINE_HOSTED_DATA_KEY, inlinePreviewSize,
+  INLINE_HOSTED_DATA_KEY, inlinePreviewSize, WiredEditor,
 } from './scheme';
 import {TypedSocket} from './sockets';
 import {DgControlComponent, FlowConnectionComponent, FlowNodeComponent, FlowSocketComponent} from './node-component';
 import {InputValueControl} from './nodes/input-value-control';
 import {PROPERTY_INPUT_TYPE, adoptInputProperty, applyPropertyInputShape} from './nodes/input-nodes';
-import {effectiveFuncInputs} from '../utils/func-input-overrides';
+import {customEditorFor, effectiveFuncInputs} from '../utils/func-input-overrides';
+import {DependentOption, ParamHost, depsOf, funcInputNames, paramOption} from '../utils/param-context';
+import {isLiteralChoiceList} from '../utils/choice-refs';
+import {inputNodeProperty, resolveInputValue} from '../utils/input-values';
+import {annotatedEditor, editorAnnotation, INPUT_EDITOR_OPTION} from '../panel/editors/annotated-editor';
 import {getSlotColor, getSlotLetter} from '../types/type-map';
+import {isReservedName} from '../utils/naming';
 import {tid, setTid} from '../utils/test-ids';
 import {FlowAnnotation, AnnotationDoc, ANNOTATION_COLORS, ANNOTATION_TITLE_SIZES} from './annotation';
 import {
   FlowGroup, GroupDoc, GROUP_TITLE_H, GROUP_PAD, GROUP_DOT_TOP, GROUP_DOT_STEP,
 } from './node-group';
-import {computeLayers, layoutGraph, LayoutEdge} from './graph-layout';
+import {computeLayers, layoutGraph, LayoutEdge, estimateNodeHeight, estimateNodeWidth} from './graph-layout';
 // Type-only — the value side of node-factory stays a dynamic import (lazy).
 import type {CompatibleNodeType, SocketSuggestion} from './node-factory';
+
+/** How long input edits settle before the editors that read them rebuild. */
+const DEPENDENT_REFRESH_MS = 300;
 
 /** A classified graph edit — lets run results be invalidated only downstream of the
  *  change. Cosmetic changes (node moves, annotations, titles) do not emit one. */
@@ -66,6 +74,14 @@ export interface FlowEditorCallbacks {
   /** Re-run just this node from values captured in a prior run. */
   onRerunNode?: (nodeId: string) => void;
   canRerunNode?: (nodeId: string) => boolean;
+  /** Run this node and everything downstream of it, from the captured values of all else. */
+  onRunDownstream?: (nodeId: string) => void;
+  /** A node's captured table, never computing it (an input node's card editor reads its target's tables). */
+  getUpstreamTable?: (sourceNodeId: string) => DG.DataFrame | null;
+  /** A node output's value captured by the last run, or undefined; never computes it. */
+  getLiveValue?: (nodeId: string, outputKey: string) => unknown;
+  /** Compute a node's table on a user's explicit request. */
+  runUpstreamNode?: (sourceNodeId: string) => Promise<DG.DataFrame | null>;
   /** Suggestion-engine picks for the node an output drag started from — the
    *  drag-out menu leads with them and applies their prefills on selection. */
   getSocketSuggestions?: (nodeId: string, outputKey: string) => Promise<SocketSuggestion[]>;
@@ -99,6 +115,8 @@ export function outputOrderRank(node: {properties: Record<string, any>}): number
 }
 
 export class FlowEditor {
+  /** The saved flow this graph is (set by the view while one is bound): a step calling it is a self-call. */
+  ownerFlow: () => {id: string; name: string} | null = () => null;
   readonly editor = new NodeEditor<FlowScheme>();
   readonly area: AreaPlugin<FlowScheme>;
   readonly connection = new ConnectionPlugin<FlowScheme>();
@@ -305,6 +323,8 @@ export class FlowEditor {
     getZoom: () => this.area.area.transform.k || 1,
     focusNodeForEditing: (nodeId, w, h) => void this.focusNodeForEditing(nodeId, w, h),
     isInlinePreviewPending: (nodeId) => this.callbacks.isInlinePreviewPending?.(nodeId) ?? false,
+    wiredEditor: (nodeId) => this.wiredEditor(nodeId),
+    paramHost: (nodeId, option) => this.paramHost(nodeId, option),
   };
 
   /** Reject incompatible connections at pick time, before they enter the data layer. */
@@ -347,13 +367,21 @@ export class FlowEditor {
 
   /** A Property Input MIMICS the function input it connects to — adopt (or re-adopt)
    *  the target parameter's property on every connect, then rebuild the value editor
-   *  for the new shape. Non-function targets are left for manual panel configuration. */
+   *  for the new shape. Non-function targets are left for manual panel configuration.
+   *  An input that also feeds other functions keeps mimicking the parameter it mimics while
+   *  it is still wired into one of that name (a project input that also tags a table stays
+   *  the project); it re-adopts once that wire is gone. */
   private maybeAdoptPropertyInput(connection: FlowScheme['Connection']): void {
     if (isExecKey(String(connection.sourceOutput)) || isExecKey(String(connection.targetInput))) return;
     const source = this.editor.getNode(connection.source);
     if (!source || source.dgTypeName !== PROPERTY_INPUT_TYPE) return;
     const func = this.editor.getNode(connection.target)?.dgFunc;
     if (!func) return;
+    const mimic = String(source.properties['mimicParam'] ?? '');
+    if (mimic !== '' && mimic !== String(connection.targetInput) && this.getConnections().some((c) =>
+      c.id !== connection.id && c.source === source.id && String(c.targetInput) === mimic &&
+      this.editor.getNode(c.target)?.dgFunc != null))
+      return;
     let prop: DG.Property | undefined;
     try {
       prop = effectiveFuncInputs(func).find((p) => p.name === String(connection.targetInput));
@@ -363,6 +391,151 @@ export class FlowEditor {
     if (!prop) return;
     adoptInputProperty(source, prop, func);
     this.rebuildValueEditor(source.id);
+  }
+
+  /** See {@link FlowEditorBridge.paramHost}. */
+  paramHost(nodeId: string, option: DependentOption): ParamHost {
+    for (const c of this.getConnections()) {
+      if (c.source !== nodeId || isExecKey(String(c.targetInput))) continue;
+      const target = this.getNodeById(c.target);
+      const func = target?.dgNodeType === 'func' ? target.dgFunc : undefined;
+      if (!target || !func) continue;
+      const key = String(c.targetInput);
+      let inputs: DG.Property[];
+      try {
+        inputs = effectiveFuncInputs(func);
+      } catch {
+        continue; // Dart proxy introspection can throw
+      }
+      const param = inputs.find((p) => p.name === key);
+      // literal choices (`["a", "b"]`) have nothing to evaluate: the input already lists them
+      const opt = param ? paramOption(param, option) : '';
+      const literal = (): boolean => {
+        try {
+          return isLiteralChoiceList(param?.choices ?? []);
+        } catch {
+          return false;
+        }
+      };
+      const declared = option === 'editor' ? customEditorFor(func, key) != null :
+        opt !== '' && !(option === 'choices' && literal());
+      if (!param || !declared) continue;
+      return this.funcParamHost(target, param, inputs);
+    }
+    const own = String(this.getNodeById(nodeId)?.properties['paramName'] ?? '');
+    const others = (): FlowNode[] => this.getNodes().filter((n) => n.dgNodeType === 'input' && n.id !== nodeId);
+    return {
+      name: own,
+      value: (name) => this.flowInputValue(name, nodeId),
+      siblings: () => others().map((n) => {
+        const r = resolveInputValue(n);
+        return [String(n.properties['paramName'] ?? ''), r.ok ? r.value : undefined];
+      }),
+    };
+  }
+
+  /** A function node's parameter as the host of its own dependent options: the node's other inputs, by name. */
+  funcParamHost(target: FlowNode, param: DG.Property, inputs?: DG.Property[]): ParamHost {
+    const all = inputs ?? (target.dgFunc ? effectiveFuncInputs(target.dgFunc) : []);
+    return {
+      target: {node: target, func: target.dgFunc!, param}, name: param.name,
+      value: (name) => this.funcInputValue(target, name),
+      siblings: () => all.filter((p) => p.name !== param.name)
+        .map((p) => [p.name, this.funcInputValue(target, p.name)]),
+    };
+  }
+
+  /** A function node's input as its call would get it: from the input node or the captured result wired into it,
+   *  else the value set on the node. */
+  funcInputValue(target: FlowNode, name: string): unknown {
+    const src = this.getInputSource(target.id, name);
+    if (!src) return target.inputValues[name];
+    if (src.node.dgNodeType === 'input') {
+      const r = resolveInputValue(src.node);
+      return r.ok ? r.value : undefined;
+    }
+    return this.callbacks.getLiveValue?.(src.node.id, src.outputKey);
+  }
+
+  /** The value of the flow's input of that parameter name. */
+  private flowInputValue(name: string, exceptId?: string): unknown {
+    const node = this.getNodes().find((n) => n.dgNodeType === 'input' && n.id !== exceptId &&
+      String(n.properties['paramName'] ?? '') === name);
+    if (!node) return undefined;
+    const r = resolveInputValue(node);
+    return r.ok ? r.value : undefined;
+  }
+
+  /** See {@link FlowEditorBridge.wiredEditor}: the first function input the node feeds that has an editor, with
+   *  the context the function's panel builds for it (captured tables only; computing one is the user's call); else
+   *  the node's own `editor`, bound in the flow. */
+  wiredEditor(nodeId: string): WiredEditor | null {
+    const host = this.paramHost(nodeId, 'editor');
+    if (host.target) {
+      const {node: target, func, param} = host.target;
+      const factory = customEditorFor(func, host.name)!;
+      const table = (p: string): DG.DataFrame | null => {
+        const src = this.getInputSource(target.id, p);
+        return src ? this.callbacks.getUpstreamTable?.(src.node.id) ?? null : null;
+      };
+      // what the editor reads: an annotated editor's function inputs (by name), a registered editor's tables
+      const ref = editorAnnotation(param);
+      const read = ref ? funcInputNames(ref) : null;
+      const deps = (): unknown[] => effectiveFuncInputs(func)
+        .filter((p) => p.name !== host.name &&
+          (read ? read.includes(p.name) : String(p.propertyType) === 'dataframe'))
+        .map((p) => [p.name, String(p.propertyType) === 'dataframe' ? table(p.name)?.dart ?? null : host.value(p.name)]);
+      return {factory, param, deps, ctx: {
+        inputValue: (name) => host.value(name),
+        columns: (p) => {
+          const t = table(p);
+          return t ? Array.from(t.columns) : null;
+        },
+        table,
+        isConnected: (p) => this.isInputConnected(target.id, p),
+        produceTable: async (p) => {
+          const src = this.getInputSource(target.id, p);
+          return src && this.callbacks.runUpstreamNode ? this.callbacks.runUpstreamNode(src.node.id) : null;
+        },
+        watch: () => {},
+        node: target,
+      }};
+    }
+    const node = this.getNodeById(nodeId);
+    const ref = String(node?.properties[INPUT_EDITOR_OPTION] ?? '').trim();
+    if (!node || ref === '') return null;
+    const read = funcInputNames(ref);
+    return {factory: annotatedEditor(ref), param: inputNodeProperty(node), deps: () => depsOf(host, read), ctx: {
+      inputValue: (name) => host.value(name),
+      inputLabel: (name) => this.getNodes().find((n) => n.dgNodeType === 'input' &&
+        String(n.properties['paramName'] ?? '') === name)?.label,
+      columns: () => null,
+      table: () => null,
+      isConnected: () => true,
+      watch: () => {},
+      node,
+    }};
+  }
+
+  /** Input editors built from what has changed since — another input's value, a wire, a run's tables — are rebuilt;
+   *  coalesced, so typing into an input rebuilds what depends on it once it pauses. */
+  scheduleDependentEditorsRefresh(): void {
+    if (this.dependentRefreshTimer != null) clearTimeout(this.dependentRefreshTimer);
+    this.dependentRefreshTimer = window.setTimeout(() => {
+      this.dependentRefreshTimer = null;
+      this.refreshWiredEditors();
+    }, DEPENDENT_REFRESH_MS);
+  }
+
+  private dependentRefreshTimer: number | null = null;
+
+  /** Input nodes rebuild an editor whose dependencies (a run's tables, another input's value) changed. */
+  refreshWiredEditors(): void {
+    for (const node of this.getNodes()) {
+      const ctl = node.controls['value'];
+      if (node.dgNodeType === 'input' && ctl instanceof InputValueControl && ctl.isStale())
+        this.rebuildValueEditor(node.id);
+    }
   }
 
   /** Rebuild a node's inline value editor after its type/qualifiers changed shape. */
@@ -418,6 +591,13 @@ export class FlowEditor {
         this.maybeAutoTypeValueOutput(context.data);
         this.maybeAdoptPropertyInput(context.data);
       }
+      // An input node feeding a function input with its own editor shows that editor: (re)wiring changes which.
+      if ((context.type === 'connectioncreated' || context.type === 'connectionremoved') &&
+          this.editor.getNode(context.data.source)?.dgNodeType === 'input')
+        this.rebuildValueEditor(context.data.source);
+      // ... and what other inputs feeding the same function read through their wires changes too
+      if (context.type === 'connectioncreated' || context.type === 'connectionremoved')
+        this.scheduleDependentEditorsRefresh();
       if (context.type === 'connectionremoved')
         this.connectionStatuses.delete(context.data.id);
       if (context.type === 'connectioncreated' || context.type === 'connectionremoved') {
@@ -525,6 +705,7 @@ export class FlowEditor {
     // Keep the on-node editor in step with panel edits; sync never re-reports.
     const ctl = this.getNodeById(nodeId)?.controls['value'];
     if (ctl instanceof InputValueControl) ctl.sync();
+    this.scheduleDependentEditorsRefresh();
   }
 
   private updateGridTransform(): void {
@@ -1023,7 +1204,7 @@ export class FlowEditor {
     const paramName = String(node.properties['paramName'] ?? '') || node.label;
     const typeText = String(node.properties['outputType'] ?? node.dgOutputType ?? 'dynamic');
     const dgStatus = (node as unknown as {dgStatus?: string}).dgStatus ?? 'idle';
-    const statusText = (node as unknown as {statusText?: string}).statusText ?? '';
+    const statusText = node.statusTip || node.statusText;
 
     const el = document.createElement('div');
     el.className = 'ff-node ff-output-row';
@@ -1123,7 +1304,7 @@ export class FlowEditor {
 
   private uniqueOutputParamName(outputKey: string): string {
     let base = outputKey.replace(/__pt$/, '').replace(/[^a-zA-Z0-9_]/g, '');
-    if (!/^[a-zA-Z_]/.test(base)) base = 'result';
+    if (!/^[a-zA-Z_]/.test(base) || isReservedName(base)) base = 'result';
     const taken = new Set(this.editor.getNodes()
       .filter((n) => n.dgNodeType === 'output')
       .map((n) => String(n.properties['paramName'] ?? '')));
@@ -2102,7 +2283,7 @@ export class FlowEditor {
     let status = 'idle';
     if (statuses.some((s) => s === 'running')) status = 'running';
     else if (statuses.some((s) => s === 'errored')) status = 'errored';
-    else if (statuses.some((s) => s === 'stale')) status = 'stale';
+    else if (statuses.some((s) => s === 'stale' || s === 'skipped')) status = 'stale';
     else if (statuses.length > 0 && statuses.every((s) => s === 'completed')) status = 'completed';
     g.setStatus(status);
   }
@@ -2678,6 +2859,10 @@ export class FlowEditor {
       menu.item('Run up to here & preview', () => this.callbacks.onPreviewNode!(node.id));
       hasRunItem = true;
     }
+    if (this.callbacks.onRunDownstream && node.dgNodeType !== 'output') {
+      menu.item('Run from here', () => this.callbacks.onRunDownstream!(node.id));
+      hasRunItem = true;
+    }
     if (this.callbacks.onRerunNode && this.callbacks.canRerunNode?.(node.id)) {
       menu.item('Rerun this node only', () => this.callbacks.onRerunNode!(node.id));
       hasRunItem = true;
@@ -3093,10 +3278,12 @@ export class FlowEditor {
   /** Instantiate a clip's nodes at an offset; the copies become the selection. */
   private async materializeClip(clip: GraphClip, offset: number): Promise<FlowNode[]> {
     // Lazy import to avoid a circular import.
-    const {createNode} = await import('./node-factory');
+    const {createNode, createMissingStepNode} = await import('./node-factory');
     const idMap = new Map<string, FlowNode>();
     for (const snap of clip.nodes) {
-      const fresh = createNode(snap.typeName);
+      // A step whose function is missing copies as a placeholder too, with the ports its copied wires use.
+      const fresh = createNode(snap.typeName) ?? (snap.typeName ?
+        createMissingStepNode(snap, clip.connections.map((c, i) => ({...c, id: String(i)}))) : null);
       if (!fresh) continue;
       fresh.label = snap.label;
       fresh.description = snap.description;
@@ -3152,13 +3339,19 @@ export class FlowEditor {
 
   async addNodeAtCenter(node: FlowNode): Promise<FlowNode> {
     await this.editor.addNode(node);
-    const spot = this.findFreeSpot(this.viewportCenter(), node.id);
+    // Sized as it renders: a viewer arrives with its in-node chart, far larger than a plain card.
+    const w = estimateNodeWidth(node);
+    const h = estimateNodeHeight(node);
+    // Centered on the view's center: a top-left there leaves a viewer's chart hanging off the bottom, and the
+    // pan that brings it back walks the earlier nodes off-screen.
+    const c = this.viewportCenter();
+    const spot = this.findFreeSpot({x: c.x - w / 2, y: c.y - h / 2}, node.id, w, h);
     node.pos = spot;
     await this.area.translate(node.id, spot);
-    // Pan only when the spot isn't already in view — chasing every new node
-    // walks the earlier nodes off-screen.
-    if (!this.isSpotVisible(spot))
-      await this.panToNode(node.id);
+    // Pan only when the spot isn't already in view, and only as far as it takes —
+    // centering every new node walks the earlier nodes off-screen.
+    if (!this.isSpotVisible(spot, w, h))
+      await this.keepNodeInView(node.id);
     return node;
   }
 
@@ -3184,24 +3377,31 @@ export class FlowEditor {
         return {x: n.pos.x, y: n.pos.y, w: sz.w, h: sz.h};
       });
     const margin = 30;
-    const free = (x: number, y: number): boolean => others.every((o) =>
-      x + w + margin <= o.x || x >= o.x + o.w + margin ||
-      y + h + margin <= o.y || y >= o.y + o.h + margin);
+    const clearOf = (o: {x: number; y: number; w: number; h: number}, x: number, y: number): boolean =>
+      x + w + margin <= o.x || x >= o.x + o.w + margin || y + h + margin <= o.y || y >= o.y + o.h + margin;
+    const free = (x: number, y: number): boolean => others.every((o) => clearOf(o, x, y));
     if (free(start.x, start.y)) return start;
+    // First just past what is in the way, on the same row: a whole ring step overshoots a narrow canvas, and the
+    // pan that brings the node back pushes the earlier ones out of view.
+    let slid = {x: start.x, y: start.y};
+    for (let i = 0; i <= others.length && !free(slid.x, slid.y); i++) {
+      const inTheWay = others.filter((o) => !clearOf(o, slid.x, slid.y));
+      slid = {x: Math.max(...inTheWay.map((o) => o.x + o.w + margin)), y: slid.y};
+    }
+    const candidates = [slid];
     for (let ring = 1; ring <= 8; ring++) {
-      const dx = ring * 260;
-      const dy = ring * 180;
-      const candidates = [
+      const dx = ring * Math.max(260, w + margin);
+      const dy = ring * Math.max(180, h + margin);
+      candidates.push(
         {x: start.x + dx, y: start.y}, {x: start.x, y: start.y + dy},
         {x: start.x + dx, y: start.y + dy}, {x: start.x - dx, y: start.y},
         {x: start.x, y: start.y - dy}, {x: start.x - dx, y: start.y + dy},
         {x: start.x + dx, y: start.y - dy}, {x: start.x - dx, y: start.y - dy},
-      ];
-      for (const c of candidates) {
-        if (free(c.x, c.y)) return c;
-      }
+      );
     }
-    return start;
+    // A free spot in view needs no pan; failing that, the first free one.
+    const fits = candidates.filter((c) => free(c.x, c.y));
+    return fits.find((c) => this.isSpotVisible(c, w, h)) ?? fits[0] ?? start;
   }
 
   async addNodeAt(node: FlowNode, x: number, y: number): Promise<FlowNode> {
@@ -3211,17 +3411,25 @@ export class FlowEditor {
     return node;
   }
 
-  /** Pure translate (zoom preserved); waits one rAF so the node is measurable. */
-  async panToNode(id: string): Promise<void> {
+  /** Pan (zoom kept) the least distance that brings the node's card fully into
+   *  view: a node added outside it, or the canvas shrinking under it when the preview panel opens. */
+  async keepNodeInView(id: string, margin = 16): Promise<void> {
     const node = this.editor.getNode(id);
     if (!node) return;
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     const sz = this.measureNode(id);
-    const cx = node.pos.x + sz.w / 2;
-    const cy = node.pos.y + sz.h / 2;
-    const rect = this.area.container.getBoundingClientRect();
-    const k = this.area.area.transform.k;
-    await this.area.area.translate(rect.width / 2 - cx * k, rect.height / 2 - cy * k);
+    const rect = this.canvasEl.getBoundingClientRect();
+    const t = this.area.area.transform;
+    const shift = (start: number, size: number, room: number): number => {
+      let d = 0;
+      if (start + size + margin > room) d = room - margin - (start + size);
+      if (start + d < margin) d = margin - start;
+      return d;
+    };
+    const dx = shift(node.pos.x * t.k + t.x, sz.w * t.k, rect.width);
+    const dy = shift(node.pos.y * t.k + t.y, sz.h * t.k, rect.height);
+    if (dx !== 0 || dy !== 0)
+      await this.area.area.translate(t.x + dx, t.y + dy);
   }
 
   /** Snap to native zoom (1) and pan so a `w`×`h` box anchored at the node's
@@ -3414,6 +3622,8 @@ export class FlowEditor {
       entry.portal.insertBefore(content, entry.portal.firstChild);
       entry.content = content;
     }
+    // Named after its step, as the card is: the portal lives outside the card's DOM.
+    entry.portal.setAttribute('aria-label', this.editor.getNode(nodeId)?.label ?? '');
     // A kept (stale) preview whose node a run has not reached yet gets a
     // recalculating overlay instead of silently showing outdated content.
     const pending = this.callbacks.isInlinePreviewPending?.(nodeId) ?? false;
@@ -3606,6 +3816,7 @@ export class FlowEditor {
   }
 
   destroy(): void {
+    if (this.dependentRefreshTimer != null) clearTimeout(this.dependentRefreshTimer);
     if (this.keydownHandler) window.removeEventListener('keydown', this.keydownHandler);
     if (this.pointerDownTracker)
       window.removeEventListener('pointerdown', this.pointerDownTracker, true);

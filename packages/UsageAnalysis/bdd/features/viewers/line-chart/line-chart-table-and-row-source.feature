@@ -105,8 +105,7 @@ Feature: Line chart table binding, Row Source and the viewer's own filter
     When user sets "filter" property of line chart viewer to "${CAST Idea ID} < 634834"
     And user filters rows where "Average Mass" is between 200 and 400
     Then 51 rows should pass the filter
-    And the "rows shown" reading of line chart viewer should be lower than before
-    And the "rows shown" reading of line chart viewer should be at least 1
+    And the "rows shown" reading of line chart viewer should be 19
     And line chart viewer should report no error
     When user sets "filter" property of line chart viewer to ""
     And user resets the filter

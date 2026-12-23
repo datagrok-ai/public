@@ -52,7 +52,8 @@ Feature: The demo shell
     When user clicks on "Demo tools" dropdown button
     And user clicks on "Add demog table" menu item
     Then grid should be visible
+    And the table should have 100 rows
     When user switches to the "U2 Demo" view
     And user clicks on "Demo tools" dropdown button
     And user clicks on "Close demo tables" menu item
-    Then grid should be hidden
+    Then no table should be left in the workspace

@@ -2,6 +2,13 @@
 
 ## v.next
 
+* [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets
+* core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
+* core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the shown rows of the category, and a click on a point selects its row
+
+## 1.9.0 (2026-11-27)
+
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
 * [public#4548](https://github.com/datagrok-ai/public/issues/4548): Sankey: Fixed freezing on large tables by drawing one link per source-target pair instead of one per row
 * [public#4459](https://github.com/datagrok-ai/public/issues/4459): Timelines: Date Format resets to the default on any column change
 * [public#4462](https://github.com/datagrok-ai/public/issues/4462): Sankey: a Value column with negative values or only zeros draws with no message

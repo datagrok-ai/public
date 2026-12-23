@@ -27,6 +27,17 @@ import {deepCopy} from '../../../shared-utils/utils';
 // back-compat with existing main-arm import sites.
 export {getIndices, getErrors} from './worker/cost-math';
 
+/** A failed platform call rejects with a string, a message-bearing object or a Dart error, not always an Error */
+export function failureText(e: unknown): string {
+  if (typeof e === 'string')
+    return e || 'Platform issue';
+  const msg = (e as {message?: unknown})?.message;
+  if ((typeof msg === 'string') && (msg !== ''))
+    return msg;
+  const text = String(e);
+  return ((text !== '') && (text !== '[object Object]')) ? text : 'Platform issue';
+}
+
 /** Get call funcCall with the specified inputs */
 export function makeGetCalledFuncCall(func: DG.Func, inputs: Record<string, any>,
   variedInputNames: string[], useClone: boolean) {
@@ -41,7 +52,12 @@ export function makeGetCalledFuncCall(func: DG.Func, inputs: Record<string, any>
   return async function getCalledFuncCall(x: Float64Array): Promise<DG.FuncCall> {
     resetSharedCall();
     x.forEach((val, idx) => funcCall.inputs[variedInputNames[idx]] = val);
-    await funcCall.call(undefined, undefined, {processed: true, report: false});
+    try {
+      await funcCall.call(undefined, undefined, {processed: true, report: false});
+    } catch (e) {
+      // The rejection may carry no text, while the call keeps the error of its function
+      throw new Error(funcCall.errorMessage || failureText(e));
+    }
     return useClone ? deepCopy(funcCall) : funcCall;
   };
 } // makeGetCalledFuncCall

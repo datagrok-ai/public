@@ -238,6 +238,7 @@ const CHOKE_POINTS = [
       'src/dg/inputs/pickers.ts': 2,
       'src/dg/shell/collection-selection.ts': 3,
       'src/dg/shell/view-sync.ts': 1,
+      'src/testing/user.ts': 1,
     },
   },
   {

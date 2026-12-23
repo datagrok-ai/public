@@ -78,7 +78,8 @@ export function toJs(dart: any, check: boolean = false): any {
   } else if (type === 'DG.TypedEventArgs') {
     return new TypedEventArgs(dart);
   } else if (type === TYPE.DATE_TIME) {
-    return dayjs(dart);
+    // by the moment: the text of a year below 100 (0001-01-01) is read by Date as 2001
+    return dayjs(api.grok_DateTime_To_Milliseconds(dart));
   } else if (type === TYPE.BYTE_ARRAY) {
     return dart;
   }
@@ -120,7 +121,7 @@ export function toDart(x: any): any {
   if (x === undefined || x === null)
     return x;
   if (x instanceof dayjs)
-    return api.grok_DayJs_To_DateTime(x.valueOf());
+    return (x as dayjs.Dayjs).isValid() ? api.grok_DayJs_To_DateTime(x.valueOf()) : null;
   if (typeof x.toDart === 'function')
     return x.toDart();
   if (typeof x.dart !== 'undefined')

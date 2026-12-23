@@ -253,6 +253,22 @@ export const RunBrowser = Vue.defineComponent({
         viewersHook: props.viewersHook,
       });
     };
+    const exportSelection = () => {
+      if (selection.value.length === 0 || exportScope.value.length === 0)
+        return;
+      const selectedIds = new Set(selection.value.map((funccall) => funccall.id))
+      const runs = exportScope.value.filter(({run}) => selectedIds.has(run.id));
+      openBulkExportDialog({
+        locationName: nav.crumbs.value[nav.crumbs.value.length - 1].label,
+        modelsName: model.value ? modelLabel(model.value) : 'All models',
+        runs,
+        spaceId: undefined,
+        unlisted: [],
+        filtered: true,
+        stepHistory: props.stepHistory,
+        viewersHook: props.viewersHook,
+      });
+    };
     // the run as listed, without its tables: most hosts open runs by id, the rest load what they need
     const openRun = (run: DG.FuncCall) => {
       if (props.allowOpen)
@@ -347,6 +363,10 @@ export const RunBrowser = Vue.defineComponent({
         <button class='ui-btn' onClick={askDelete}
           title={space ? `Remove from ${placeName(space)}` : 'Delete from My runs'}>
           {`${space ? 'Remove from space' : 'Delete'}${count > 1 ? ` (${count})` : ''}`}</button>;
+      const exportSelectedButton = props.allowExport &&
+        <button class={['ui-btn', selection.value.length > 0 ? '' : 'd4-disabled']} title='Export selected'
+          onClick={exportSelection}>Export{selection.value.length > 1 ? ` (${selection.value.length})` : ''}</button>
+
       // several runs share only the actions that take them all; details are edited one run at a time
       if (count > 1) {
         return <div class='c2-runs-pane c2-runs-details'>
@@ -355,6 +375,7 @@ export const RunBrowser = Vue.defineComponent({
           { space === undefined && <div class='c2-runs-muted'>The runs are in different spaces.</div> }
           { actionError.value && <div class='c2-runs-error'>{actionError.value}</div> }
           <div class='c2-runs-actions'>
+            { exportSelectedButton }
             { isMyRuns.value && <button class='ui-btn' onClick={addToSpace}>{`Add to space… (${count})`}</button> }
             { deleteButton }
           </div>
@@ -379,6 +400,7 @@ export const RunBrowser = Vue.defineComponent({
         { info && mode.value === 'view' &&
           <div class='c2-runs-actions'>
             { info.canEdit && <button class='ui-btn' onClick={startEdit}>Edit details</button> }
+            { exportSelectedButton }
             { isMyRuns.value && <button class='ui-btn' onClick={addToSpace}>Add to space…</button> }
             { deleteButton }
           </div> }

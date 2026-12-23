@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
-import {ClaudeRuntimeClient, FinalEvent, ImageAttachment} from '../claude/runtime-client';
+import {ClaudeRuntimeClient, FinalEvent, ImageAttachment, PromptMode} from '../claude/runtime-client';
 import {AiFeature} from '../claude/ai-feature';
 
 export class ClaudeEngine extends DG.AIEngine {
@@ -52,7 +52,7 @@ class ClaudeChat extends DG.AIChat {
       if (options.signal?.aborted)
         throw options.signal.reason;
       client.send(sessionId, this.started || !systemPrompt ? prompt : `${systemPrompt}\n\n${prompt}`, {
-        systemPromptMode: 'none', outputSchema: options.schema, images,
+        systemPromptMode: PromptMode.None, outputSchema: options.schema, images,
       });
       while (!final || chunks.length) {
         if (chunks.length)

@@ -2,6 +2,30 @@
 
 ## v.next
 
+* Object handlers: Added `JS: domain handlers` 'DomainObjectHandler: a command it registers does not break the lookup for other objects'
+* core#1004: Data: Added `DataFrame: ColumnList` 'addNewVirtual bigint': stats of a bigint virtual column whose getter returns JS BigInts
+* core#2629: Grid: Added a test that the string renderer draws a value cell outside a grid
+* Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
+* core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'
+* core#2532: JS API: Added `JS API: audit fixes` 'GridCellStyleEx.create() makes a style (core#2532)'
+* core#2532: JS API: Added `JS API: audit fixes` 'histogram without options takes the Dart defaults (core#2532)'
+* core#2530: Viewers: Added `AI: Viewers: PieChart JS API` 'a cleared Max Radius stays cleared after a layout round trip (core#2530)'
+* core#2443: Viewers: Added `AI: Viewers: ScatterPlot JS API` 'viewport set to a non-finite rect throws and keeps the view' for the scatter, density and box plots, and 'zoom() to a non-finite area throws and keeps the view'
+* core#2305: Data: Added `DataFrame: Column` 'getRawData returns the live buffer' for int, float, double, string, bool and datetime columns: the same typed array on each call, and a write into it is seen by the column
+* core#2300: Functions: Added `Functions: General` 'FuncCall.call with progress rejects when the function fails'
+* Permissions: Added `Dapi: permissions` 'an access request: several permissions in one request, full access spelled out, and what can be asked'
+* Permissions: Added `Dapi: permissions` 'an access request: its author lists it with its status and can withdraw it while it is pending'
+* Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
+
+## 1.11.0 (2026-11-27)
+
+* Tests: `DataFrame: Methods: Link` 'selection to filter: detach' covers `TableLink.detach()`, the link `grok.data.linkTables` returns
+* [#4677](https://github.com/datagrok-ai/public/issues/4677): Views: Added `View: Unsaved work` for `ViewBase.unsavedWork`
+* Tests: Domains: Stale deletes and restores, draft ids, refusal codes, origin, `onDelete`, `'network'`
+* Tests: `Dapi` 'admin.getMetrics' checks the queue as the server sends it (RabbitMQ message totals, or null), and `ui: spaceSaveRow` tells an installed PowerPack by its functions: `grok.dapi.packages` lists the registry's packages too, so the test failed on a stand without PowerPack
+* [public#4627](https://github.com/datagrok-ai/public/issues/4627): Fixed `JS: domain handlers` 'row permissions and ribbon actions follow a real grant': it grants `Delete` to a probe user instead of revoking the caller's own
+* Node runner: The concurrent runs of a stress level are spread over several processes (`--workers`, by default one per 16 runs, at most a quarter of the cores) instead of sharing one thread, so that the tests wait for the server and not for the runner
+* Tests: `Dapi: connection` no longer deletes every `Local DG Test` connection after the category: under concurrent runs each run deleted the connections of all the others (in a stress sweep 113,000 of 123,000 deletes answered 404, 19% of the server's request time). Each test deletes its own connection
 * Tests: `ui: spaceSaveRow` does not fail on a stand without PowerPack, the package that provides the row
 * Tests: Fixed `Dapi: connector ddl` 'ddl lifecycle' and 'uploadAs creates and loads a DataFrame': the scratch table had a mixed-case name, which the test's own plain SQL checks, unquoted, could not find
 * Tests: Made the suite independent of the packages a stand has: `Dapi: sticky meta: canonical keys` (was `: molecules`) uses the package's own semantic type, detector and canonicalizer instead of Chem's, `Dapi: models` 'Engines' has the package's own engine (`ApiTests engine`, never applicable, so the Train Model view does not offer it) and names the engines it checked, and `Dapi: files: formats` no longer opens kml and kmz, which the GIS importer opens

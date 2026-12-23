@@ -6,6 +6,15 @@ export function init() : void {
   PackageFunctions.init();
 }
 
+//name: Chembl package settings editor
+//tags: packageSettingsEditor
+//input: object propList 
+//output: widget result
+//meta.role: packageSettingsEditor
+export function chemblSettingsEditor(propList: any) : any {
+  return PackageFunctions.chemblSettingsEditor(propList);
+}
+
 //input: string mol { semType: Molecule }
 //input: bool substructure 
 //output: widget result

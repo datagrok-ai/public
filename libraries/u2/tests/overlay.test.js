@@ -5,6 +5,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
+import './layout.mjs';
 import {Scope} from '../src/index.js';
 import {Overlay, OVERLAY_CLOSE_EVENT} from '../src/core/overlay.js';
 
@@ -155,6 +156,32 @@ smoke('positioning follows events, not a frame loop', async () => {
     globalThis.requestAnimationFrame = raf;
   }
   assert.equal(frames, 0);
+  scope.dispose();
+});
+
+smoke('a popup that resizes is placed in the next frame: a flip inside its observer would loop', async () => {
+  const scope = new Scope();
+  const popup = document.createElement('div');
+  Overlay.show(anchored(), popup, {owner: scope});
+  await new Promise((r) => setTimeout(r, 20));
+  assert.notEqual(popup.style.maxHeight, '', 'the first placement is immediate');
+  const observer = ResizeObserver.instances.find((o) => o.targets.includes(popup) && !o.disconnected);
+  assert.ok(observer, 'the popup watches its own size');
+  const raf = globalThis.requestAnimationFrame;
+  const frames = [];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  try {
+    popup.style.maxHeight = '';
+    observer.callback([]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(popup.style.maxHeight, '', 'nothing is written inside the observer');
+    assert.equal(frames.length, 1);
+    frames[0]();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.notEqual(popup.style.maxHeight, '', 'the next frame places it');
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+  }
   scope.dispose();
 });
 

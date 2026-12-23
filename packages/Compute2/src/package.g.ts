@@ -29,6 +29,27 @@ export function modelCatalogTreeBrowser(treeNode: any, browseView: DG.ViewBase) 
   PackageFunctions.modelCatalogTreeBrowser(treeNode, browseView);
 }
 
+//description: Shows how the outputs of a function change with its inputs, around the values of a run
+//input: funccall call 
+//meta.role: functionAnalysis
+//meta.feature: sens-analysis
+//meta.icon: files/icons/icon-chart-sensitivity.svg
+//friendlyName: Sensitivity analysis
+export async function SensitivityAnalysisOfRun(call: DG.FuncCall) : Promise<void> {
+  await PackageFunctions.SensitivityAnalysisOfRun(call);
+}
+
+//description: Fits the inputs of a function to target outputs, from the values of a run; returns the accepted fit
+//input: funccall call 
+//output: funccall fitted
+//meta.role: functionAnalysis
+//meta.feature: fitting
+//meta.icon: files/icons/icon-chart-dots.svg
+//friendlyName: Fitting
+export async function FittingOfRun(call: DG.FuncCall) : Promise<any> {
+  return await PackageFunctions.FittingOfRun(call);
+}
+
 //name: Custom Function View Editor
 //input: funccall call 
 //output: view result
@@ -94,6 +115,20 @@ export async function ReportFuncCallExcel(funcCall: DG.FuncCall, validationState
   return await PackageFunctions.ReportFuncCallExcel(funcCall, validationState, consistencyState, viewersHook, metaState, isOutputOutdated);
 }
 
+//description: Picks a saved run of a function in the run browser; returns it loaded, or null when cancelled.
+//input: func func 
+//output: funccall result
+export function OpenRunDialog(func: any) {
+  return PackageFunctions.OpenRunDialog(func);
+}
+
+//description: Asks where and under which name to save a run; returns {metadata, target}, or null when cancelled.
+//input: funccall call 
+//output: object result
+export function SaveRunDialog(call: DG.FuncCall) {
+  return PackageFunctions.SaveRunDialog(call);
+}
+
 //description: The exports of a function's runs as its Export menu lists them, [{id, name}]; the first is default.
 //input: func func 
 //output: object result
@@ -129,6 +164,27 @@ export async function OpenWorkflowRun(id: string) : Promise<void> {
 //output: object result
 export async function RunOptimizer(params: any) {
   return await PackageFunctions.RunOptimizer(params);
+}
+
+//description: Fits the varied inputs of a function to target outputs. Returns the final point of each start, best first: objects with inputs, loss, iterations, iterationLimitReached and the function outputs at the point. Call DescribeFitting first to see what can be varied and fitted.
+//input: dynamic func { description: Function to fit, or its name such as Package:Name }
+//input: object variedInputs { description: Ranges of the varied double inputs by name, as objects with min and max }
+//input: object targets { description: Targets by output name: a number for a scalar output. For a dataframe output, a dataframe, the name of an open table, or an object with table, optional argument and optional columns. The argument column defaults to the first one, the compared columns to all others }
+//input: object fixedInputs { nullable: true; description: Values of the fixed inputs by name. A dataframe input takes a dataframe or the name of an open table. Inputs neither fixed nor varied take their defaults }
+//input: string method { nullable: true; choices: ["Nelder-Mead","Particle swarm","L-BFGS-B","L-BFGS","Gradient descent","Adam"]; description: Optimization method: Nelder-Mead, Particle swarm, L-BFGS-B, L-BFGS, Gradient descent or Adam. Default is the fittingSettings method of the function, else Nelder-Mead }
+//input: object settings { nullable: true; description: Method settings by name, such as maxIter and tolerance. Missing ones come from fittingSettings, then the method defaults. An unknown name is an error listing the valid ones }
+//input: string loss { nullable: true; choices: ["RMSE","MAD"]; description: Loss function, RMSE by default }
+//input: int samplesCount { nullable: true; description: Number of start points. Default is the fittingSettings value of the function, else 1 }
+//output: object result
+export async function FitParameters(func: any, variedInputs: any, targets: any, fixedInputs?: any, method?: string, settings?: any, loss?: string, samplesCount?: number) : Promise<any> {
+  return await PackageFunctions.FitParameters(func, variedInputs, targets, fixedInputs, method, settings, loss, samplesCount);
+}
+
+//description: Describes how FitParameters can fit a function: the double inputs that can be varied with their defaults and limits, the other inputs and whether they need a value, the outputs that can be fitted, the default method and the settings of each method.
+//input: dynamic func { description: Function to fit, or its name such as Package:Name }
+//output: object result
+export function DescribeFitting(func: any) : any {
+  return PackageFunctions.DescribeFitting(func);
 }
 
 //name: Compare Runs

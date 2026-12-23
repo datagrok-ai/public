@@ -16,6 +16,8 @@ element('browse panel', {selector: '.grok-view-browse, .layout-browse', aliases:
 element('browse tree', {selector: '.grok-view-browse [role="tree"], .layout-browse [role="tree"]',
   description: 'the tree inside the browse panel — the scope for a node phrase ("Files tree node inside browse tree")'});
 element('context panel', {selector: '.grok-prop-panel', aliases: ['property panel']});
+element('no access view', {selector: '.grok-no-access',
+  description: 'the view a link to an object the account may not see opens (no_access_view.dart): its heading, the request form (Permission, the Message input, the Request access button) and, once sent, "Request sent …" with My requests and Withdraw'});
 // the panel docks alone or in a column with the help panel
 element('context panel splitter', {selector: '.splitbar-vertical:is(:has(+ .panel-base > .panel-content .grok-prop-panel), ' +
   ':has(+ .splitter-container-column > .panel-base > .panel-content .grok-prop-panel))',
@@ -87,6 +89,9 @@ element('color picker icon', {selector: '[name="legend-icon-color-picker"]',
   description: 'the palette icon a hovered legend item shows to its left (the platform appends it to the page body)'});
 element('marker picker icon', {selector: '[name="legend-icon-marker-picker"]',
   description: 'the shape icon a hovered marker item of a legend shows'});
+kind('marker shape', {aliases: ['marker shapes'], selector: '.d4-menu-icons-list [name^="icon-viewers/markers/"]',
+  match: ['dart'], dartNames: ['icon-viewers/markers/{q}.svg'],
+  description: 'a shape of the menu the marker picker icon opens, by its marker type ("star" marker shape, "triangle top" marker shape)'});
 element('column picker popup', {selector: '.d4-column-grid', aliases: ['column grid popup'],
   description: 'the column grid a Dart column selector or a + icon opens (the platform appends it to the page body); absent once a column is taken or the picker is dismissed'});
 element('help panel', {selector: '.grok-help', aliases: ['help pane'],

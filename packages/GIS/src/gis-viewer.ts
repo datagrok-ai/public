@@ -582,6 +582,11 @@ export class GisViewer extends DG.JsViewer {
 
     //update on filtration
     this.subs.push(DG.debounce(this.dataFrame.filter.onChanged, 200).subscribe((_) => {
+      // markers loaded for another table shape (rows added or removed, no lat/lon columns) - reload them
+      if (this.featuresFull.length !== this.dataFrame.rowCount) {
+        this.render(this.autoScaling, true);
+        return;
+      }
       const indexes = this.dataFrame.filter.getSelectedIndexes();
       //new way of filtration
       this.features.length = 0;
@@ -771,8 +776,9 @@ export class GisViewer extends DG.JsViewer {
 
     let lat = null;
     let lon = null;
-    lat = this.dataFrame.col(this.latitudeColumnName)?.getRawData();
-    lon = this.dataFrame.col(this.longitudeColumnName)?.getRawData();
+    // the raw buffers can be longer than the table: one feature per row, as the filter handler expects
+    lat = this.dataFrame.col(this.latitudeColumnName)?.getRawData().subarray(0, this.dataFrame.rowCount);
+    lon = this.dataFrame.col(this.longitudeColumnName)?.getRawData().subarray(0, this.dataFrame.rowCount);
 
     // clear the features full array
     if ((!lat) || (!lon)) {

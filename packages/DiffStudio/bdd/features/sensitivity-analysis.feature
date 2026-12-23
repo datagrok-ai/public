@@ -35,5 +35,5 @@ Feature: Sensitivity analysis over a model
     And user switches on "FKox" input
     And user switches on "FFred" input
     And user clicks on "Run" icon
-    Then the current view should hold at least 4 viewers
+    Then the current view should hold exactly 4 viewers
     And no errors should have been logged

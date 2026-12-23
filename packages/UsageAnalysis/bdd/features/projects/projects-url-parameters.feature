@@ -24,13 +24,11 @@ Feature: A dashboard on a query with a parameter: Toolbox > Source, URL paramete
 
   Right after the first save the Source link carries the alias "type" set in the Save dialog and
   Source offers the sliders icon (core#630, core#568: both used to need a reopen of the project).
-  Known failures: core#1127 — typeName unticked under the
-  sliders icon and the dashboard saved (the "Save dashboard to apply changes" hint gone), the
-  Source link still ends with ?type=Script; it loses the parameter only after the project is
-  reopened (the md checks the link right after unticking; before the save the link keeps
-  ?type=Script, as the hint says, so the claim is made after the save). core#569 — the Save
-  dialog's "Share link:" line does not follow the name typed into the dialog. Each is a scenario
-  of its own claiming what the md expects.
+  Two former known failures, fixed and claimed by a scenario each: core#1127 — typeName unticked
+  under the sliders icon and the dashboard saved (the "Save dashboard to apply changes" hint gone),
+  the Source link no longer carries ?type= (the md checks the link right after unticking; before the
+  save the link keeps ?type=Script, as the hint says, so the claim is made after the save); core#569
+  — the Save dialog's "Share link:" line follows the name typed into the dialog.
 
   entity_types has no "Package" row on localhost (the md allows another value of its name column
   then), so "Script" stands for the md's "Package"; "Project" and "Script" are core entity types.
@@ -80,12 +78,14 @@ Feature: A dashboard on a query with a parameter: Toolbox > Source, URL paramete
     Then "URL alias" text input in "Save project" dialog should have value "typeName"
 
   @realizes:core#569
-  Scenario: The Share link line follows the name typed into the dialog
-    Then "Save project" dialog should contain text ".BDDUrlParamProj{time}?typeName="
+  Scenario: The project link of the copy icon follows the name typed into the dialog
+    When user hovers over copy icon in "Save project" dialog
+    Then tooltip should contain text ".BDDUrlParamProj{time}?typeName="
 
   Scenario: The alias is changed to "type" and the dashboard is saved
     When user enters "type" into "URL alias" text input in "Save project" dialog
-    Then "Save project" dialog should contain text "?type=Project"
+    And user hovers over copy icon in "Save project" dialog
+    Then tooltip should contain text "?type=Project"
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDUrlParamProj{time}" uploaded' should have been shown
@@ -170,7 +170,7 @@ Feature: A dashboard on a query with a parameter: Toolbox > Source, URL paramete
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     When user clicks on "Creation script" button in "BDDUrlParamQuery{time}" project table in "Save project" dialog
-    Then "BDDUrlParamQuery{time}" project table in "Save project" dialog should contain text '"Script"'
+    Then the text area of "BDDUrlParamQuery{time}" project table in "Save project" dialog should contain '"Script"'
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     When user picks "Close All" from the context menu of browse tab

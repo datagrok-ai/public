@@ -45,11 +45,6 @@
   border-color: var(--dg-border);
 }
 
-.u2-btn.u2-icon-btn:focus-visible {
-  border-color: var(--dg-focus);
-  outline: none;
-}
-
 /* toolbars and ribbons run one metric tighter than forms */
 .u2-toolbar .u2-btn {
   height: var(--dg-button-height);

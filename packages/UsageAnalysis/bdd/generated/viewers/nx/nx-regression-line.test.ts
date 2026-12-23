@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -29,7 +29,7 @@ import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("NX — Tools > Show regression line on a scatter plot that shows only the selected rows", () => {
   const session = feature(test, "features/viewers/nx/nx-regression-line.feature", import.meta.url);
-  test("The regression line is drawn on a scatter plot that shows only the selected rows", {tag: ["@viewers", "@realizes:viewers.scatter-plot"]}, async ({browser}) => {
+  test("The regression line is drawn on a scatter plot that shows only the selected rows, and Select > None takes it away with the rows", {tag: ["@viewers", "@realizes:viewers.scatter-plot"]}, async ({browser}) => {
     const page = await session.page(browser);
     await session.step(16, "Given user is logged in", () => loggedIn(page));
     await session.step(17, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
@@ -46,23 +46,10 @@ test.describe("NX — Tools > Show regression line on a scatter plot that shows 
     await session.step(32, "And scatter plot viewer should have a \"regression line\" area", () => hasArea(page, el("scatter plot viewer"), "regression line"));
     await session.step(33, "And the \"rows shown\" reading of scatter plot viewer should be 499", () => readingIs(page, "rows shown", el("scatter plot viewer"), 499));
     await session.step(34, "And no errors should have been logged", () => noErrors(page));
-  });
-  test("Select > None takes the regression line away with the rows", {tag: ["@viewers", "@realizes:viewers.scatter-plot"]}, async ({browser}) => {
-    const page = await session.page(browser);
-    await session.step(16, "Given user is logged in", () => loggedIn(page));
-    await session.step(17, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
-    await session.step(18, "And user adds a scatter plot viewer with:", () => addViewerWith(page, "scatter plot", [["xColumnName","HEIGHT"],["yColumnName","WEIGHT"]]), [["xColumnName","HEIGHT"],["yColumnName","WEIGHT"]]);
-    await session.step(21, "And user selects rows where \"SEX\" is \"F\"", () => selectWhereIs(page, "SEX", "F"));
-    await session.step(22, "Then 553 rows should be selected", () => selectedRowCount(page, 553));
-    await session.step(23, "When user sets \"Row Source\" property of scatter plot viewer to \"FilteredSelected\"", () => setProperty(page, "Row Source", el("scatter plot viewer"), "FilteredSelected"));
-    await session.step(24, "Then the \"rows shown\" reading of scatter plot viewer should be 499", () => readingIs(page, "rows shown", el("scatter plot viewer"), 499));
-    await session.step(37, "When user picks \"Tools > Show Regression Line\" from the context menu of scatter plot viewer", () => pickFromContextMenu(page, "Tools > Show Regression Line", el("scatter plot viewer")));
-    await session.step(38, "And user closes the context menu", () => closeContextMenu(page));
-    await session.step(39, "Then the \"regression lines\" reading of scatter plot viewer should be 1", () => readingIs(page, "regression lines", el("scatter plot viewer"), 1));
-    await session.step(40, "When user picks \"Select > None\" from the top menu", () => pickFromTopMenu(page, "Select > None"));
-    await session.step(41, "Then no rows should be selected", () => noneSelected(page));
-    await session.step(42, "And the \"rows shown\" reading of scatter plot viewer should be 0", () => readingIs(page, "rows shown", el("scatter plot viewer"), 0));
-    await session.step(43, "And the \"regression lines\" reading of scatter plot viewer should be 0", () => readingIs(page, "regression lines", el("scatter plot viewer"), 0));
-    await session.step(44, "And no errors should have been logged", () => noErrors(page));
+    await session.step(35, "When user picks \"Select > None\" from the top menu", () => pickFromTopMenu(page, "Select > None"));
+    await session.step(36, "Then no rows should be selected", () => noneSelected(page));
+    await session.step(37, "And the \"rows shown\" reading of scatter plot viewer should be 0", () => readingIs(page, "rows shown", el("scatter plot viewer"), 0));
+    await session.step(38, "And the \"regression lines\" reading of scatter plot viewer should be 0", () => readingIs(page, "regression lines", el("scatter plot viewer"), 0));
+    await session.step(39, "And no errors should have been logged", () => noErrors(page));
   });
 });

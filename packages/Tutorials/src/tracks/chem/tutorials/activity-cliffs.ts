@@ -74,9 +74,12 @@ export class ActivityCliffsTutorial extends Tutorial {
         plotAdded.next(true);
       });
 
-    await this.dialogOkAction(d, 'Click OK');
-    await this.action('Wait for analysis to complete', plotAdded.pipe(filter((added) => added)), null, '', null);
-    plotSub.unsubscribe();
+    try {
+      await this.dialogOkAction(d, 'Click OK');
+      await this.action('Wait for analysis to complete', plotAdded.pipe(filter((added) => added)), null, '', null);
+    } finally {
+      plotSub.unsubscribe();
+    }
 
     this.title('Start analyzing the results', true);
     this.describe(`Activity cliffs are visualized on an interactive scatterplot,
@@ -114,6 +117,8 @@ export class ActivityCliffsTutorial extends Tutorial {
       })), undefined, 'Note the difference in their structures');
 
     await this.action('Click on the green line connecting that molecule pair', new Observable((subscriber: any) => {
+      // the pair opens in the Context Panel; the learner may have closed it, and then there is no panel to watch
+      grok.shell.windows.showContextPanel = true;
       const observer = new MutationObserver((mutationsList, observer) => {
         mutationsList.forEach((m) => {
           if (m.addedNodes.length && m.addedNodes[0].textContent?.startsWith('Activity cliffs')) {
@@ -133,8 +138,10 @@ export class ActivityCliffsTutorial extends Tutorial {
     In Datagrok, all viewers are synchronized. This means they respond to the same filtering, selection,
     and other interactions.`);
 
-    await this.buttonClickAction(v!.root, 'At the top right corner of the scatterplot, click 15 CLIFFS', '15 cliffs',
-      'A table is added to the view');
+    // the button counts the cliffs this run found
+    const cliffs = v!.root.querySelector('button[name="button-cliffs"]')?.textContent ?? 'cliffs';
+    await this.buttonClickAction(v!.root, `At the top right corner of the scatterplot, click ${cliffs.toUpperCase()}`,
+      cliffs, 'A table is added to the view');
 
     let initH: number;
     const grid: DG.Grid = [...tv.viewers].find((v) => v.dataFrame.columns.length === 6) as DG.Grid;

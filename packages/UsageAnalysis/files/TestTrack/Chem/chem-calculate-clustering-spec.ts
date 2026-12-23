@@ -182,16 +182,17 @@ test('Chem: Calculate — BitBIRCH Clustering, Cluster MCS, Similarity Matrix', 
       `largest cluster ${probe.largestCluster} member(s)`);
     // SCOPE REDUCTION SR-01 (see the scenario's scope_reductions). Nothing asserted here is about a
     // computed maximum common substructure. The Cluster input only accepts categorical columns
-    // (package.ts:833 -> Column.isCategorical), and smiles.csv's only categorical column is
+    // (clusterMCSTopMenu's Cluster parameter -> Column.isCategorical), and smiles.csv's only categorical column is
     // `canonical_smiles` itself, whose 1000 values are all distinct — so every cluster is a singleton
-    // and the multi-member MCS branch (rdkit-service.ts:633-648) never runs. `canonicalized` is not a
-    // discriminator either: a singleton takes `mols[0]` (rdkit-service.ts:632) but every entry is then
-    // re-parsed and re-emitted through `get_smiles()` (rdkit-service.ts:659-669), so a passed-through
-    // molecule comes back RDKit-canonicalized and differs from the source whenever the source spelling
-    // was not already canonical. It is logged as evidence of the round-trip, never asserted on.
+    // and the multi-member MCS branch (engine/analysis-jobs.ts clusterMcsByEngine: the Crux workers in Crux mode,
+    // RdKitService.clusterMCS in RDKit mode) never runs. `canonicalized` is not a
+    // discriminator either: a singleton takes `mols[0]` but every entry is then
+    // re-parsed and re-emitted through `get_smiles()` (mol-creation_rdkit.ts clusterMcsSmiles), so a passed-through
+    // molecule comes back canonicalized by the engine in effect and differs from the source whenever the source
+    // spelling was not already canonical. It is logged as evidence of the round-trip, never asserted on.
     // What the count below does discriminate: the failure paths that leave entries empty — the
-    // pre-filled '' array (rdkit-service.ts:618), the 45s worker-timeout restart (:634-645), the
-    // per-worker catch (:643-645), and a get_smiles() parse failure (:667).
+    // '' each cluster starts with, a cluster past its time limit (45 s on an RDKit worker), a worker's
+    // error, and a get_smiles() parse failure (clusterMcsSmiles).
     // The premise of SR-01, asserted rather than merely logged: a reduction whose premise can quietly
     // stop holding is a silent false-green in the documentation layer.
     expect(probe.largestCluster,
@@ -206,7 +207,7 @@ test('Chem: Calculate — BitBIRCH Clustering, Cluster MCS, Similarity Matrix', 
       'every row of the MCS column must carry a non-empty structure string — the product pre-fills the ' +
       'per-cluster result with empty strings and leaves them empty on worker timeout, worker error, or a ' +
       'failed RDKit re-parse, so any empty cell is one of those failure paths').toBe(probe.rowCount);
-    // semType is set only on the success path (package.ts:860); the failure handler returns the column
+    // semType is set only on the success path (performClusterMCS); the failure handler returns the column
     // untouched, so a null semType is the observable of a swallowed 'Cluster MCS Error'
     expect(probe.semType,
       'the appended MCS column must carry semType Molecule — the product tags it only after the scaffold ' +

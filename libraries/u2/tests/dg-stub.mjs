@@ -27,7 +27,7 @@ const DISTANCES = new URL('../node_modules/datagrok-api/dist/src/utils/string-di
 const STUB = `
 import {DartWidget, JsViewer, Viewer, platform} from '${DOUBLES}';
 import {levenshteinDistance, jaroWinklerDistance} from '${DISTANCES}';
-export {BitSet, Column, DartWidget, DataFrame, DataQuery, Entity, EventType, FileInfo, FilterGroup, Func,
+export {BitSet, Column, DartWidget, DataConnection, DataFrame, DataQuery, Entity, EventType, FileInfo, FilterGroup, Func,
   Grid, JsViewer, ObjectPropertyBag, Package, Project, Property, PropertyGrid, Row, Script, TableQuery, User, View, Viewer,
   ViewerMetaHelper, Widget, WidgetDescriptor, platform,
   FuncCall, FuncCallParam, FuncParam} from '${DOUBLES}';
@@ -43,6 +43,12 @@ export {TYPE, COLUMN_TYPE, SEMTYPE, TAGS} from '${DOUBLES}';
 
 export class Permission {
   static CREATE_DOMAIN_SCHEMA = 'CreateDomainSchema';
+}
+
+export class DomainSession {
+  constructor(editors) { this.editors = editors; this.lastRefusal = null; }
+  async save() { return true; }
+  dispose() {}
 }
 
 /** A 2-role sample of js-api's \`functionRoles\` (const.ts:456) — what the functions browser's
@@ -217,7 +223,12 @@ export const dapi = {
   domains: {
     invalidated: 0,
     invalidateUiCaches() { dapi.domains.invalidated++; },
+    manifests: {},
+    schema: (name) => ({manifest: async () => dapi.domains.manifests[name] ?? {name, tables: {}}}),
   },
+  userDataStorage: {values: {}, get: async (name) => ({...dapi.userDataStorage.values[name]}),
+    postValue: async (name, key, value) => void ((dapi.userDataStorage.values[name] ??= {})[key] = value),
+    remove: async (name, key) => void delete dapi.userDataStorage.values[name]?.[key]},
   users: {find: async () => null},
   groups: {find: async () => null},
 };
@@ -234,7 +245,8 @@ export const data = {parseCsv: () => new DataFrame()};
 export const userSettings = {values: {}, get: (name) => userSettings.values[name],
   getValue: (name, key) => userSettings.values[name]?.[key],
   add: (name, key, value) => (userSettings.values[name] ??= {})[key] = value,
-  delete: (name, key) => delete userSettings.values[name]?.[key]};
+  delete: (name, key) => delete userSettings.values[name]?.[key],
+  flush: async () => {}};
 
 /** Ad-hoc function registration (js-api functions.ts:137): every registration, newest last, and
  * the Func it hands back — the platform's own is a dart wrapper over the same record. */

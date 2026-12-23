@@ -10,7 +10,8 @@ category('ui: spaceSaveRow', () => {
   const noProvider = 'skipped: no package on this stand registers the spaceSaveRow role';
 
   test('the provider is the spaceSaveRow function', async () => {
-    if (!(await grok.dapi.packages.filter('PowerPack').list({pageSize: 5})).length) {
+    // grok.dapi.packages lists the packages of the registry too, installed or not
+    if (!DG.Func.find({package: 'PowerPack'}).length) {
       console.log(noProvider);
       return;
     }
@@ -28,6 +29,22 @@ category('ui: spaceSaveRow', () => {
       expect(row.root instanceof HTMLElement, true);
       expect(row.problem, null);
       expect(JSON.stringify(await row.resolveTarget()), JSON.stringify({spaceId: null, link: false, changed: false}));
+    }
+    finally {
+      row?.detach();
+    }
+  });
+
+  test('shows the given placeholder in the empty space box', async () => {
+    if (!provided()) {
+      console.log(noProvider);
+      return;
+    }
+    const row: any = await ui.spaceSaveRow(null, 'Kinase panel', null,
+      {placeholder: 'Your projects', tooltip: 'Kept in your own projects'});
+    try {
+      expect(row.root.textContent.includes('Your projects'), true);
+      expect(row.root.textContent.includes('(optional)'), false);
     }
     finally {
       row?.detach();

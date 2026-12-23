@@ -2,8 +2,9 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import './dom-shim.js';
 import {layout} from './layout.mjs';
-import {Scope, TextInput, ChoiceInput, button, iconButton, div, signal} from '../src/index.js';
-import {u2test, mount, byName, byKind, state, expectOperable, user} from '../src/testing/index.js';
+import {Scope, TextInput, ChoiceInput, ChecklistInput, button, iconButton, div, span, on, signal}
+  from '../src/index.js';
+import {u2test, mount, byName, byKind, byItem, byPart, state, expectOperable, user} from '../src/testing/index.js';
 import {reasonless} from './platform-doubles.mjs';
 
 const NO_CASCADE = typeof CSSStyleSheet !== 'function' && 'needs a DOM with the CSS cascade';
@@ -109,6 +110,53 @@ test('user.type: a read-only field refuses the keys; an editable one takes them 
   assert.equal(state(name).value, 'X');
 }));
 
+// the cases of e2e/u2-02-change-events.js, where Chrome and user.type were seen to fire the same events
+test('user.type: a field fires change as a browser\'s does — on leaving it or on Enter, after a key, if its text is new',
+  u2test(() => {
+    const log = [];
+    const field = (name, tag = 'input', cancelEnter = false) => mount(() => {
+      const el = document.createElement(tag);
+      el.setAttribute('aria-label', name);
+      for (const type of ['blur', 'change'])
+        on(el, type, () => log.push(`${type}@${name}:${el.value}`));
+      on(el, 'keydown', (e) => {
+        if (cancelEnter && e.key === 'Enter')
+          e.preventDefault();
+      });
+      return el;
+    });
+    const [a, b, c, notes] = [field('a'), field('b'), field('c', 'input', true), field('notes', 'textarea')];
+    const seen = () => log.splice(0);
+
+    user.type(a, 'abc');
+    user.click(b);
+    assert.deepEqual(seen(), ['change@a:abc', 'blur@a:abc'], 'left with new text: change, then blur');
+    user.type(a, 'q');
+    user.press(a, 'Enter');
+    user.press(a, 'Enter');
+    user.type(a, 'r');
+    user.click(b);
+    assert.deepEqual(seen(), ['blur@b:', 'change@a:abcq', 'change@a:abcqr', 'blur@a:abcqr'],
+      'Enter commits; a second Enter has nothing new; a key after it is new again');
+    user.click(a);
+    a.value = 'set by code';
+    user.click(b);
+    assert.deepEqual(seen(), ['blur@b:', 'blur@a:set by code'], 'a script\'s write alone is no change');
+    user.type(a, 'Bru');
+    a.value = 'Bruno Bauer';
+    a.blur();
+    assert.deepEqual(seen(), ['blur@b:', 'change@a:Bruno Bauer', 'blur@a:Bruno Bauer'],
+      'typed, then written by code, then left by code: the text it holds');
+    user.type(c, 'x');
+    user.press(c, 'Enter');
+    assert.deepEqual(seen(), [], 'an Enter the page cancels commits nothing');
+    user.type(notes, 'hi');
+    user.press(notes, 'Enter');
+    assert.deepEqual(seen(), ['change@c:x', 'blur@c:x'], 'left for the notes; Enter in a textarea commits nothing');
+    user.click(b);
+    assert.deepEqual(seen(), ['change@notes:hi', 'blur@notes:hi']);
+  }));
+
 test('user.press: Enter reaches an input\'s onEnter and presses a button', u2test(() => {
   let entered = 0;
   let saved = 0;
@@ -131,6 +179,107 @@ test('user.pick: an item of a choice input, as the user\'s pick; an item it lack
     assert.throws(() => user.pick(choice, 'Tested'), {message: 'user.pick: select "Stage" offers no "Tested"; it ' +
       'offers "", "Idea", "Made"'});
   }));
+
+/** Two rows a grip sits in, laid out; what reaches the list is logged as `type@where:clientY`. */
+function dragList({capture = false, cancel = false} = {}) {
+  const seen = [];
+  const list = mount(() => {
+    const grip = span('≡', 'grip');
+    const root = div([div([grip], 'row first'), div([], 'row second')], 'list');
+    on(grip, 'pointerdown', (e) => {
+      if (capture)
+        grip.setPointerCapture(e.pointerId);
+      if (cancel)
+        e.preventDefault();
+    });
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click']) {
+      on(root, type, (e) => seen.push(`${type}@${e.target === grip ? 'grip' : e.target.className.split(' ').at(-1)}:` +
+        `${Math.round(e.clientY * 10) / 10}`));
+    }
+    return root;
+  });
+  const [first, second] = list.children;
+  layout(first, {rect: new DOMRect(0, 0, 200, 28)});
+  layout(second, {rect: new DOMRect(0, 28, 200, 28)});
+  layout(first.firstChild, {rect: new DOMRect(0, 6, 16, 16)});
+  return {grip: first.firstChild, first, second, seen};
+}
+
+test('user.drag: the grip holding the capture gets every move and the release, at the points a hand passes',
+  u2test(() => {
+    const {grip, second, seen} = dragList({capture: true});
+    user.drag(grip, second);
+    assert.deepEqual(seen.filter((s) => s.startsWith('pointer')), ['pointerdown@grip:14', 'pointermove@grip:23.6',
+      'pointermove@grip:33.3', 'pointermove@grip:42.9', 'pointermove@grip:52.5', 'pointerup@grip:52.5'],
+    'past the middle of a row below, clear of its middle half');
+    assert.equal(seen.includes('mousedown@grip:14'), true, 'a press not cancelled sends the mouse events too');
+    assert.equal(seen.some((s) => s.startsWith('click')), false, 'a drag is no click');
+    assert.equal(grip.hasPointerCapture(1), false, 'the release lets the capture go');
+    seen.length = 0;
+    user.drag(grip, second, {onto: true});
+    assert.equal(seen.filter((s) => s.startsWith('pointerup'))[0], 'pointerup@grip:42', 'onto: over its middle');
+  }));
+
+test('user.drag: without a capture, events go to what is under the pointer; a cancelled press sends no mouse events',
+  u2test(() => {
+    const {grip, first, second, seen} = dragList({cancel: true});
+    document.elementFromPoint = (x, y) => x < 16 && y >= 6 && y < 22 ? grip : y < 28 ? first : second;
+    try {
+      user.drag(grip, second);
+    }
+    finally {
+      delete document.elementFromPoint;
+    }
+    assert.deepEqual(seen, ['pointerdown@grip:14', 'pointermove@first:23.6', 'pointermove@second:33.3',
+      'pointermove@second:42.9', 'pointermove@second:52.5', 'pointerup@second:52.5']);
+  }));
+
+test('user.drag: an element taken out of the document loses the capture, as in a browser, until it takes it again',
+  u2test(() => {
+    const {grip, first, second, seen} = dragList({capture: true});
+    let moves = 0;
+    on(first.parentElement, 'pointermove', () => {
+      moves++;
+      if (moves === 1)
+        first.parentElement.append(first);
+      else if (moves === 2)
+        grip.setPointerCapture(1);
+    });
+    user.drag(grip, second);
+    assert.deepEqual(seen.filter((s) => s.startsWith('pointer')), ['pointerdown@grip:14', 'pointermove@grip:23.6',
+      'pointermove@second:33.3', 'pointermove@grip:42.9', 'pointermove@grip:52.5', 'pointerup@grip:52.5']);
+    assert.equal(grip.hasPointerCapture(1), false, 'the release lets it go');
+  }));
+
+test('byItem and byPart: an item by its key or label, a part by its name; none or several say what is there',
+  u2test(() => {
+    const steps = mount(() => new ChecklistInput({label: 'Run', items: [{value: 'd', label: 'Design'},
+      {value: 'm', label: 'Make'}], orderable: true}));
+    const design = byItem(steps, 'd');
+    assert.equal(byItem(steps, 'design'), design, 'by its label, case aside');
+    assert.equal(byPart(design, 'handle').closest('[data-u2-item]'), design);
+    assert.equal(byPart(design, 'item-label').textContent, 'Design');
+    assert.throws(() => byItem(steps, 'Test'),
+      /^Error: byItem: no item in div\.\S+ is keyed or labelled "Test"; items there: "d", "m"$/);
+    assert.throws(() => byPart(steps, 'handle'),
+      /^Error: byPart: 2 "handle" parts in div\.\S+: .*; look within the one you mean$/);
+    assert.throws(() => byPart(design, 'add'),
+      /^Error: byPart: no "add" part in div\.\S+; parts there: handle, item-label$/);
+  }));
+
+test('user.drag: refuses what a user could not drag or aim at, saying why', u2test(() => {
+  const {grip, first, second} = dragList();
+  second.hidden = true;
+  assert.throws(() => user.drag(grip, second), {message: 'user.drag: div.second is hidden'});
+  second.hidden = false;
+  const bare = mount(() => div([], 'unlaid'));
+  assert.throws(() => user.drag(grip, bare), {message: 'user.drag: div.unlaid has no size on the page: a pointer ' +
+    'cannot aim at it'});
+  const off = mount(() => button('Grip', () => {}, {disabled: 'Pick a row first'}));
+  assert.throws(() => user.drag(off, first), {message: 'user.drag: button "Grip" is disabled: Pick a row first'});
+  assert.throws(() => user.drag(button('Lost', () => {}), first), {message: 'user.drag: button "Lost" is not on the ' +
+    'page'});
+}));
 
 test('expectOperable: a clean form passes; the old read-only rail rule and a reasonless disable are each listed',
   {skip: NO_CASCADE}, u2test(() => {

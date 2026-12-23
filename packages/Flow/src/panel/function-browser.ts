@@ -11,6 +11,7 @@ import {SpacePicker} from '../ui/space-picker';
 import {categorizeBySignature, domainCategory} from '../types/type-map';
 import {getFavorites, isFavorite, toggleFavorite, onFavoritesChanged} from './favorites';
 import {supportedUploadExtensions} from '../utils/uploaded-files';
+import {SECTION_ICONS} from '../rete/node-icons';
 
 export function funcOutputsWidget(f: FuncInfo): boolean {
   try {
@@ -156,25 +157,6 @@ const GROUP_BY_LABELS: Record<GroupByMode, string> = {
   role: 'role',
   tags: 'tags',
   package: 'package',
-};
-
-const SECTION_ICONS: Record<string, string> = {
-  'Cheminformatics': 'flask',
-  'Bioinformatics': 'dna',
-  'Data Sources': 'database',
-  'Combine Tables': 'layer-group',
-  'Transform Tables': 'random',
-  'Column Operations': 'columns',
-  'Compute Values': 'calculator',
-  'Visualize': 'chart-bar',
-  'Other': 'ellipsis-h',
-  'Viewers': 'chart-pie',
-  'Widgets': 'puzzle-piece',
-  'Inputs': 'sign-in-alt',
-  'Outputs': 'sign-out-alt',
-  'Constants': 'hashtag',
-  'Utilities': 'wrench',
-  'Debug': 'bug',
 };
 
 /** `name` is a bare FA5 name (light weight) or a full `fas fa-…` override. */

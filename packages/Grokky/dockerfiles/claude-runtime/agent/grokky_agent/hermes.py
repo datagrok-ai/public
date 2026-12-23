@@ -105,10 +105,47 @@ def send_keys_by_type() -> None:
     anthropic_adapter._requires_bearer_auth = lambda base_url: False
 
 
-def use_bedrock_key(key: str) -> None:
+def add_to_requests(origin: str, headers: dict[str, str], query: dict[str, str], key_header: str | None) -> None:
+    """Every request to `origin` (a scheme, host and port) gets `headers` and `query`, and with `key_header` carries
+    the key in that header instead of x-api-key or Authorization. Done on the HTTP clients the model SDKs build, for
+    the calls Hermes makes on its own too: its per-provider headers live in its config file, which the session's
+    tools can read; its Messages client takes no query in the base URL; and the Anthropic SDK refuses a request with
+    neither x-api-key nor Authorization before it is sent."""
+    import httpx
+
+    target = httpx.URL(origin)
+
+    def rewrite(request: httpx.Request) -> None:
+        if (request.url.scheme, request.url.netloc) != (target.scheme, target.netloc):
+            return
+        if key_header:
+            key = request.headers.pop('x-api-key', None)
+            bearer = request.headers.pop('authorization', None)
+            key = key or (bearer or '').removeprefix('Bearer ')
+            if key:
+                request.headers[key_header] = key
+        request.headers.update(headers)
+        if query:
+            request.url = request.url.copy_merge_params(query)
+
+    async def rewrite_async(request: httpx.Request) -> None:
+        rewrite(request)
+
+    def hooked(init: Callable[..., None], hook: Callable[[httpx.Request], Any]) -> Callable[..., None]:
+        def __init__(self: httpx.Client | httpx.AsyncClient, *args: Any, **kwargs: Any) -> None:
+            init(self, *args, **kwargs)
+            self.event_hooks['request'].append(hook)
+        return __init__
+
+    httpx.Client.__init__ = hooked(httpx.Client.__init__, rewrite)  # type: ignore[method-assign]
+    httpx.AsyncClient.__init__ = hooked(httpx.AsyncClient.__init__, rewrite_async)  # type: ignore[method-assign]
+
+
+def use_bedrock_key(key: str, endpoint: str, headers: dict[str, str], key_header: str | None) -> None:
     """Hermes reaches Bedrock's Converse API through boto3, which takes a Bedrock API key only from the process
     environment, where the session's tools could read it from /proc. The clients are built here instead: unsigned,
-    with the key added as a Bearer header, so boto3 never walks its credential chain either."""
+    with the key added as a Bearer header (or in `key_header`), so boto3 never walks its credential chain either. The
+    runtime client calls `endpoint`, which may be a VPC endpoint or a gateway: Hermes would take only its region."""
     import agent.bedrock_adapter as bedrock_adapter
     import boto3
     import botocore
@@ -117,13 +154,19 @@ def use_bedrock_key(key: str) -> None:
     clients: dict[tuple[str, str], Any] = {}
 
     def add_key(request: Any, **_: Any) -> None:
-        request.headers['Authorization'] = f'Bearer {key}'
+        if key_header:
+            request.headers[key_header] = key
+        else:
+            request.headers['Authorization'] = f'Bearer {key}'
+        for name, value in headers.items():
+            request.headers[name] = value
 
     def client(service: str, region: str) -> Any:
         if (service, region) not in clients:
             # boto3 stops reading after 60 s, under Kimi's long replies; Hermes retries and spots stale streams.
             c = boto3.client(service, region_name=region, config=Config(
-                signature_version=botocore.UNSIGNED, read_timeout=600, retries={'max_attempts': 1}))
+                signature_version=botocore.UNSIGNED, read_timeout=600, retries={'max_attempts': 1}),
+                endpoint_url=endpoint if service == 'bedrock-runtime' else None)
             c.meta.events.register(f'before-send.{service}.*', add_key)
             clients[service, region] = c
         return clients[service, region]
@@ -205,6 +248,11 @@ def connect_mcp(name: str, config: JsonObject) -> list[str]:
 def disconnect_mcp(name: str) -> None:
     from tools.mcp_tool_lifecycle import shutdown_mcp_servers
     shutdown_mcp_servers(names={name})
+
+
+def define_toolset(name: str, tools: list[str]) -> None:
+    from toolsets import create_custom_toolset
+    create_custom_toolset(name, name, tools)
 
 
 def load_plugins() -> None:

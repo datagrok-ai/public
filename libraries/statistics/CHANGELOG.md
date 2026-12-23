@@ -1,5 +1,14 @@
 # statistics changelog
 
+## v.next
+
+* Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
+* [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
+
+## 1.13.0 (2026-11-27)
+
+* Fit: The 4PL dose-response fit (`4pl-dose-response`) starts from a Hill slope of 1 per decade, not 10: from 10, a curve sampled at dilution steps fitted as a step between two concentrations (IC50 on a concentration, Hill near -10, R squared down to 0.95)
+
 ## 1.12.17 (2026-10-28)
 
 * [#4403](https://github.com/datagrok-ai/public/issues/4403): Chem: MPO: Add a "Coverage Score" option to count the number of profile parameters measured for each compound

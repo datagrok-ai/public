@@ -666,7 +666,7 @@ function getViewersLine(ivp: IVP): string {
   const segments = (ivp.updates) ? ` segmentColumnName: "${STAGE_COL_NAME}",` : '';
 
   // eslint-disable-next-line max-len
-  return `viewer: Line chart(block: 100, multiAxis: "false",${segments} multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | Grid(block: 100)`;
+  return `viewer: Line chart(block: 100, multiAxis: "false",${segments} autoLayout: "false", showAggrSelectors: "false") | Grid(block: 100)`;
 }
 
 /** Generate annotation lines */
@@ -1072,7 +1072,8 @@ function getScriptMainBodyLoopCase(ivp: IVP): string[] {
   const accColNames = hasOutputExpressions(ivp) ? [...dfNames, ...getOutputExpressionKeys(ivp)] : dfNames;
 
   res.push(`let ${DF_NAME} = DG.DataFrame.fromColumns([`);
-  accColNames.forEach((name) => res.push(`${SCRIPT.SPACE2}DG.Column.fromFloat64Array('${name}', []),`));
+  accColNames.forEach((name) =>
+    res.push(`${SCRIPT.SPACE2}DG.Column.fromFloat64Array('${name}', new Float64Array(0)),`));
   res.push(`]);`);
   res.push(`${DF_NAME}.name = '${ivp.name}';`);
   res.push('');

@@ -30,6 +30,13 @@ export namespace queries {
   }
 
   /**
+   * "Retrieve the SMILES of a biologics drug (a small molecule) given its identifier that follows the pattern GROKMOL-######. As a converter it turns the identifier into the molecule wherever one is typed for a molecule, such as the molecule field of a sketcher."
+   */
+  export async function biologicsDrugIdToSmiles(drugIdentifier: string ): Promise<string> {
+    return await grok.data.query('Biologics:BiologicsDrugIdToSmiles', { drugIdentifier });
+  }
+
+  /**
    * "Find biologics assays for a specified organism."
    * @param {string} organism
    *   choices: query("SELECT distinct name FROM biologics.target_organisms")

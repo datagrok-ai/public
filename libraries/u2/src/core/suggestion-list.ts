@@ -1,10 +1,11 @@
 /* The suggestion popup behind `TypeAhead` and `TagsInput`: one overlay-hosted listbox, the
    active-row machine (arrows/Home/End, ARIA and the highlight on the row, never on the rendered
-   content) and the standard hint/loading/empty/error-with-retry rows of an `AsyncSource`. The
+   content), the rows under group headings when asked, and the standard hint/loading/empty/error-with-retry
+   rows of an `AsyncSource`. The
    owning control keeps everything that differs — what it offers, what a pick means, and the ARIA
    on its own box. Every element carries a shared `u2-suggest-*` class (the one skin, css/inputs.css)
    beside the owner's prefixed one (automation hooks and the owner's per-control extras). */
-import {signal, computed, ReadonlySignal} from './signals.js';
+import {signal, computed, untracked, ReadonlySignal} from './signals.js';
 import {Scope} from './scope.js';
 import {each} from './region.js';
 import {AsyncState} from './async-source.js';
@@ -47,6 +48,22 @@ export interface SuggestionListOptions<T> {
   footer?: () => string | null;
   /** The {@link keyOf} of the item the box holds, marked in the rows. */
   currentKey?: () => string | null;
+  /** The heading a row is listed under, null for none. The rows of one heading come together in {@link items}
+   * ({@link SuggestionList.byGroup}); each heading is a `group` named by it, with its count, that the arrows
+   * pass over. */
+  groupOf?: (item: T) => string | null;
+}
+
+interface BuiltRow<T> {
+  el: HTMLElement;
+  scope: Scope;
+  item: T;
+}
+
+interface GroupShell {
+  el: HTMLElement;
+  heading: HTMLElement;
+  count: HTMLElement;
 }
 
 export class SuggestionList<T> {
@@ -67,6 +84,8 @@ export class SuggestionList<T> {
   private readonly _shown: ReadonlySignal<T[]>;
   private _rowSeq = 0;
   private _closeOverlay: (() => void) | undefined;
+  private _built = new Map<string, BuiltRow<T>>();
+  private _groups = new Map<string, GroupShell>();
 
   constructor(options: SuggestionListOptions<T>) {
     this._options = options;
@@ -91,8 +110,16 @@ export class SuggestionList<T> {
     options.scope.listen(this.popup, 'pointerdown', (e) => this._onPointerDown(e));
     options.scope.listen(this.popup, OVERLAY_CLOSE_EVENT, () => options.onDismiss());
     const keyOf = options.keyOf;
-    options.scope.build(() => each(this._list, this._shown,
-      (item, index) => keyOf ? keyOf(item) : SuggestionList.keyOf(item, index), (item) => this._option(item)));
+    const key = (item: T, index: number) => keyOf ? keyOf(item) : SuggestionList.keyOf(item, index);
+    const groupOf = options.groupOf;
+    if (groupOf === undefined)
+      options.scope.build(() => each(this._list, this._shown, key, (item) => this._option(item)));
+    else {
+      options.scope.effect(() => {
+        const rows = this._shown.value;
+        untracked(() => this._renderGroups(rows, groupOf, key));
+      });
+    }
     options.scope.effect(() => this._renderStatus());
     options.scope.effect(() => {
       const text = this._shown.value.length > 0 ? options.footer?.() ?? null : null;
@@ -154,6 +181,21 @@ export class SuggestionList<T> {
     return `#${index}`;
   }
 
+  /** `items` with the rows of each heading brought together after the first of them, headings in the order they
+   * first come. */
+  static byGroup<T>(items: T[], groupOf: (item: T) => string | null): T[] {
+    const runs = new Map<string | null, T[]>();
+    for (const item of items) {
+      const name = groupOf(item);
+      const run = runs.get(name);
+      if (run === undefined)
+        runs.set(name, [item]);
+      else
+        run.push(item);
+    }
+    return runs.size < 2 ? items : [...runs.values()].flat();
+  }
+
   static row(cls: string, text: string): HTMLElement {
     const el = document.createElement('div');
     el.className = cls;
@@ -171,13 +213,101 @@ export class SuggestionList<T> {
     const option = target.closest(`.${this._options.prefix}-option`) as HTMLElement | null;
     if (option) {
       e.preventDefault();
-      this._options.onPick([...this._list.children].indexOf(option));
+      this._options.onPick(this._optionEls().indexOf(option));
       return;
     }
     if (target.closest(`.${this._options.prefix}-retry`)) {
       e.preventDefault();
       this._options.onRetry();
+      return;
     }
+    // a heading is no pick, and the box keeps the focus: the popup stays open
+    if (target.closest('.u2-suggest-group-heading'))
+      e.preventDefault();
+  }
+
+  private _optionEls(): HTMLElement[] {
+    return Array.from(this._options.groupOf === undefined ? this._list.children :
+      this._list.querySelectorAll('.u2-suggest-option')) as HTMLElement[];
+  }
+
+  // a row is built once per key while listed, as `each` builds the ungrouped ones: not `each` itself, which would
+  // stamp a group with `data-u2-item` and make it an item to automation
+  private _renderGroups(rows: T[], groupOf: (item: T) => string | null,
+    key: (item: T, index: number) => string): void {
+    const built = new Map<string, BuiltRow<T>>();
+    const groups = new Map<string, GroupShell>();
+    const children: HTMLElement[] = [];
+    let shell: GroupShell | null = null;
+    let members: HTMLElement[] = [];
+    let heading: string | null | undefined;
+    const close = () => {
+      if (shell === null)
+        return;
+      shell.count.textContent = String(members.length);
+      shell.el.replaceChildren(shell.heading, ...members);
+      children.push(shell.el);
+    };
+    for (let i = 0; i < rows.length; i++) {
+      const item = rows[i];
+      const name = groupOf(item);
+      if (i === 0 || name !== heading) {
+        close();
+        heading = name;
+        members = [];
+        shell = null;
+        if (name !== null) {
+          let groupKey = name;
+          for (let n = 2; groups.has(groupKey); n++)
+            groupKey = `${name}#${n}`;
+          shell = this._groups.get(groupKey) ?? this._group(name);
+          groups.set(groupKey, shell);
+        }
+      }
+      const base = key(item, i);
+      let rowKey = base;
+      for (let n = 2; built.has(rowKey); n++)
+        rowKey = `${base}#${n}`;
+      let row = this._built.get(rowKey);
+      if (row !== undefined && row.item !== item) {
+        row.scope.dispose();
+        row = undefined;
+      }
+      if (row === undefined) {
+        const scope = this._options.scope.child('item');
+        row = {el: scope.build(() => this._option(item)), scope, item};
+        row.el.dataset.u2Item ??= rowKey;
+      }
+      built.set(rowKey, row);
+      (shell === null ? children : members).push(row.el);
+    }
+    close();
+    for (const [rowKey, row] of this._built) {
+      if (built.get(rowKey) !== row)
+        row.scope.dispose();
+    }
+    this._built = built;
+    this._groups = groups;
+    this._list.replaceChildren(...children);
+  }
+
+  private _group(name: string): GroupShell {
+    const prefix = this._options.prefix;
+    const el = document.createElement('div');
+    el.className = `u2-suggest-group ${prefix}-group`;
+    el.setAttribute('role', 'group');
+    const title = document.createElement('span');
+    title.className = 'u2-suggest-group-name';
+    title.id = `${this._id}-group-${++this._rowSeq}`;
+    title.textContent = name;
+    el.setAttribute('aria-labelledby', title.id);
+    const count = document.createElement('span');
+    count.className = 'u2-suggest-group-count';
+    const heading = document.createElement('div');
+    heading.className = `u2-suggest-group-heading ${prefix}-group-heading`;
+    heading.setAttribute('role', 'presentation');
+    heading.append(title, count);
+    return {el, heading, count};
   }
 
   /** The row in place of the options: the hint, loading, the error with its retry, or empty. */
@@ -236,7 +366,7 @@ export class SuggestionList<T> {
   private _applyActive(): void {
     const anchor = this._options.anchor;
     const count = this._shown.value.length;
-    const els = this._list.children;
+    const els = this._optionEls();
     const active = this._active.value;
     const items = this._shown.value;
     const current = this._options.currentKey?.() ?? null;

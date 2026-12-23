@@ -8,41 +8,41 @@
 @import '~@jupyterlab/ui-components/style/iconshover.css';
 
 /* Override Blueprint's _reset.scss styles */
-.grok-notebook-view html {
+html {
     box-sizing: unset;
 }
 
-.grok-notebook-view *,
-.grok-notebook-view *::before,
-.grok-notebook-view *::after {
+*,
+*::before,
+*::after {
     box-sizing: unset;
 }
 
-.grok-notebook-view p {
+p {
     margin-top: unset;
     margin-bottom: unset;
 }
 
-.grok-notebook-view small {
+small {
     font-size: unset;
 }
 
-.grok-notebook-view strong {
+strong {
     font-weight: unset;
 }
 
 /* Override Blueprint's _typography.scss styles */
-.grok-notebook-view a {
+a {
     text-decoration: unset;
     color: unset;
 }
-.grok-notebook-view a:hover {
+a:hover {
     text-decoration: unset;
     color: unset;
 }
 
 /* Override Blueprint's _accessibility.scss styles */
-.grok-notebook-view :focus {
+:focus {
     outline: unset;
     outline-offset: unset;
     -moz-outline-radius: unset;
@@ -123,7 +123,7 @@ input::placeholder {
     background-color: var(--jp-layout-color2);
     color: var(--jp-ui-font-color0);
 }
-.grok-notebook-view select {
+select {
     box-sizing: border-box;
 }
 

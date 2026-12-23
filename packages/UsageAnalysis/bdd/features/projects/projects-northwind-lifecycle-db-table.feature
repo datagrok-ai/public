@@ -10,7 +10,7 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
   saved through the ribbon's Save dialog with Data sync on and the creation script
   DbQuery(Dbtests:PostgresTest, "public.orders", …), reopened from the Dashboards gallery (830 rows,
   re-read by data sync, the Save dialog still showing Data sync and the DbQuery call), shared with
-  the second account (the project only) and removed through Delete Project. Translated from the
+  the second account (the project only); Delete Project from the card is projects-ui-smoke's. Translated from the
   TestTrack case Projects/projects-lifecycle-db; Test 1 (the PostgresAll query) is
   projects-northwind-lifecycle-db-query.
 
@@ -57,7 +57,7 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
     And Data sync switch in "orders" project table in "Save project" dialog should be checked
     When user enters "BDDNwLifeDbTable{time}" into Name text input in "Save project" dialog
     And user clicks on "Creation script" button in "orders" project table in "Save project" dialog
-    Then "orders" project table in "Save project" dialog should contain text "DbQuery(Dbtests:PostgresTest, \"public.orders\""
+    Then the text area of "orders" project table in "Save project" dialog should contain "DbQuery(Dbtests:PostgresTest, \"public.orders\""
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDNwLifeDbTable{time}" uploaded' should have been shown
@@ -86,7 +86,7 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
     And "Creation script" button in "orders" project table in "Save project" dialog should be visible
     And Data sync switch in "orders" project table in "Save project" dialog should be checked
     When user clicks on "Creation script" button in "orders" project table in "Save project" dialog
-    Then "orders" project table in "Save project" dialog should contain text "DbQuery(Dbtests:PostgresTest, \"public.orders\""
+    Then the text area of "orders" project table in "Save project" dialog should contain "DbQuery(Dbtests:PostgresTest, \"public.orders\""
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close
 
@@ -138,23 +138,3 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
     When user closes all views
     When user signs in as themselves again
     Then the running account should be signed in
-
-  Scenario: Delete Project removes the table project
-    Then the running account should be signed in
-    When user closes all views
-    Given the browse panel is open
-    When user clicks on Dashboards tree node inside browse tree
-    And user enters "BDDNwLifeDbTable{time}" into gallery search
-    Then BDDNwLifeDbTable{time} gallery card should be visible
-    When user remembers the gallery counter
-    And user picks "Delete Project" from the context menu of BDDNwLifeDbTable{time} gallery card
-    Then "Are you sure?" dialog should be visible
-    And "Are you sure?" dialog should contain text "Delete project \"BDDNwLifeDbTable{time}\"?"
-    When user clicks on DELETE button in "Are you sure?" dialog
-    Then the "Are you sure?" dialog should close
-    And 0 projects named "BDDNwLifeDbTable{time}" should be on the server
-    When user clicks on "Refresh" icon inside gallery toolbar
-    Then the gallery counter should be lower than remembered
-    And BDDNwLifeDbTable{time} gallery card should be absent
-    And no errors should have been logged
-    And no error or warning balloon should have been shown

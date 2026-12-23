@@ -385,6 +385,8 @@ export async function wheelOverArea(page: Page, target: ElementRef, area: string
     throw new Error(`the wheel scrolls up or down, not "${direction}"`);
   const c = centerOf(await hitArea(page, target, area, true));
   await page.mouse.move(c.x, c.y);
+  // a wheel turn moves nothing a video can point at: a demo names it on a key cap, with the keys held through it
+  guide.keyPressed(page, [...keys, direction === 'up' ? 'Wheel ↑' : 'Wheel ↓'].join('+'));
   await withKeys(page, keys, async () => {
     for (let i = 0; i < times; i++)
       await page.mouse.wheel(0, direction === 'up' ? -600 : 600);
@@ -476,6 +478,8 @@ export async function typeIntoArea(page: Page, target: ElementRef, area: string,
     await editor.press('Enter');
   }
   finally {
-    await editor.evaluate((e) => e.removeAttribute('data-bdd-editor')).catch(() => undefined);
+    // an editor that closed on Enter is gone: unmark what is still there, never wait for the editor to come back
+    await loc.evaluate((el, m) => el.querySelectorAll(`[data-bdd-editor="${m}"]`)
+      .forEach((e) => e.removeAttribute('data-bdd-editor')), mark).catch(() => undefined);
   }
 }

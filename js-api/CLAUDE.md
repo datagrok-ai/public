@@ -177,6 +177,10 @@ per-class tables and the samples-per-member index (a sample's optional first lin
 `//api: DG.Class.member, ui.fn` names what it demonstrates). `grok-core audit js-api` runs
 the same check from the monorepo. The audit that produced it: `core/docs/reviews/js-api-audit/`.
 
+**API report.** On a PR touching js-api, `.github/workflows/js-api-report.yml` diffs the emitted `.d.ts`
+(all public, via the `./*` export) of the merged PR against its base: one PR comment and the job summary.
+Advisory; a rename shows as removed and added, behaviour changes behind the same signature do not show.
+
 ## Quick Lookups
 
 For JS API method questions, check these files first:
@@ -205,6 +209,11 @@ For JS API method questions, check these files first:
 - **no outputs** → `undefined`/null.
 
 So a code generator emitting `let r = await grok.functions.call('F', …)` must read a multi-output func's results as `r.<outputName>`.
+
+An output declared with `action: join(table)` is moved into that input table after the call, so the call returns it
+emptied (Chem's `Curate`, `MurckoScaffolds`). To get the result and leave the input unchanged, prepare the call and
+set `call.setAuxValue('addColumn', false)` before `await call.call()`; `call.getOutputParamValue()` then holds the
+columns. The `processed: false` option of `call()` does not prevent the join.
 
 ## Filter Panel (`FilterGroup`)
 

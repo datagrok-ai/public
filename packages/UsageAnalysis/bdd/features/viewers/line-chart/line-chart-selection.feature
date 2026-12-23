@@ -57,11 +57,17 @@ Feature: Line chart selection and the row markers
     When user clears the row selection
     Then no errors should have been logged
 
-  Scenario: Lasso Tool is offered under Tools, and picking it flips the property
+  Scenario: Lasso Tool is offered under Tools, picking it flips the property, and after the menu closes a Shift-drag selects the same X band
+    Given user clears the row selection
     Then "lassoTool" property of line chart viewer should be "false"
     When user picks "Tools > Lasso Tool" from the context menu of line chart viewer
     Then "lassoTool" property of line chart viewer should be "true"
-    When user picks "Tools > Lasso Tool" from the context menu of line chart viewer
+    And the "region drawing mode" reading of line chart viewer should be "false"
+    When user closes the context menu
+    And user drags a selection box over the "plot" area of line chart viewer
+    Then the "rows selected" reading of line chart viewer should be 82
+    When user clears the row selection
+    And user picks "Tools > Lasso Tool" from the context menu of line chart viewer
     Then "lassoTool" property of line chart viewer should be "false"
     When user closes the context menu
     Then no errors should have been logged
@@ -120,15 +126,3 @@ Feature: Line chart selection and the row markers
     Then the "rows selected" reading of line chart viewer should be 0
     And line chart viewer should show no selection highlight
     And no errors should have been logged
-
-  Scenario: After picking Lasso Tool and closing the menu, a Shift-drag selects the same X band
-    Given user clears the row selection
-    When user picks "Tools > Lasso Tool" from the context menu of line chart viewer
-    Then "lassoTool" property of line chart viewer should be "true"
-    And the "region drawing mode" reading of line chart viewer should be "false"
-    When user closes the context menu
-    And user drags a selection box over the "plot" area of line chart viewer
-    Then the "rows selected" reading of line chart viewer should be 82
-    When user clears the row selection
-    And user sets "lassoTool" property of line chart viewer to "false"
-    Then no errors should have been logged

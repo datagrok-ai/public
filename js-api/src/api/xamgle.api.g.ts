@@ -68,15 +68,19 @@ export interface SettingsInterface {
 
   showRecentlyOpenedViewsInHistory: boolean;
 
+  /** Asks before leaving the page while something is not saved */
   warnOnUnsavedChanges: boolean;
+
+  /** Closing a view with unsaved changes says what they are and offers to save the project first */
+  askToSaveOnClose: boolean;
 
   /** Log user clicks */
   logActivity: boolean;
 
-  /** Top-menu groups hidden from the view ribbon, by label (e.g. `ML`). */
+  /** Top-menu groups hidden from the view ribbon by label (e.g. ML), and their items as Group | Item. */
   hiddenMenus: Array<string>;
 
-  /** Named ribbon panels hidden from the view ribbon. */
+  /** Named ribbon panels, and single icons as Panel | Icon, hidden from the view ribbon. */
   hiddenRibbonPanels: Array<string>;
 
   /** Current object dropdown in the view ribbon; 'Auto' hides it while the context panel is docked. */
@@ -138,6 +142,10 @@ export interface SettingsInterface {
 
   enableDomainDatabases: boolean;
 
+  /** Opens CSV files of 8 MB or more with the Crux CSV reader (WebAssembly) in the CSV worker, falling back
+   * to the Dart parser when it declines (core/docs/features/ddt/fast-csv) */
+  fastCsv: boolean;
+
   domainsDartUi: boolean;
 
   dateFormat: string;
@@ -165,6 +173,8 @@ export interface SettingsInterface {
   /** Whenever an error occurs, automatically create report with extended logs and send it to the server. Use UsageAnalysis to browse them.
    * This includes console logs, server logs, data connectivity logs, Docker logs, etc. */
   autoReportErrors: boolean;
+
+  _isShell: boolean;
 
 
 

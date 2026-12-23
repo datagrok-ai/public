@@ -526,7 +526,7 @@ export class SensitivityAnalysisView {
       this.comparisonView.grid.columns.byName(RUN_NAME_COL_LABEL)!.visible = false;
       this.comparisonView.setRibbonPanels([[this.helpIcon, this.runIcon]]);
 
-      this.comparisonView.helpUrl = '/help/function-analysis.md#sensitivity-analysis';
+      this.comparisonView.helpUrl = '/help/compute/function-analysis#sensitivity-analysis';
       this.tableDockNode = this.comparisonView.dockManager.findNode(this.comparisonView.grid.root);
       const helpMD = ui.markdown(STARTING_HELP);
       helpMD.style.padding = '10px';
@@ -1016,76 +1016,69 @@ export class SensitivityAnalysisView {
 
       this.openedViewers = this.openedViewers.concat([bChartSobol1, bChartSobolT]);
 
-      /** Show current run output in the content panel */
-      const cellEffect = async (cell: DG.GridCell) => {
-        if ((cell === null) || (cell === undefined) || (funcInputs === undefined))
-          return;
-
-        const selectedInput = funcInputs[getRowIndex(cell)];
-        const funcCall = this.func.prepare(selectedInput);
-        const selectedRun = await funcCall.call(undefined, undefined, {processed: true, report: false});
-
-        const scalarParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));
-        const scalarTable = DG.HtmlTable.create(
-          scalarParams,
-          (scalarVal: DG.FuncCallParam) =>
-            [scalarVal.property.caption ?? scalarVal.property.name, selectedRun.outputs[scalarVal.property.name], scalarVal.property.options['units']],
-        ).root;
-
-        const dfParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => param.property.propertyType === DG.TYPE.DATA_FRAME);
-        const dfPanes = dfParams.reduce((acc, param) => {
-          const configs = getPropViewers(param.property).config;
-
-          const dfValue = selectedRun.outputs[param.name];
-          const paneName = param.property.caption ?? param.property.name;
-          configs.map((config) => {
-            const viewerType = config['type'] as string;
-            const viewer = DG.Viewer.fromType(viewerType, dfValue);
-            viewer.setOptions(config);
-            $(viewer.root).css({'width': '100%'});
-            if (acc[paneName])
-              acc[paneName].push(viewer.root);
-            else acc[paneName] = [viewer.root];
-          });
-
-          return acc;
-        }, {} as {[name: string]: HTMLElement[]});
-
-        let overviewPanelConfig: Object;
-        let paneToExpandIdx: number;
-
-        if (scalarParams.length > 0) {
-          paneToExpandIdx = 1;
-          overviewPanelConfig = {
-            'Output scalars': [scalarTable],
-            ...dfPanes,
-          };
-        } else {
-          paneToExpandIdx = 0;
-          overviewPanelConfig = {
-            ...dfPanes,
-          };
-        }
-
-        const overviewPanel = ui.accordion();
-        $(overviewPanel.root).css({'width': '100%'});
-        Object.entries(overviewPanelConfig).map((e) => {
-          overviewPanel.addPane(e[0], () => ui.divV(e[1]));
-        });
-
-        overviewPanel.panes[paneToExpandIdx].expanded = true;
-
-        grok.shell.o = overviewPanel.root;
-      }; // cellEffect
-
-      this.gridClickSubscription = this.comparisonView.grid.onCellClick.subscribe(cellEffect);
-      this.gridCellChangeSubscription = this.comparisonView.grid.onCurrentCellChanged.subscribe(cellEffect);
+      this.showRunOutputsOnCellChange(funcInputs);
     } catch (error) {
       grok.shell.error(error instanceof Error ? error.message : 'The platform issue');
     }
   } // runSobolAnalysis
+
+  /** Show the output of the run in the clicked grid row in the context panel */
+  private showRunOutputsOnCellChange(funcInputs: Record<string, any>[] | undefined) {
+    const cellEffect = async (cell: DG.GridCell) => {
+      if ((cell === null) || (cell === undefined) || (funcInputs === undefined))
+        return;
+
+      const selectedInput = funcInputs[getRowIndex(cell)];
+      const funcCall = this.func.prepare(selectedInput);
+      const selectedRun = await funcCall.call(undefined, undefined, {processed: true, report: false});
+
+      const scalarParams = ([...selectedRun.outputParams.values()])
+        .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));
+      const scalarTable = DG.HtmlTable.create(
+        scalarParams,
+        (scalarVal: DG.FuncCallParam) =>
+          [scalarVal.property.caption ?? scalarVal.property.name, selectedRun.outputs[scalarVal.property.name], scalarVal.property.options['units']],
+      ).root;
+
+      const dfParams = ([...selectedRun.outputParams.values()])
+        .filter((param) => param.property.propertyType === DG.TYPE.DATA_FRAME);
+      const dfPanes = dfParams.reduce((acc, param) => {
+        const configs = getPropViewers(param.property).config;
+
+        const dfValue = selectedRun.outputs[param.name];
+        const paneName = param.property.caption ?? param.property.name;
+        configs.map((config) => {
+          const viewerType = config['type'] as string;
+          const viewer = DG.Viewer.fromType(viewerType, dfValue);
+          viewer.setOptions(config);
+          $(viewer.root).css({'width': '100%'});
+          if (acc[paneName])
+            acc[paneName].push(viewer.root);
+          else acc[paneName] = [viewer.root];
+        });
+
+        return acc;
+      }, {} as {[name: string]: HTMLElement[]});
+
+      const overviewPanelConfig = (scalarParams.length > 0) ? {'Output scalars': [scalarTable], ...dfPanes} : dfPanes;
+
+      const overviewPanel = ui.accordion();
+      $(overviewPanel.root).css({'width': '100%'});
+      Object.entries(overviewPanelConfig).map((e) => {
+        overviewPanel.addPane(e[0], () => ui.divV(e[1]));
+      });
+
+      // expand the first dataframe pane, or the scalars if there is none (dataframes without viewers get no pane)
+      const paneToExpandIdx = Math.min(scalarParams.length > 0 ? 1 : 0, overviewPanel.panes.length - 1);
+      if (paneToExpandIdx >= 0)
+        overviewPanel.panes[paneToExpandIdx].expanded = true;
+
+      grok.shell.o = overviewPanel.root;
+    }; // cellEffect
+
+    this.gridClickSubscription = this.comparisonView.grid.onCellClick.subscribe(cellEffect);
+    this.gridCellChangeSubscription = this.comparisonView.grid.onCurrentCellChanged.subscribe(cellEffect);
+  }
 
   private getFixedInputs() {
     return Object.keys(this.store.inputs).filter((propName) => {
@@ -1175,72 +1168,7 @@ export class SensitivityAnalysisView {
       this.openedViewers.push(graphViewer);
       this.comparisonView.dockManager.dock(graphViewer, DG.DOCK_TYPE.DOWN, this.tableDockNode, '', DOCK_RATIO.GRAPH);
 
-      /** Show current run output in the content panel */
-      const cellEffect = async (cell: DG.GridCell) => {
-        if ((cell === null) || (cell === undefined) || (funcInputs === undefined))
-          return;
-
-        const selectedInput = funcInputs[getRowIndex(cell)];
-        const funcCall = this.func.prepare(selectedInput);
-        const selectedRun = await funcCall.call(undefined, undefined, {processed: true, report: false});
-
-        const scalarParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));
-        const scalarTable = DG.HtmlTable.create(
-          scalarParams,
-          (scalarVal: DG.FuncCallParam) =>
-            [scalarVal.property.caption ?? scalarVal.property.name, selectedRun.outputs[scalarVal.property.name], scalarVal.property.options['units']],
-        ).root;
-
-        const dfParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => param.property.propertyType === DG.TYPE.DATA_FRAME);
-        const dfPanes = dfParams.reduce((acc, param) => {
-          const configs = getPropViewers(param.property).config;
-
-          const dfValue = selectedRun.outputs[param.name];
-          const paneName = param.property.caption ?? param.property.name;
-          configs.map((config) => {
-            const viewerType = config['type'] as string;
-            const viewer = DG.Viewer.fromType(viewerType, dfValue);
-            viewer.setOptions(config);
-            $(viewer.root).css({'width': '100%'});
-            if (acc[paneName])
-              acc[paneName].push(viewer.root);
-            else acc[paneName] = [viewer.root];
-          });
-
-          return acc;
-        }, {} as {[name: string]: HTMLElement[]});
-
-        let overviewPanelConfig: Object;
-        let paneToExpandIdx: number;
-
-        if (scalarParams.length > 0) {
-          paneToExpandIdx = 1;
-          overviewPanelConfig = {
-            'Output scalars': [scalarTable],
-            ...dfPanes,
-          };
-        } else {
-          paneToExpandIdx = 0;
-          overviewPanelConfig = {
-            ...dfPanes,
-          };
-        }
-
-        const overviewPanel = ui.accordion();
-        $(overviewPanel.root).css({'width': '100%'});
-        Object.entries(overviewPanelConfig).map((e) => {
-          overviewPanel.addPane(e[0], () => ui.divV(e[1]));
-        });
-
-        overviewPanel.panes[paneToExpandIdx].expanded = true;
-
-        grok.shell.o = overviewPanel.root;
-      }; // cellEffect
-
-      this.gridClickSubscription = this.comparisonView.grid.onCellClick.subscribe(cellEffect);
-      this.gridCellChangeSubscription = this.comparisonView.grid.onCurrentCellChanged.subscribe(cellEffect);
+      this.showRunOutputsOnCellChange(funcInputs);
     } catch (error) {
       grok.shell.error(error instanceof Error ? error.message : 'The platform issue');
     }
@@ -1357,72 +1285,7 @@ export class SensitivityAnalysisView {
       this.openedViewers.push(graphViewer);
       this.comparisonView.dockManager.dock(graphViewer, DG.DOCK_TYPE.DOWN, this.tableDockNode, '', DOCK_RATIO.GRAPH);
 
-      /** Show current run output in the content panel */
-      const cellEffect = async (cell: DG.GridCell) => {
-        if ((cell === null) || (cell === undefined) || (funcInputs === undefined))
-          return;
-
-        const selectedInput = funcInputs[getRowIndex(cell)];
-        const funcCall = this.func.prepare(selectedInput);
-        const selectedRun = await funcCall.call(undefined, undefined, {processed: true, report: false});
-
-        const scalarParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));
-        const scalarTable = DG.HtmlTable.create(
-          scalarParams,
-          (scalarVal: DG.FuncCallParam) =>
-            [scalarVal.property.caption ?? scalarVal.property.name, selectedRun.outputs[scalarVal.property.name], scalarVal.property.options['units']],
-        ).root;
-
-        const dfParams = ([...selectedRun.outputParams.values()])
-          .filter((param) => param.property.propertyType === DG.TYPE.DATA_FRAME);
-        const dfPanes = dfParams.reduce((acc, param) => {
-          const configs = getPropViewers(param.property).config;
-
-          const dfValue = selectedRun.outputs[param.name];
-          const paneName = param.property.caption ?? param.property.name;
-          configs.map((config) => {
-            const viewerType = config['type'] as string;
-            const viewer = DG.Viewer.fromType(viewerType, dfValue);
-            viewer.setOptions(config);
-            $(viewer.root).css({'width': '100%'});
-            if (acc[paneName])
-              acc[paneName].push(viewer.root);
-            else acc[paneName] = [viewer.root];
-          });
-
-          return acc;
-        }, {} as {[name: string]: HTMLElement[]});
-
-        let overviewPanelConfig: Object;
-        let paneToExpandIdx: number;
-
-        if (scalarParams.length > 0) {
-          paneToExpandIdx = 1;
-          overviewPanelConfig = {
-            'Output scalars': [scalarTable],
-            ...dfPanes,
-          };
-        } else {
-          paneToExpandIdx = 0;
-          overviewPanelConfig = {
-            ...dfPanes,
-          };
-        }
-
-        const overviewPanel = ui.accordion();
-        $(overviewPanel.root).css({'width': '100%'});
-        Object.entries(overviewPanelConfig).map((e) => {
-          overviewPanel.addPane(e[0], () => ui.divV(e[1]));
-        });
-
-        overviewPanel.panes[paneToExpandIdx].expanded = true;
-
-        grok.shell.o = overviewPanel.root;
-      }; // cellEffect
-
-      this.gridClickSubscription = this.comparisonView.grid.onCellClick.subscribe(cellEffect);
-      this.gridCellChangeSubscription = this.comparisonView.grid.onCurrentCellChanged.subscribe(cellEffect);
+      this.showRunOutputsOnCellChange(funcInputs);
     } catch (error) {
       grok.shell.error(error instanceof Error ? error.message : 'The platform issue');
     }

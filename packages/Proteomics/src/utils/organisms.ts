@@ -71,10 +71,14 @@ function findOrganismColumn(df: DG.DataFrame): DG.Column | null {
 export function detectOrganismCode(df: DG.DataFrame): string | undefined {
   const col = findOrganismColumn(df);
   if (!col) return undefined;
+  // An organism column has a handful of distinct values; resolve each category
+  // once instead of scanning every row (this runs on every import and dialog).
+  const values: string[] = col.type === DG.COLUMN_TYPE.STRING ?
+    col.categories.filter((c) => !!c) :
+    Array.from(new Set(col.toList().filter((v) => v != null).map(String)));
   const codes = new Set<string>();
-  for (let i = 0; i < col.length; i++) {
-    if (col.isNone(i)) continue;
-    const code = resolveOrganismCode(col.get(i) as string);
+  for (const v of values) {
+    const code = resolveOrganismCode(v);
     if (code) codes.add(code);
     if (codes.size > 1) return undefined; // ambiguous — don't guess
   }

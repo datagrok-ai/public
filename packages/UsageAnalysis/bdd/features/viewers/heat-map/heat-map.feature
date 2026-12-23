@@ -103,16 +103,12 @@ Feature: Heat map layout, column labels, column cap and scrollbars
     Then the "columns shown" reading of heat map viewer should be 11
     And no errors should have been logged
 
-  Scenario: The title bar closes the map
-    When user clicks on close icon of heat map viewer
-    Then heat map viewer should be absent
-    And the open tableview should have 0 heat map viewers
-    And no errors should have been logged
-
   Scenario: Max Heatmap Columns applies before opening settings
     # Fixed 2026-09-21 in grid_core.dart: a fresh viewer's look did not know its grid (only the
     # property panel bound `look.viewer`), so the setter's `refreshGrid()` did nothing until settings
     # were opened; the grid now binds every look it is given.
+    When user clicks on close icon of heat map viewer
+    Then the open tableview should have 0 heat map viewers
     Given user adds a heat map viewer
     Then the "max heatmap columns" reading of heat map viewer should be 100
     And the "columns shown" reading of heat map viewer should be 11

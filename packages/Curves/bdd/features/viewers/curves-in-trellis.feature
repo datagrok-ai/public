@@ -21,13 +21,10 @@ Feature: The Multi curve viewer inside a Trellis plot
     And the package autostarts have completed
     And the "Curves" package is installed
 
-  Scenario: A Multi curve viewer is created in the session before the trellis
-    Given user opens curves dataset
-    And user adds MultiCurveViewer viewer
-    Then no errors should have been logged
-
   Scenario: Curves becomes the inner viewer of a trellis split by molecule
     Given user opens curves dataset
+    # a Multi curve viewer first, so the trellis's inner viewer is not the session's first (core#646's setting)
+    And user adds MultiCurveViewer viewer
     And user adds a trellis plot viewer with:
       | X Column Names | smiles |
     When user picks "Curves" in the viewer selector of trellis plot viewer

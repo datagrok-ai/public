@@ -629,3 +629,10 @@ test('stylesheet: dates keep their own width in a form; required marks hang past
   assert.match(radio, /\.u2-input-editor\.u2-radio\.u2-radio-buttons \{\s*flex-direction: row;/,
     'the segmented radio outranks the stacked editor rule');
 });
+
+test('form.css: a tall form\'s caption is a whole 16px line, so the rows under it stay on whole pixels', () => {
+  const sheet = readFileSync(new URL('../css/form.css', import.meta.url), 'utf8');
+  assert.match(sheet, /\.u2-form-tall \.u2-input-label \{[^}]*font-size: var\(--dg-font-size-small\);\s*line-height: 16px;/);
+  assert.match(sheet, /\.u2-form-tall \.u2-input-root\[data-u2='bool-input'\] > \.u2-input-label \{[^}]*line-height: var\(--dg-line-height\);/,
+    'the bool\'s caption beside its box keeps the body\'s line');
+});

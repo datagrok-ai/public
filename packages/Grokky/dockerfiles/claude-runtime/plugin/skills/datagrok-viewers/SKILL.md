@@ -9,6 +9,10 @@ Add, configure, find, and close viewers on a `DG.TableView` via the
 `datagrok_exec` tool. Globals injected by the runtime: `grok`, `ui`, `DG`,
 `view`, `t` (the current `DG.DataFrame`, when the view is a `TableView`).
 
+A viewer is added with the `table_add_viewer` tool (`{type, options}`) or, in a script, with
+`undoable.addViewer(view, type, options)` in place of `view.addViewer(type, options)`: both record the undo step
+(see `datagrok-undo`). Changing a viewer's properties and closing a viewer are not undoable.
+
 ## Quick reference
 
 | Need                                 | Call                                                                  |
@@ -91,7 +95,7 @@ Always use the `DG.VIEWER.*` constants, never literal strings:
 | `DG.VIEWER.CORR_PLOT`          | `'Correlation plot'` | `columnNames` (or `xs` / `ys`)                                                    |
 | `DG.VIEWER.DENSITY_PLOT`       | `'Density plot'`     | `xColumnName`, `yColumnName`                                                      |
 | `DG.VIEWER.SCATTER_PLOT_3D`    | `'3d scatter plot'`  | `xColumnName`, `yColumnName`, `zColumnName`, `colorColumnName`                    |
-| `DG.VIEWER.TRELLIS_PLOT`       | `'Trellis plot'`     | `xColumnNames`, `yColumnNames`, `viewerType`                                      |
+| `DG.VIEWER.TRELLIS_PLOT`       | `'Trellis plot'`     | `xColumnNames`, `yColumnNames`, `viewerType`, `innerViewerLook` (see below)        |
 | `DG.VIEWER.PC_PLOT`            | `'PC Plot'`          | `columnNames`                                                                     |
 | `DG.VIEWER.TREE_MAP`           | `'Tree map'`         | `splitColumnNames`, `sizeColumnName`                                              |
 | `DG.VIEWER.MATRIX_PLOT`        | `'Matrix plot'`      | `xColumnNames`, `yColumnNames`                                                    |
@@ -111,6 +115,23 @@ Always use the `DG.VIEWER.*` constants, never literal strings:
 | `DG.VIEWER.GRID`               | `'Grid'`             | (the main grid — `view.grid` is the typed accessor)                               |
 
 Full canonical list at runtime: `Object.values(DG.VIEWER)`.
+
+## Trellis inner viewer
+
+A trellis draws one `viewerType` viewer per cell; `innerViewerLook` holds that
+viewer's options. Set `viewerType` first, then pass the inner options through
+`setOptions`: they merge into the existing inner look.
+
+```js
+// Histograms of AGE per SEX x RACE cell, 10 bins each.
+const trellis = view.addViewer(DG.VIEWER.TRELLIS_PLOT, {
+  xColumnNames: ['SEX'], yColumnNames: ['RACE'], viewerType: DG.VIEWER.HISTOGRAM,
+});
+trellis.setOptions({innerViewerLook: {valueColumnName: 'AGE', bins: 10}});
+```
+
+Changing `viewerType` later starts a fresh inner look of the new type: set
+its options again after the change.
 
 ## Adding viewers
 

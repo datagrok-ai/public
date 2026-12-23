@@ -9,7 +9,7 @@ import {el, type ElementRef} from '../../src/runtime/args.js';
 import {expectState, type State} from '../../src/runtime/assertions.js';
 import {click, dblclick, drag, editorOf, setExpanded} from '../../src/runtime/gestures.js';
 import {atFeatureEnd, atScenarioStop} from '../../src/runtime/harness.js';
-import {shellSimpleMode, silent} from '../../src/runtime/guide.js';
+import {hop, shellSimpleMode, silent} from '../../src/runtime/guide.js';
 import {cssString, escapeRegExp, exactText, locate, locateActionable} from '../../src/runtime/locate.js';
 import {armEvent, openContextMenuOf} from '../../src/runtime/viewer-menus.js';
 import {pickMenuPath, settleAll} from '../../src/runtime/viewers.js';
@@ -327,6 +327,25 @@ export const viewDockedBeside = Then('the {string} view should be docked {word} 
     throw new Error(`the "${name}" view is not docked ${where} the "${other}" view: ${why}`);
   });
 }, {description: 'right-of / left-of: their panels touch side by side and overlap in height; below / above: they touch one over the other and overlap in width (8 px slack for the splitter)'});
+
+export const viewSpansPair = Then('the {string} view should span the {string} and {string} views', async (page: Page, name: string, first: string, second: string) => {
+  let why = '';
+  await expect.poll(async () => {
+    const boxes = [await readViewBox(page, name), await readViewBox(page, first), await readViewBox(page, second)];
+    const missing = boxes.filter((b): b is string => typeof b === 'string');
+    if (missing.length > 0) {
+      why = missing.join('; ');
+      return false;
+    }
+    const [a, f, s] = boxes as ViewBox[];
+    why = `${describeBox(name, a)}; ${describeBox(first, f)}; ${describeBox(second, s)}`;
+    const left = Math.min(f.x, s.x);
+    const right = Math.max(f.x + f.width, s.x + s.width);
+    return !a.floating && Math.abs(a.x - left) <= DOCK_SLACK && Math.abs(a.x + a.width - right) <= DOCK_SLACK;
+  }, {message: `the "${name}" view spanning the "${first}" and "${second}" views`}).toBe(true).catch(() => {
+    throw new Error(`the "${name}" view does not span exactly the "${first}" and "${second}" views: ${why}`);
+  });
+}, {description: 'its panel starts where the leftmost of the two starts and ends where the rightmost ends (8 px slack): docked across those two views and no side panel'});
 
 type Axis = 'width' | 'height';
 
@@ -668,13 +687,13 @@ export const saveDialogDataSync = Then('the Save project dialog should save the 
     const dialog = Array.from(document.querySelectorAll('[name="dialog-Save-project"]')).pop();
     return Array.from(dialog?.querySelectorAll('.grok-project-move-entity-row') ?? [])
       .filter((row) => row.querySelector('[name="icon-table"]'))
-      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('[name="input-host-Data-sync"] [role="switch"]')?.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`);
+      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('.grok-project-live-toggle > button[aria-pressed]')?.getAttribute('aria-pressed') === 'true' ? 'on' : 'off'}`);
   }).then((rows) => rows.sort()), {message: 'the tables of the Save project dialog and their Data sync switches'}).toEqual(want);
 }, {description: 'the dialog lists exactly these tables (comma-separated), each with its Data sync switch on'});
 
 /* A view without a table has a row of its own, named by its label; a table's views sit, hidden, under the
    table's row. Such a row starts excluded unless the view was chosen for the project (its tab's "Save with
-   project"): the row is greyed out (`disabled`) and its "+" includes it. */
+   project"): the row is greyed out (`disabled`) and its checkbox includes it. */
 const saveDialogViewRow = (page: Page, name: string) => saveDialog(page).last()
   .locator('.grok-project-move-entity-row:not([name^="project-table-"]):not(.grok-project-move-entity-debug)')
   .filter({has: page.locator('label', {hasText: exactText(name)})});
@@ -693,17 +712,17 @@ export const saveDialogViewIncluded = Then('the {string} view should be included
   expectSaveDialogView(page, name, true), {description: 'the dialog lists the view, its row not greyed out: the project is saved with it'});
 
 export const saveDialogViewAbsent = Then('the Save project dialog should not list the {string} view', async (page: Page, name: string) => {
-  // the entity list adds its share-link block after its last row (project_entity_move.dart init)
-  await expect(saveDialog(page).last().locator('.d4-url-params-consolidated-share'), 'the end of the Save project dialog\'s list').toBeAttached({timeout: pollMs(15000)});
+  // the entity list is aria-busy until it has built its last row (project_entity_move.dart init)
+  await expect(saveDialog(page).last().locator('.grok-project-move-entity:not([aria-busy])'), 'the end of the Save project dialog\'s list').toBeAttached({timeout: pollMs(15000)});
   await expect(saveDialogViewRow(page, name), `the "${name}" view in the Save project dialog`).toHaveCount(0);
 }, {description: 'no row of the dialog names the view, once the dialog has built its whole list'});
 
 export const includeSaveDialogView = When('user includes the {string} view in the Save project dialog', async (page: Page, name: string) => {
   const row = saveDialogViewRow(page, name);
   await expect(row, `the "${name}" view in the Save project dialog`).toHaveCount(1, {timeout: pollMs(15000)});
-  await row.locator('.fa-plus').click();
+  await row.locator('.ui-input-bool input').click();
   await expectSaveDialogView(page, name, true);
-}, {tier: 'ui', description: 'the "+" icon of the view\'s row; done when the row is no longer greyed out'});
+}, {tier: 'ui', description: 'the checkbox of the view\'s row; done when the row is no longer greyed out'});
 
 export const saveFromDialog = When('user clicks on OK in the Save project dialog and the project uploads', async (page: Page) => {
   await watchTaskBar(page);
@@ -892,7 +911,7 @@ export const sketcherIs = Given('the molecule sketcher is {string}', async (page
     await expect.poll(() => page.evaluate(async () => String(await grok.dapi.userDataStorage.getValue(DG.chem.STORAGE_NAME, DG.chem.KEY) ?? '')),
       {message: 'the sketcher setting of the account on the server, put back', timeout: pollMs(30000)}).toBe(was ?? '');
   });
-}, {tier: 'api', description: 'the sketcher every molecule editor opens from then on (OpenChemLib is the platform\'s default), or the one BDD_MOLECULE_SKETCHER names for the whole run (a @sketcher-controls feature pinning another then skips); the account\'s own choice comes back at feature end, read back from the server; not in the video'});
+}, {tier: 'api', description: 'the sketcher every molecule editor opens from then on (Crux is the platform\'s default), or the one BDD_MOLECULE_SKETCHER names for the whole run (a @sketcher-controls feature pinning another then skips); the account\'s own choice comes back at feature end, read back from the server; not in the video'});
 
 /** Every guide's second step (the compiler insists): the shell as a person has it, view tabs and
  * menu bar included, in a plain run as much as in a filmed one. Silent, like the login. */
@@ -1028,16 +1047,52 @@ export const closePanelWatched = When('user closes {element}, watching that noth
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 });
 
+/* Typing into the grid's current cell opens its editor with that key; Enter commits the value and gives the keys back
+   to the grid, where ArrowDown makes the next row current. */
+export const editCellsDown = When('user edits {int} cell(s) down the column from the current one', async (page: Page, count: number) => {
+  const column = await page.evaluate(() => {
+    const w = window as any;
+    if (!w.__bddUndoChanges) {
+      w.__bddUndoChanges = {count: 0, start: 0};
+      grok.events.onEvent('d4-undo-changed').subscribe(() => w.__bddUndoChanges.count++);
+    }
+    w.__bddUndoChanges.start = w.__bddUndoChanges.count;
+    return grok.shell.t?.currentCol?.name ?? null;
+  });
+  if (!column)
+    throw new Error('no current cell to edit');
+  for (let i = 1; i <= count; i++) {
+    await page.keyboard.press(String(i % 10));
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => {
+      const w = window as any;
+      return `${w.__bddUndoChanges.count - w.__bddUndoChanges.start} ${w.grok_UndoService_Get_UndoName()}`;
+    }), {message: `edit ${i} of ${count}: changes of the undo history since the first, and its last record`}).toBe(`${i} Edit ${column}`);
+    if (i < count)
+      await page.keyboard.press('ArrowDown');
+  }
+}, {description: 'types a digit into each and commits it with Enter; each commit must add one record to the undo history, "Edit <column>"'});
+
+async function collectGarbage(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.detach();
+}
+
+export const closedViewerKeptForUndo = Then('the undo history should still keep the closed viewer', async (page: Page) => {
+  await collectGarbage(page);
+  expect(await page.evaluate(() => (window as any).__bddClosedPanel[1].deref() !== undefined),
+    'the closed viewer after a garbage collection, while its Close record is in the undo history').toBe(true);
+}, {description: 'after a garbage collection: the Close record keeps the viewer for Ctrl+Z until newer records push it out of the undo history'});
+
 export const closedPanelReleased = Then('nothing should keep the closed panel', async (page: Page) => {
   const cdp = await page.context().newCDPSession(page);
-  // closing a viewer is undoable, and the undo record holds it for Ctrl+Z: that is the one holder allowed
-  await page.evaluate(() => (window as any).grok_UndoService_Clear());
   await expect.poll(async () => {
     await cdp.send('HeapProfiler.collectGarbage');
     return page.evaluate(() => (window as any).__bddClosedPanel.every((r: WeakRef<Element>) => r.deref() === undefined));
   }, {message: 'the closed panel and its viewer after a garbage collection: something keeps them'}).toBe(true);
   await cdp.detach();
-}, {description: 'after another click, whose mouse event replaces the shell\'s last one; the panel and the viewer in it, once the undo record is dropped'});
+}, {description: 'after another click, whose mouse event replaces the shell\'s last one, and once newer records pushed the Close out of the undo history: the panel and the viewer in it'});
 
 /* --- the second account ------------------------------------------------------------------------
    A sharing feature needs a user other than the one running it: DATAGROK_SHARING_LOGIN — the same
@@ -1071,6 +1126,8 @@ async function pickUser(page: Page, target: ElementRef, login: string, shown: Re
   await typeLogin(page, target, login);
   const row = page.locator(SUGGESTION_ROWS).filter({has: page.locator('.d4-user-selector-user-name', {hasText: shown})}).first();
   await expect(row, `the "${login}" row of the user typeahead`).toBeVisible({timeout: pollMs(15000)});
+  // the typeahead is a popup the step's first picture never shows: a guide pictures it with the row lit before the press
+  await hop(page, row);
   await row.click();
 }
 
@@ -1648,31 +1705,18 @@ async function refreshBrowseTree(page: Page): Promise<boolean> {
 
 /** The tree is (re)built, or shown as it was. The groups a build reopens still fetch their children when
  * the tree is on the page: a row found then moves as they arrive, and a click aimed at it lands on the row
- * that took its place. Groups filled without that state (Databases adds its sources when their list arrives,
- * Apps its apps once the functions are in) add rows later still, so a built tree counts as settled once its
- * rows have held for a second. */
+ * that took its place. Every group fills through `loadChildren` (Databases and Credentials too, which add
+ * their sources when the list arrives), so its `data-state` says when its rows are in. */
 async function settleBrowseTree(page: Page, how: 'built' | 'refreshed' | 'shown'): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('.grok-view-browse .d4-tree-view-group-host[data-state="loading"], ' +
     '.layout-browse .d4-tree-view-group-host[data-state="loading"]').length),
   {message: `Browse tree groups still fetching their children, the tree ${how}`, timeout: pollMs(30000)}).toBe(0);
-  if (how === 'shown')
-    return;
-  let rows = -1;
-  let since = Date.now();
-  await expect.poll(async () => {
-    const now = await page.evaluate(() => document.querySelectorAll('.grok-view-browse .d4-tree-view-node, .layout-browse .d4-tree-view-node').length);
-    if (now !== rows) {
-      rows = now;
-      since = Date.now();
-    }
-    return Date.now() - since >= 1000;
-  }, {message: `the Browse tree rows settling, the tree ${how}`, timeout: pollMs(30000), intervals: [200]}).toBe(true);
 }
 
 export const refreshBrowse = When('user refreshes the browse tree', async (page: Page) => {
   if (!await refreshBrowseTree(page))
     throw new Error('the Browse panel is not open: "the browse panel is open" comes first');
-}, {tier: 'ui', description: 'the Refresh icon of the Browse toolbar; done when the tree is rebuilt, its groups have fetched their children and its rows have held for a second — a node aimed at earlier is replaced under the pointer'});
+}, {tier: 'ui', description: 'the Refresh icon of the Browse toolbar; done when the tree is rebuilt and its groups have fetched their children — a node aimed at earlier is replaced under the pointer'});
 
 export const layoutsDeleted = Given('the layouts named {string} are deleted when the feature ends', async (page: Page, list: string) => {
   const names = namesOf(list);
@@ -1903,6 +1947,94 @@ export const scriptOnServer = Given('a script {string} is on the server:', async
     [`${comment}name: ${name}`, ...lines].join('\n'));
   await expectNamedCount(page, 'scripts', 'scripts', name, 1);
 }, {tier: 'api', description: 'saved through the JS API under that name; deleted with its chats at feature end'});
+
+/* --- access requests -----------------------------------------------------------------------------
+   A request for a permission outlives its entity (permission_requests keeps no foreign key), and only
+   its resolution takes it off the lists of those who can grant: a request a scenario left pending is
+   denied at feature end, before the script goes. */
+type PendingRequest = {id: string; entityId: string};
+const pendingRequests = (page: Page): Promise<PendingRequest[]> => page.evaluate(async () => {
+  const pending = await grok.dapi.permissions.listRequests();
+  return [...pending.permissionRequests.map((r: any) => ({id: String(r.id), entityId: String(r.entityId ?? '')})),
+    ...pending.membershipRequests.map((r: any) => ({id: String(r.id), entityId: ''}))];
+});
+
+// the ids of the scripts the feature placed: an account that may not see a script cannot look its link up
+const placedScripts = new WeakMap<Page, Map<string, string>>();
+
+export const openScriptLink = When('user opens the link of the script {string}', async (page: Page, script: string) => {
+  const id = placedScripts.get(page)?.get(script);
+  if (!id)
+    throw new Error(`the script "${script}" was not placed by this feature: "the script "${script}" is in the space …" comes first`);
+  // the link is answered by the server: with the script's view, or with a balloon that says why not
+  await page.evaluate((p) => {
+    (window as any).__bddLinkFrom = {view: `${grok.shell.v?.type}:${grok.shell.v?.name}`, balloons: document.querySelectorAll('.d4-balloon').length};
+    grok.shell.route(p);
+  }, `/e/${id}`);
+  await page.waitForFunction(() => {
+    const from = (window as any).__bddLinkFrom;
+    return `${grok.shell.v?.type}:${grok.shell.v?.name}` !== from.view || document.querySelectorAll('.d4-balloon').length > from.balloons;
+  }, null, {timeout: pollMs(30000), polling: 100});
+}, {tier: 'api', description: 'follows the script\'s link (/e/<id>) inside the running app, as a link someone sent does (grok.shell.route) — whoever is signed in, with or without access to it; done when the link is answered, by another view or by a balloon'});
+
+/* The owner's side of a request while the page is the requester's: the No access view turns into the object when
+   the approval reaches it, and only an approval from outside the page shows that. */
+export const ownerApprovesScriptRequest = When('the running account approves the access request for the script {string} through the API', async (page: Page, script: string) => {
+  const id = placedScripts.get(page)?.get(script);
+  const own = ownSessions.get(page);
+  if (!id)
+    throw new Error(`the script "${script}" was not placed by this feature: "the script "${script}" is in the space …" comes first`);
+  if (!own)
+    throw new Error('the feature has not signed in as another account: the running account approves in the Access requests view');
+  const api = await serverRequests(page, own.token);
+  let request = '';
+  await expect.poll(async () => {
+    const pending = await api.get<{permissionRequests?: {id: string; entityId?: string}[]}>('/privileges/requests');
+    request = (pending.permissionRequests ?? []).find((r) => r.entityId === id)?.id ?? '';
+    return request !== '';
+  }, {message: `a pending access request for the script "${script}" among those the running account can resolve`, timeout: pollMs(15000)}).toBe(true);
+  await api.post(`/privileges/requests/${request}/approve`, {});
+}, {tier: 'api', description: 'the request another account filed for a script this feature placed, approved as asked with the session of the account the feature started with, while the other account stays signed in on the page'});
+
+export const scriptInSpace = Given('the script {string} is in the space {string}', async (page: Page, script: string, space: string) => {
+  const spaceId = madeSpaces.get(page)?.get(space);
+  if (!spaceId)
+    throw new Error(`the space "${space}" was not made by this feature: "a space named "${space}" is on the server" comes first`);
+  const found = (await serverEntities(page, 'scripts', '', false)).filter((s) => s.friendlyName === script || s.name === script);
+  if (found.length !== 1)
+    throw new Error(`${found.length} scripts named "${script}" on the server: "a script "${script}" is on the server:" comes first`);
+  const id = found[0].id;
+  const placed = placedScripts.get(page) ?? new Map<string, string>();
+  placedScripts.set(page, placed);
+  placed.set(script, id);
+  atFeatureEnd(page, async () => {
+    placed.delete(script);
+    await page.evaluate(async (ids) => {
+      for (const request of ids)
+        await grok.dapi.permissions.denyRequest(request);
+    }, (await pendingRequests(page)).filter((r) => r.entityId === id).map((r) => r.id));
+    await expect.poll(async () => (await pendingRequests(page)).filter((r) => r.entityId === id).length,
+      {message: `the pending access requests for the script "${script}"`, timeout: pollMs(15000)}).toBe(0);
+  }, true);
+  await page.evaluate(([s, e]) => grok.dapi.spaces.id(s).addEntity(e), [spaceId, id]);
+  await expect.poll(() => page.evaluate(async ([s, e]) =>
+    (await grok.dapi.projects.include('children').find(s)).children.filter(Boolean).some((child: any) => child.id === e), [spaceId, id]),
+  {message: `the script "${script}" among the entities of the space "${space}"`, timeout: pollMs(30000)}).toBe(true);
+  await refreshBrowseTree(page);
+}, {tier: 'api', description: 'a script this feature saved, moved into a space it made (not linked), read back from the space; the access requests still pending for the script are denied at feature end'});
+
+/* The count sits beside the caption of Browse > Platform > Access requests, and of Platform while it is
+   collapsed (browse_panel_tree.dart `showRequests`). A stand can hold requests other than the feature's, so
+   the number claimed is the server's, and no request means no badge. */
+export const requestsBadge = Then('{element} should show the count of the access requests to resolve', async (page: Page, target: ElementRef) => {
+  const badge = (await locate(page, target)).filter({visible: true}).first().locator('span.badge');
+  await expect.poll(async () => {
+    const shown = await badge.count() === 0 ? '0' : (await badge.first().textContent() ?? '').trim();
+    const server = String((await pendingRequests(page)).length);
+    return shown === server ? 'the same' : `${shown} on the badge, ${server} on the server`;
+  }, {message: `the count badge of ${target.phrase} against the requests the signed-in account can resolve`, timeout: pollMs(30000)})
+    .toBe('the same');
+}, {tier: 'ui', description: 'the badge beside the caption of a Browse tree node equals the number of permission and membership requests the server lists for the signed-in account to resolve; no badge when there are none'});
 
 /** A SQL query saved on the connection (its nqName) through the JS API, the platform reading its text as it reads a
  * query's (the `--input:` header lines give it its parameters); an earlier one of the name goes first, and it is
@@ -2201,18 +2333,38 @@ const serverUsers = (page: Page, login: string): Promise<{id: string; status: st
 /** Like the global setup's bddsecond: the login is the name the gallery shows, and `<login>@datagrok.ai`
  * the mail. The favorites are the running account's; a run that died between Add and Remove left one. */
 export const userOnServer = Given('a user {string} is on the server', async (page: Page, login: string) => {
+  await page.evaluate(async (l) => {
+    if (await grok.dapi.users.filter(`login = "${l}"`).first())
+      return;
+    const made = DG.User.create();
+    made.login = l;
+    made.email = `${l}@datagrok.ai`;
+    made.firstName = l;
+    made.lastName = '';
+    made.status = 'active';
+    await grok.dapi.users.save(made);
+  }, login);
+  await restoreFixtureUser(page, login);
+  await putFixtureNameBack(page, login);
+  const pending = namesPutBackAtEnd.get(page) ?? new Set<string>();
+  namesPutBackAtEnd.set(page, pending);
+  if (!pending.has(login)) {
+    pending.add(login);
+    atFeatureEnd(page, async () => {
+      pending.delete(login);
+      await restoreFixtureUser(page, login);
+      await putFixtureNameBack(page, login);
+    });
+  }
+}, {tier: 'api', description: 'a fixture user made once per stand, since users cannot be deleted: found by login or created; put back to active, out of the favorites and to its own name (the login, no last name), now and at feature end'});
+
+/** Out of the running account's favorites and active again: a feature that stopped between Disable and Enable, or
+ * between Add and Remove, left it otherwise. */
+async function restoreFixtureUser(page: Page, login: string): Promise<void> {
   const status = await page.evaluate(async (l) => {
     const user = await grok.dapi.users.filter(`login = "${l}"`).first();
-    if (!user) {
-      const made = DG.User.create();
-      made.login = l;
-      made.email = `${l}@datagrok.ai`;
-      made.firstName = l;
-      made.lastName = '';
-      made.status = 'active';
-      await grok.dapi.users.save(made);
-      return 'active';
-    }
+    if (!user)
+      return 'no such user';
     for (const favorite of await grok.dapi.entities.getFavorites())
       if (favorite.id === user.id)
         await (window as any).grok_Favorites_Remove(favorite.dart, null);
@@ -2224,17 +2376,7 @@ export const userOnServer = Given('a user {string} is on the server', async (pag
   }
   await expect.poll(() => serverUsers(page, login).then((users) => users.map((u) => u.status).join(', ') || 'no such user'),
     {message: `the user "${login}"`, timeout: pollMs(30000)}).toBe('active');
-  await putFixtureNameBack(page, login);
-  const pending = namesPutBackAtEnd.get(page) ?? new Set<string>();
-  namesPutBackAtEnd.set(page, pending);
-  if (!pending.has(login)) {
-    pending.add(login);
-    atFeatureEnd(page, () => {
-      pending.delete(login);
-      return putFixtureNameBack(page, login);
-    });
-  }
-}, {tier: 'api', description: 'a fixture user made once per stand, since users cannot be deleted: found by login or created; put back to active, out of the favorites and to its own name (the login, no last name), now and at feature end'});
+}
 
 const namesPutBackAtEnd = new WeakMap<Page, Set<string>>();
 

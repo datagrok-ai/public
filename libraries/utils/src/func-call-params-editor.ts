@@ -8,6 +8,9 @@ import {Observable, Subject} from 'rxjs';
 export interface ParamsEditorLike<TParams> {
   getEditor(): HTMLElement;
   getParams(): TParams;
+  /** The editor's own changes that no input or DOM event carries, such as a default set after an asynchronous check:
+   * the funccall gets the parameters only on events, and OK runs it as it is */
+  onParamsChanged?: Observable<unknown>;
   getStringInput?(): string;
   applyStringInput?(input: string): void | Promise<void>;
 }
@@ -22,6 +25,9 @@ export interface FuncCallParamsEditorOptions<TParams> {
   /** Stable top-level inputs whose `onChanged` should trigger a re-sync. The library editors
    * regenerate some inputs on the fly; the DOM-level listener below is the catch-all for those. */
   stableInputs?: (DG.InputBase | null | undefined)[];
+  /** Changes of the wrapped editor that no input or DOM event inside it carries, such as columns picked in the
+   * dialog a column list input opens. */
+  onChanged?: Observable<unknown>;
   /** Extra package-specific inputs appended below the wrapped editor. */
   extraInputs?: {name: string, input: DG.InputBase}[];
   /** Optional `propertyName -> InputBase` mapping backing `FuncCallEditor.inputFor`. */
@@ -37,7 +43,8 @@ export interface FuncCallParamsEditorOptions<TParams> {
  *  1. subscriptions on the stable top-level inputs (primary signal),
  *  2. bubbling `input`/`change`/`click` DOM listeners on the editor root (catches regenerated
  *     inputs and settings gears),
- *  3. a pure read in `isValid`, which the platform evaluates right before enabling/running OK. */
+ *  3. the wrapped editor's `onParamsChanged`, for its changes without any event.
+ * The platform reads `isValid` only when `onInputChanged` emits, and OK runs the funccall with the inputs it has. */
 export class FuncCallParamsEditor<TParams> extends DG.FuncCallEditor {
   private inputChangedSubject: Subject<any> = new Subject<any>();
 
@@ -53,6 +60,8 @@ export class FuncCallParamsEditor<TParams> extends DG.FuncCallEditor {
       input?.onChanged.subscribe(() => this.syncCall());
     for (const extra of opts.extraInputs ?? [])
       extra.input.onChanged.subscribe(() => this.syncCall());
+    opts.onChanged?.subscribe(() => this.syncCall());
+    opts.inner.onParamsChanged?.subscribe(() => this.syncCall());
     const domSync = () => this.syncCall();
     editorEl.addEventListener('input', domSync, true);
     editorEl.addEventListener('change', domSync, true);

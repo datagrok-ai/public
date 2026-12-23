@@ -220,6 +220,15 @@ export namespace funcs {
   }
 
   /**
+   * Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later
+   * @param {string} tag - Tag name, for example source or .help-url
+   * @param {string} value - Tag value
+   */
+  export async function tagTable(table: DG.DataFrame , tag: string , value: string | null): Promise<DG.DataFrame> {
+    return await grok.functions.call('Flow:TagTable', { table, tag, value });
+  }
+
+  /**
    * Sets a tag on the chosen columns and passes the table on
    * @param {string[]} columns - Columns to tag
    * @param {string} tag - Tag name, for example units or .formula

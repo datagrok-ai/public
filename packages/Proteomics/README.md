@@ -90,13 +90,20 @@ are disabled on the pre-computed Spectronaut Candidates table).
   enrichment.
 
 ### Analyze
-- **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing;
-  R, with a quantile fallback).
+- **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing,
+  in the browser; falls back to quantile when VSN cannot fit, e.g. on very few proteins).
 - **Impute Missing Values** — k-nearest-neighbor, MinProb (Perseus-style downshifted
   draw), mean, median, or zero.
-- **Differential Expression** — DEqMS (peptide-count-weighted variance) → limma
-  (empirical-Bayes moderated t-test) → client-side Welch's t-test, cascading down on
-  availability. Adds `log2FC`, `p-value`, `adj.p-value` and a `significant` flag.
+- **Differential Expression** — limma (empirical-Bayes moderated t-test) or DEqMS (limma
+  with a prior variance that follows the protein's peptide count). Both run in the browser
+  (WebAssembly) and are validated against R limma and DEqMS. A third method, **Spectronaut
+  t-test**, reproduces Spectronaut's Candidates statistics (Welch t-test on the linear
+  intensities, Storey q-values) so results can be matched to a Spectronaut user's numbers.
+  Adds `log2FC`, `p-value`, `adj.p-value` and a `significant` flag.
+- **Compare All Conditions** — on a Spectronaut Report with more than two conditions, runs the
+  Spectronaut t-test on every pair of conditions (or every condition against a reference) and
+  opens the result like an imported Candidates file: one volcano with a Comparison filter.
+  For users who have the Report but not Spectronaut's Candidates export.
 - **Enrichment Analysis** — over-representation against GO (BP/MF/CC), KEGG, Reactome and
   WikiPathways through g:Profiler, for 9 model organisms (human, mouse, rat, yeast,
   *E. coli*, zebrafish, fly, *Arabidopsis*, *C. elegans*), with optional smart GO pruning.
@@ -109,8 +116,8 @@ are disabled on the pre-computed Spectronaut Candidates table).
 - **Heatmap** — clustered expression heatmap of the top differential proteins.
 - **PCA** — sample-level principal-component scatter (opens in its own view).
 - **Group-Mean Correlation** — group1 vs. group2 mean per protein, with Pearson/Spearman.
-- **QC Dashboard** — MA plot, coefficient-of-variation, missingness matrix and an
-  intensity trend.
+- **QC Dashboard** — MA plot, coefficient-of-variation, sample-by-sample correlation
+  plot, missingness matrix and an intensity trend.
 - **SPC Dashboard** — longitudinal control charts over instrument metrics
   (median intensity, missingness, replicate correlation, protein count) with Nelson-rule
   flagging and a Pareto of tripped rules.
@@ -161,9 +168,11 @@ it hasn't seen — detectors match on column-name hints and validate sample valu
 
 - **No credentials required.** The package calls only public REST APIs — UniProt (protein
   annotation) and g:Profiler (enrichment).
-- **R is optional.** `limma_de.R`, `deqms_de.R` and `vsn_normalize.R` run server-side and
-  require a configured Datagrok R compute environment; every R path has a client-side
-  TypeScript fallback, so the package is fully functional without R.
+- **No R or server compute.** Normalization and differential expression run in the browser.
+- **A 1.28 build from 2026-10-29 or later**, prereleases included: one whose `DG.U2.version` is
+  1.2.0 or higher, or the dialogs do not open. The QC dashboard's correlation plot also needs the
+  1.28 Correlation Plot fix (an early 1.28 prerelease may lack it), or it freezes on many-sample
+  reports.
 
 ## Configuration
 
@@ -193,9 +202,11 @@ Example datasets ship in `files/demo/` (see its `README.md`):
 ```bash
 cd packages/Proteomics
 
-npm run build              # grok api && grok check --soft && webpack
+grok setup                 # once per checkout/worktree: pnpm install for the whole workspace
+grok build                 # build this package and its dependencies (cached)
+pnpm run lint              # eslint with the repo-wide config
+pnpm run typecheck         # tsc --noEmit
 grok publish local         # build + publish to your configured server
-grok link && npm install   # link local datagrok-api / @datagrok-libraries
 grok test --host localhost # run the package tests
 ```
 
@@ -206,3 +217,8 @@ grok test --host localhost # run the package tests
 - **TODO:** Datagrok Proteomics documentation — the help page at
   `https://datagrok.ai/help/domains/bio/proteomics` does not exist yet and still needs to
   be written.
+
+## License
+
+MIT. The statistics wasm links permissively licensed third-party code; see
+[CREDITS.md](CREDITS.md).

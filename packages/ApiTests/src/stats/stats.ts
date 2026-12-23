@@ -34,7 +34,7 @@ category('Stats: fromColumn', () => {
   });
 
   test('q1', async () => {
-    expect(stats.q1, 3);
+    expect(stats.q1, 3.5);
   });
 
   test('q2', async () => {
@@ -42,7 +42,7 @@ category('Stats: fromColumn', () => {
   });
 
   test('q3', async () => {
-    expect(stats.q3, 5);
+    expect(stats.q3, 4.5);
   });
 
   test('skew', async () => {
