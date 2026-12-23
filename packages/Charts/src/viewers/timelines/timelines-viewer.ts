@@ -402,7 +402,7 @@ export class TimelinesViewer extends EChartViewer {
           },
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         };
@@ -453,7 +453,7 @@ export class TimelinesViewer extends EChartViewer {
           shape: rectShape,
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         });
