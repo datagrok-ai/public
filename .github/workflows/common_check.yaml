@@ -14,7 +14,7 @@ on:
 jobs:
   check-merge-commit:
     name: Check merge commit
-    runs-on: ubuntu-22.04
+    runs-on: ${{ github.event.repository.private && vars.RUNNER_SMALL || 'ubuntu-22.04' }}
     outputs:
       continue: ${{ steps.merge-details.outputs.continue_action }}
     steps:
