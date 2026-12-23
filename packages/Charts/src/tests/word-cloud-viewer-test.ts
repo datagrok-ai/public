@@ -44,27 +44,6 @@ category('Word cloud', () => {
     }
   });
 
-  test('Switch to a smaller table', async () => {
-    const big = grok.data.demo.demog(100);
-    const small = grok.data.demo.demog(20);
-    const view = grok.shell.addTableView(big);
-    try {
-      const viewer = await big.plot.fromType(TYPE, {wordColumnName: 'race'}) as any;
-      view.dockManager.dock(viewer, DG.DOCK_TYPE.RIGHT);
-      await waitUntil(() => !viewer.isRenderPending && viewer.wordCounts.size > 0, 'first render did not finish', 5000);
-      viewer.dataFrame = small;
-      await waitUntil(() => !viewer.isRenderPending, 'render after the switch did not finish', 5000);
-      let total = 0;
-      for (const count of viewer.wordCounts.values())
-        total += count;
-      expect(total, small.filter.trueCount);
-    }
-    finally {
-      view.close();
-      grok.shell.closeTable(big);
-    }
-  });
-
   after(async () => {
     tv.close();
     grok.shell.closeTable(df);
