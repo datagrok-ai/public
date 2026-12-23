@@ -34,6 +34,8 @@ export async function retrieveKeys() {
 
 async function getAllTokensFromStorage(): Promise<{userId: number, refreshToken: string, apiToken: string}> {
   const creds = await getPackage().getCredentials();
+  if (creds == null)
+    throw new Error('AlationCredentialsError: Alation credentials are not set!');
   const credParams = creds.parameters;
   return {
     userId: parseInt(credParams[constants.USER_ID]),

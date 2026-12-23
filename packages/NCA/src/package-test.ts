@@ -73,6 +73,8 @@ import './tests/nca-repository-contract-tests';
 import './tests/shared-stand-guard-tests';
 import './tests/demo-studies-tests';
 import './tests/occasion-tests';
+import './tests/infusion-duration-column-tests';
+import './tests/contract-builder-parity-tests';
 import {skipStoreWritingTestsOnSharedStand, isLoopbackServer, refuseStoreWrites} from './tests/shared-stand-guard';
 
 // After every category registered: the store-writing tests run only against a local / CI server.

@@ -349,11 +349,42 @@ const CASES: Record<string, GoldenCase> = {
 
 const STORED = (GOLDENS as {cases: Record<string, string>}).cases;
 
-/** The deepest first differing path and both values there, to make a failure readable (a
- *  top-level section name alone cannot tell a changed number from changed metadata). */
-function firstDiff(actual: string, golden: string): string {
+/**
+ * How far two numbers may sit apart and still count as the same captured value: the relative
+ * error of one Float64 → Float32 → Float64 round trip, 2^−24 ≈ 6e-8, rounded up.
+ *
+ * A golden is a captured *value*, not a captured storage width. These captures were taken while
+ * the summary cache round-tripped its means through a Float32 column, so every one of them holds
+ * `Math.fround` of the computed number; a platform that keeps the full Float64 then reports a
+ * difference in the 8th significant digit on a number that did not change. Pinning that is
+ * pinning the platform's float width, which these goldens were never meant to assert.
+ *
+ * What the pin still catches is unchanged in practice: this is four orders of magnitude tighter
+ * than the loosest accuracy target the project has (λz within 0.5 %, derived within 1 % — NFR-04 /
+ * NFR-05), so any real numerical regression still fails here. What it no longer catches is a
+ * silent narrowing to Float32 — and that is not lost either: it is the subject of its own exact
+ * pins, `DG null detector: Arm 2 — Float32 narrowing regression pin (AC-14)` and
+ * `Adapter: Float64 CSV re-parse`, which compare sentinels and values bit-for-bit.
+ */
+const GOLDEN_FLOAT_TOLERANCE = 1e-7;
+
+/** Same captured value? Exact for everything but numbers, which may differ by one float width. */
+function sameCapturedNumber(a: number, g: number): boolean {
+  if (a === g) return true;
+  if (!Number.isFinite(a) || !Number.isFinite(g)) return false;
+  return Math.abs(a - g) <= GOLDEN_FLOAT_TOLERANCE * Math.max(Math.abs(a), Math.abs(g));
+}
+
+/**
+ * The deepest first differing path and both values there, or `null` when the capture matches (a
+ * top-level section name alone cannot tell a changed number from changed metadata). ONE function
+ * for the verdict AND the message, so a failure can never report a path the check tolerated.
+ */
+function firstDiff(actual: string, golden: string): string | null {
   const walk = (a: unknown, g: unknown, path: string): string | null => {
     if (JSON.stringify(a) === JSON.stringify(g)) return null;
+    if (typeof a === 'number' && typeof g === 'number')
+      return sameCapturedNumber(a, g) ? null : `${path}: actual ${a} vs golden ${g}`;
     if (a !== null && g !== null && typeof a === 'object' && typeof g === 'object') {
       const keys = Array.isArray(a) && Array.isArray(g) ?
         Array.from({length: Math.max(a.length, g.length)}, (_, i) => String(i)) :
@@ -362,11 +393,12 @@ function firstDiff(actual: string, golden: string): string {
         const d = walk((a as Record<string, unknown>)[k], (g as Record<string, unknown>)[k], `${path}.${k}`);
         if (d !== null) return d;
       }
+      return null; // every key agreed within tolerance — the parent's string inequality was float width
     }
     const cut = (x: unknown): string => (JSON.stringify(x) ?? 'undefined').slice(0, 200);
     return `${path}: actual ${cut(a)} vs golden ${cut(g)}`;
   };
-  return walk(JSON.parse(actual), JSON.parse(golden), '$') ?? '(none)';
+  return actual === golden ? null : walk(JSON.parse(actual), JSON.parse(golden), '$');
 }
 
 category('NCA EMS: pre-migration goldens', () => {
@@ -375,11 +407,29 @@ category('NCA EMS: pre-migration goldens', () => {
       const actual = await runCase(c);
       const golden = STORED[name];
       if (golden === undefined) return `B64:${toBase64(actual)}`; // generation run: read it from --csv
-      expect(actual === golden, true,
-        `${name}: output differs from the pre-migration golden at ${firstDiff(actual, golden)}`);
+      const diff = firstDiff(actual, golden);
+      expect(diff === null, true, `${name}: output differs from the pre-migration golden at ${diff}`);
       return 'matches golden';
     }, {timeout: TIMEOUT});
   }
+
+  // The tolerance itself, pinned on crafted captures: the real goldens cannot test it, because on
+  // a platform that still narrows to Float32 they match exactly and the tolerance never engages.
+  test('the capture comparison tolerates one float width and nothing more', async () => {
+    const capture = (cmax: number, label: string): string =>
+      JSON.stringify({summary: {compoundTier: [{cmax: {mean: cmax}, label}]}});
+    const value = 8.759166666666667;
+
+    expect(firstDiff(capture(value, 'x'), capture(Math.fround(value), 'x')), null,
+      'a Float64 value against its own Float32 capture is the same captured number');
+
+    // 1e-6 relative: ten times the tolerance, still a hundredfold tighter than any accuracy target.
+    expect(firstDiff(capture(value * (1 + 1e-6), 'x'), capture(value, 'x')) !== null, true,
+      'a real numerical drift must still fail');
+
+    expect(firstDiff(capture(value, 'x'), capture(value, 'y')) !== null, true,
+      'a non-numeric difference is never tolerated');
+  });
 
   test('every case has a golden', async () => {
     const missing = Object.keys(CASES).filter((n) => STORED[n] === undefined);
@@ -397,8 +447,8 @@ category('NCA EMS: persisted goldens', () => {
       const golden = STORED[name];
       expect(golden !== undefined, true, `${name}: no committed golden`);
       const actual = await runCase(c, true);
-      expect(actual === golden, true,
-        `${name}: the stored round trip differs from the golden at ${firstDiff(actual, golden)}`);
+      const diff = firstDiff(actual, golden);
+      expect(diff === null, true, `${name}: the stored round trip differs from the golden at ${diff}`);
       return 'matches golden after the store';
     }, {timeout: TIMEOUT});
   }

@@ -3,6 +3,9 @@
 ## v.next
 
 * core#2984: Projects: `grok.dapi.projects.open(name)` prefers the project whose friendly name is exactly `name`, never one that only wraps a connection or another entity; it used to take the first free-text match and could fail with "Can't open project ..."
+* core#3120: Viewers: A `DG.JsViewer` moved to another table no longer renders with the previous table's `filter`; `onTableAttached()` now sees the new table's rows
+* core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
+* core#2407: Data: `DG.Detector.sampleCategories` reads only the categories it checks, not the whole `column.categories`; it returns false when every sampled value is shorter than `minStringLength`, as it did when every value of the column was
 * Object handlers: Fixed a command registered with `registerParamFunc` on a `DG.DomainObjectHandler` breaking the context menu of every object with "Null check operator used on a null value"; the handler's `isApplicable` was called without `this`
 * core#2621: Dates: An invalid dayjs (such as `dayjs(null)`) passed to the platform, for example as `ui.input.date` value, becomes null; it used to make a broken date that crashed the date input's calendar with "Invalid argument: NaN"
 * core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
