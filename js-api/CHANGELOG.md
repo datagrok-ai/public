@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3120: Viewers: A `DG.JsViewer` moved to another table no longer renders with the previous table's `filter`; `onTableAttached()` now sees the new table's rows
 * core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
 * core#2407: Data: `DG.Detector.sampleCategories` reads only the categories it checks, not the whole `column.categories`; it returns false when every sampled value is shorter than `minStringLength`, as it did when every value of the column was
 * Object handlers: Fixed a command registered with `registerParamFunc` on a `DG.DomainObjectHandler` breaking the context menu of every object with "Null check operator used on a null value"; the handler's `isApplicable` was called without `this`
