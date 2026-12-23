@@ -44,6 +44,26 @@ category('Word cloud', () => {
     }
   });
 
+  test('Non-string word column', async () => {
+    const table = DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('word', ['a', 'b', 'a']),
+      DG.Column.fromList(DG.COLUMN_TYPE.INT, 'count', [1, null, 2]),
+    ]);
+    const view = grok.shell.addTableView(table);
+    try {
+      const viewer = view.addViewer(TYPE);
+      await waitUntil(() => viewer.getOptions(true).look['wordColumnName'] === 'word', 'word column not set', 3000);
+      viewer.setOptions({wordColumnName: 'count'});
+      await waitUntil(() => viewer.getOptions(true).look['wordColumnName'] === 'count', 'option not applied', 3000);
+      await waitUntil(() => viewer.root.querySelector('.d4-viewer-error') !== null,
+        'no message for a non-string word column', 3000);
+    }
+    finally {
+      view.close();
+      grok.shell.closeTable(table);
+    }
+  });
+
   after(async () => {
     tv.close();
     grok.shell.closeTable(df);

@@ -2,6 +2,8 @@ import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 
 import {category, expect, settled, test, testViewer, waitUntil} from '@datagrok-libraries/test/src/test';
+import ThreeGlobe from 'three-globe';
+import {GlobeViewer} from '../viewers/globe/globe-viewer';
 
 const viewersToSkip: {[v: string]: string} = {
   // 'Globe': 'GROK-14320',
@@ -36,6 +38,50 @@ category('Viewers: Globe', () => {
       });
       expect(meshes > 0, true);
       expect(foreign.join(', '), '');
+    } finally {
+      tv.close();
+      grok.shell.closeTable(df);
+    }
+  });
+
+  test('a latitude column other than a stored int or double one shows a message', async () => {
+    // the test browser has no WebGL: everything but the WebGL scene is the viewer's own code
+    class HeadlessGlobe extends GlobeViewer {
+      init() {
+        this.globe = new ThreeGlobe();
+        this.renderer = {setSize: () => {}, dispose: () => {}} as any;
+        this.camera = {updateProjectionMatrix: () => {}} as any;
+        this.orbControls = {dispose: () => {}} as any;
+        this.initialized = true;
+      }
+    }
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromType(DG.COLUMN_TYPE.BIG_INT, 'lat', 2),
+      DG.Column.fromFloat32Array('latitude2', new Float32Array([10, 20])),
+      DG.Column.fromFloat32Array('longitude', new Float32Array([30, 40])),
+      DG.Column.fromFloat32Array('magnitude', new Float32Array([1, 2])),
+    ]);
+    const tv = grok.shell.addTableView(df);
+    try {
+      grok.shell.clearLastError();
+      const viewer = new HeadlessGlobe();
+      tv.addViewer(viewer);
+      await waitUntil(() => !!viewer.latitudeColumnName, 'Globe did not pick a latitude column');
+      expect(viewer.latitudeColumnName, 'latitude2');
+      viewer.getProperty('latitudeColumnName')!.set(viewer, 'lat');
+      await waitUntil(() => viewer.renderError !== null, 'Globe shows no message for a bigint latitude column');
+      expect(viewer.renderError,
+        'Latitude column "lat" is of type bigint: the Globe viewer requires an int or double column.');
+      df.columns.addNewVirtual('latitude3', (i) => 10 * i, DG.TYPE.FLOAT);
+      viewer.getProperty('latitudeColumnName')!.set(viewer, 'latitude3');
+      await waitUntil(() => viewer.renderError?.includes('latitude3') === true,
+        'Globe shows no message for a virtual latitude column');
+      expect(viewer.renderError,
+        'Latitude column "latitude3" is virtual: the Globe viewer requires an int or double column.');
+      viewer.getProperty('latitudeColumnName')!.set(viewer, 'latitude2');
+      await waitUntil(() => viewer.renderError === null, 'Globe keeps the message for a double latitude column');
+      expect(viewer.points.length, 2);
+      expect(await grok.shell.lastError ?? '', '');
     } finally {
       tv.close();
       grok.shell.closeTable(df);
@@ -89,6 +135,21 @@ c,5,8,q`);
     } finally {
       tv.close();
       grok.shell.closeTable(df);
+    }
+  });
+});
+
+category('Viewers: Surface plot', () => {
+  test('multi-line category labels are cut to one short line', async () => {
+    // a table without columns makes the viewer skip drawing, which needs WebGL that headless CI lacks
+    const viewer: any = await DG.DataFrame.create().plot.fromType('Surface plot', {});
+    try {
+      const molfile = `\n  test\n\n${Array.from({length: 40}, (_, i) => `line ${i}`).join('\n')}\nM  END`;
+      const label: string = viewer.option.xAxis3D.axisLabel.formatter(molfile);
+      expect(label.includes('\n'), false);
+      expect(label.length <= 30, true);
+    } finally {
+      viewer.close();
     }
   });
 });

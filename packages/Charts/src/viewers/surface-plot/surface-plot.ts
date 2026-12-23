@@ -288,8 +288,15 @@ export class SurfacePlot extends EChartViewer {
   }
 }
 
+const MAX_LABEL_LENGTH = 30;
+
+// echarts-gl draws labels into a fixed-size atlas: a long or multi-line one gets no coordinates
 const formatter = (val: any) => {
   if (typeof val === 'number' && !Number.isInteger(val))
     return val.toFixed(2);
+  if (typeof val === 'string') {
+    const line = val.replace(/\s+/g, ' ').trim();
+    return line.length > MAX_LABEL_LENGTH ? `${line.substring(0, MAX_LABEL_LENGTH - 1)}…` : line;
+  }
   return val;
 };

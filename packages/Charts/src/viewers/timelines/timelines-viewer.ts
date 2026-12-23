@@ -15,6 +15,11 @@ import {ColumnData, ColumnsData, Indexable, markerPosition, markerType, timePoin
 import {LegendHelper, VISIBILITY_MODE, VisibilityMode} from '../../utils/legend-utils';
 import {ERROR_CLASS, subscribeToColumnRemoval} from '../../utils/utils';
 import {timelinesStatus} from './timelines-status';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
+
+/** Column types `getColumnData` can read: bigint, object and byte array columns have no raw data. */
+const RAW_DATA_TYPES: string[] = [DG.COLUMN_TYPE.STRING, DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT,
+  DG.COLUMN_TYPE.QNUM, DG.COLUMN_TYPE.DATE_TIME, DG.COLUMN_TYPE.BOOL];
 
 export class TimelinesViewer extends EChartViewer {
   splitByColumnName: string;
@@ -197,7 +202,7 @@ export class TimelinesViewer extends EChartViewer {
     } else if (property.name.endsWith('ColumnName') || property.name.endsWith('ColumnNames')) {
       if (property.get(this)) {
         const columnData = this.updateColumnData(property);
-        if (property.name === 'colorColumnName') {
+        if (property.name === 'colorColumnName' && columnData) {
           this.colorMap = this.getColorMap(columnData!.column);
           this.legendHelper.update(columnData!.column);
           this.switchLegendVisibility(this.legendVisibility);
@@ -221,7 +226,7 @@ export class TimelinesViewer extends EChartViewer {
       this.pickDateFormat();
     } else if (property.name === 'dateFormat')
       this.pickDateFormat();
-    else if (property.name === 'legendVisibility' && this.colorColumnName)
+    else if (property.name === 'legendVisibility' && this.columnData.colorColumnName)
       this.switchLegendVisibility(property.get(this));
 
     this.render();
@@ -260,26 +265,29 @@ export class TimelinesViewer extends EChartViewer {
   }
 
   getColorMap(column: DG.Column) {
-    const rawData = column.getRawData();
-    return column.categories.reduce((colorMap, c, i) => {
-      colorMap[c] = DG.Color.toRgb(DG.Color.getRowColor(column, rawData.indexOf(i)));
-      return colorMap;
-    }, <Indexable>{});
+    const columnData = this.getColumnData(column);
+    const colorMap: Indexable = {};
+    for (let i = 0, n = column.length; i < n; i++) {
+      const category = this.getStrValue(columnData, i);
+      if (!Object.prototype.hasOwnProperty.call(colorMap, category))
+        colorMap[category] = DG.Color.toRgb(DG.Color.getRowColor(column, i));
+    }
+    return colorMap;
   }
 
   _testColumns() {
     const columns = this.dataFrame.columns.toList();
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
+      .sort((a, b) => categoryCount(a) - categoryCount(b));
     const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
     return (strColumns!.length >= 1 && numColumns!.length >= 1);
   }
 
   defaultColumnNames(): {[prop: string]: string | undefined} {
-    const columns = this.dataFrame.columns.toList();
+    const columns = this.dataFrame.columns.toList().filter((col) => RAW_DATA_TYPES.includes(col.type));
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
-    const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
+      .sort((a, b) => categoryCount(a) - categoryCount(b));
+    const numColumns = columns.filter((col) => col.isNumerical).sort((a, b) => a.stats.avg - b.stats.avg);
     const numericalTypes = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.COLUMN_TYPE.DATE_TIME];
 
     return {
@@ -323,7 +331,7 @@ export class TimelinesViewer extends EChartViewer {
       this.columnData['eventsColumnNames'] = {};
       for (const columnName of this.eventsColumnNames) {
         const column = this.dataFrame.col(columnName);
-        if (column == null)
+        if (column == null || !RAW_DATA_TYPES.includes(column.type))
           continue;
         this.columnData['eventsColumnNames'][columnName] = this.getColumnData(column);
       }
@@ -398,7 +406,7 @@ export class TimelinesViewer extends EChartViewer {
           },
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         };
@@ -449,7 +457,7 @@ export class TimelinesViewer extends EChartViewer {
           shape: rectShape,
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         });
@@ -474,6 +482,18 @@ export class TimelinesViewer extends EChartViewer {
     return null;
   }
 
+  /** Returns the error for a chosen column the viewer cannot read (see {@link RAW_DATA_TYPES}), or null. */
+  unsupportedColumnError(): string | null {
+    const names = [this.splitByColumnName, this.startColumnName, this.endColumnName, this.colorColumnName,
+      this.eventColumnName, ...(this.eventsColumnNames ?? [])];
+    for (const name of names) {
+      const column = name ? this.dataFrame?.col(name) : null;
+      if (column != null && !RAW_DATA_TYPES.includes(column.type))
+        return `The Timelines viewer does not support ${column.type} columns: ${column.name}.`;
+    }
+    return null;
+  }
+
   getColumnData(column: DG.Column): ColumnData {
     return {
       column,
@@ -489,12 +509,15 @@ export class TimelinesViewer extends EChartViewer {
         const column = this.dataFrame.col(columnName);
         if (column == null)
           return null;
-        this.columnData[prop.name][columnName] = this.getColumnData(column);
+        if (RAW_DATA_TYPES.includes(column.type))
+          this.columnData[prop.name][columnName] = this.getColumnData(column);
       }
     } else {
       const column = this.dataFrame.col(prop.get(this));
       if (column == null)
         return null;
+      if (!RAW_DATA_TYPES.includes(column.type))
+        return this.columnData[prop.name] = null;
       this.columnData[prop.name] = this.getColumnData(column);
     }
     return this.columnData[prop.name];
@@ -514,7 +537,7 @@ export class TimelinesViewer extends EChartViewer {
 
   getStrValue(columnData: ColumnData, idx: number): string {
     const {column, categories, data} = columnData;
-    return column.type === DG.COLUMN_TYPE.STRING ? categories![data[idx]] : column.getString(idx);
+    return categories ? categories[data[idx]] : column.getString(idx);
   }
 
   getSafeValue(columnData: ColumnData, idx: number): timePoint {
@@ -547,10 +570,8 @@ export class TimelinesViewer extends EChartViewer {
     this.data.length = 0;
     const tempObj: Indexable = {};
 
-    const colorCategories = this.columnData.colorColumnName?.categories;
-    const colorBuf = this.columnData.colorColumnName?.data;
-    const eventCategories = this.columnData.eventColumnName?.categories;
-    const eventBuf = this.columnData.eventColumnName?.data;
+    const colorData = this.columnData.colorColumnName;
+    const eventData = this.columnData.eventColumnName;
     const startColumn = this.columnData.startColumnName?.column;
     const endColumn = this.columnData.endColumnName?.column;
     const eventColumns = this.columnData.eventsColumnNames ? Object.keys(this.columnData.eventsColumnNames)
@@ -564,7 +585,7 @@ export class TimelinesViewer extends EChartViewer {
 
     for (const i of this.filter.getSelectedIndexes()) {
       const id = this.getStrValue(this.columnData.splitByColumnName!, i);
-      const color = this.colorColumnName ? colorCategories![colorBuf![i]] : this.defaultColor;
+      const color = this.colorColumnName ? this.getStrValue(colorData!, i) : this.defaultColor;
       let start = startColumn ? this.getSafeValue(this.columnData.startColumnName!, i) : null;
       let end = endColumn ? this.getSafeValue(this.columnData.endColumnName!, i) : null;
       if (start === end && end === null && (!this.eventsColumnNames || this.eventsColumnNames.length === 0)) continue;
@@ -588,7 +609,7 @@ export class TimelinesViewer extends EChartViewer {
           if (end == null)
             end = Math.max(this.getColumnMax(startColumn), this.getColumnMax(endColumn));
         }
-        const event = this.eventColumnName ? eventCategories![eventBuf![i]] : null;
+        const event = this.eventColumnName ? this.getStrValue(eventData!, i) : null;
         const key = `${id}-${event}-${start}-${end}`;
         if (key in tempObj) {
           tempObj[key][3].push(color);
@@ -694,6 +715,11 @@ export class TimelinesViewer extends EChartViewer {
   }
 
   private draw(): void {
+    const unsupported = this.unsupportedColumnError();
+    if (unsupported) {
+      this.showErrorMessage(unsupported);
+      return;
+    }
     this.updateContainers();
     if (!this.splitByColumnName || ((!this.startColumnName && !this.endColumnName) &&
         (!this.eventsColumnNames || this.eventsColumnNames.length === 0))) {
