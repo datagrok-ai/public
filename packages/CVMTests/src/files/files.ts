@@ -24,6 +24,13 @@ category('Files: OpenFile', () => {
     expect(df.rowCount, 30);
   }, {stressTest: true, node: true});
 
+  test('Open nc', async () => {
+    const df: DG.DataFrame = await grok.functions.call('OpenFile', {'fullPath': 'System:AppData/CvmTests/variables.nc'});
+    expect(df.col('name')!.toList().join(), 'temp,mask');
+    expect(df.col('dims')!.get(0), 'x, time');
+    expect(df.col('units')!.get(0), 'K');
+  }, {timeout: 120000});
+
   test('Project with big table csv', async () => {
     const projectName = 'Test tables > 20mb';
     try {

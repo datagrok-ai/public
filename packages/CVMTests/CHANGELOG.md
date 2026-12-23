@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2959: Files: Added `Files: OpenFile` 'Open nc': a NetCDF file opens as the list of its variables
 * Tests: Added `Scripts: <language> calculated columns` for Python, R, Node.js, Octave and Julia (a failed row stays empty and is recalculated, the error value and error column, stop on error) and `Scripts: NodeJS kernels` (a failed script leaves its kernel to the next call), moved from the Core `ddt` tests so those run without script kernels
 
 ## 1.6.0 (2026-11-27)
