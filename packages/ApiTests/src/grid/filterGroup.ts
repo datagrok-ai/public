@@ -151,4 +151,17 @@ category('FilterGroup', () => {
         expect(fg2.getStates('age', DG.FILTER_TYPE.HISTOGRAM).length, 1);
         expect(fg2.getStates('age', DG.FILTER_TYPE.CATEGORICAL).length, 1);
     });
+
+    test('a filter returned by a function is a JS filter', async () => {
+        // the filter comes from a package (Widgets); a stand without it has nothing to test here
+        const func = DG.Func.find({package: 'Widgets', returnType: 'filter'})[0];
+        if (func == null) {
+            console.log('skipped: the Widgets package is not on this stand');
+            return;
+        }
+        const f = await func.apply();
+        const df = grok.data.demo.demog(100);
+        f.attach(df);
+        expect(f.dataFrame === df, true);
+    });
 }, { clear: true });
