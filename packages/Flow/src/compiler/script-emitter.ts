@@ -84,9 +84,8 @@ export function emitScript(
     }
 
     if (step.nodeType === 'output') {
-      const inputKey = Array.from(step.inputs.keys())[0] ?? 'value';
-      const inputExpr = step.inputs.get(inputKey) ?? 'undefined';
-      if (inputExpr === 'undefined') return;
+      const inputExpr = outputValueExpr(step);
+      if (!inputExpr) return;
       const node = flow.getNodeById(step.nodeId);
       const declaredType = (step.properties['outputType'] as string | undefined)
         ?? node?.dgOutputType ?? undefined;
@@ -242,7 +241,8 @@ function buildHeaderLines(
   const emittedOutputs = new Set<string>();
   // Strip order, not topological order — the user drags the output chips to
   // say which output comes first, and the script signature follows.
-  const outputSteps = steps.filter((s) => s.nodeType === 'output')
+  // An output fed by nothing is never assigned, so declaring it would fail the run with a ReferenceError.
+  const outputSteps = steps.filter((s) => s.nodeType === 'output' && outputValueExpr(s) != null)
     .sort((a, b) => outputOrderRank(a) - outputOrderRank(b));
   for (const step of outputSteps) {
     const node = flow.getNodeById(step.nodeId);
@@ -333,6 +333,13 @@ function buildInputLine(step: CompiledStep, node: FlowNode): string | null {
   if (qualifiers.length > 0) line += ` {${qualifiers.join('; ')}}`;
   if (node.description) line += ` [${node.description}]`;
   return line;
+}
+
+/** The expression an Output step assigns, or null when nothing feeds it. */
+function outputValueExpr(step: CompiledStep): string | null {
+  const inputKey = Array.from(step.inputs.keys())[0] ?? 'value';
+  const expr = step.inputs.get(inputKey) ?? 'undefined';
+  return expr === 'undefined' ? null : expr;
 }
 
 function buildOutputLine(step: CompiledStep, node: FlowNode): string {

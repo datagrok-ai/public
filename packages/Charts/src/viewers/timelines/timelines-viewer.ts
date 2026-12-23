@@ -15,6 +15,7 @@ import {ColumnData, ColumnsData, Indexable, markerPosition, markerType, timePoin
 import {LegendHelper, VISIBILITY_MODE, VisibilityMode} from '../../utils/legend-utils';
 import {ERROR_CLASS, subscribeToColumnRemoval} from '../../utils/utils';
 import {timelinesStatus} from './timelines-status';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export class TimelinesViewer extends EChartViewer {
   splitByColumnName: string;
@@ -270,7 +271,7 @@ export class TimelinesViewer extends EChartViewer {
   _testColumns() {
     const columns = this.dataFrame.columns.toList();
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
+      .sort((a, b) => categoryCount(a) - categoryCount(b));
     const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
     return (strColumns!.length >= 1 && numColumns!.length >= 1);
   }
@@ -278,7 +279,7 @@ export class TimelinesViewer extends EChartViewer {
   defaultColumnNames(): {[prop: string]: string | undefined} {
     const columns = this.dataFrame.columns.toList();
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
+      .sort((a, b) => categoryCount(a) - categoryCount(b));
     const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
     const numericalTypes = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.COLUMN_TYPE.DATE_TIME];
 

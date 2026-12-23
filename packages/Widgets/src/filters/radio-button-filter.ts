@@ -68,8 +68,9 @@ export class RadioButtonFilter extends DG.Filter {
     const name = `radio_${this.groupId++}`;
     $(this.root).empty();
 
-    for (let i = 0; i < Math.min(20, this.column!.categories.length); i++) {
-      const category = this.column!.categories[i];
+    const categories = this.column!.categories;
+    for (let i = 0; i < Math.min(20, categories.length); i++) {
+      const category = categories[i];
       const id = `rb_${this.buttonId++}`;
       const radioButon = $(`<input type="radio" id="${id}" name="${name}" data-category-id="${i}">`)
         .on('change', () => this.dataFrame!.rows.requestFilter());

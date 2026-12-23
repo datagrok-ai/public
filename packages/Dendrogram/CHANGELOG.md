@@ -1,5 +1,9 @@
 # Dendrogram changelog
 
+## v.next
+
+* core#2671: Viewer: A malformed newick (a top-level ',' or an unbalanced ')') shows an 'Invalid Newick' error in the viewer instead of throwing "method not found: 'children' on null"
+
 ## 1.5.0 (2026-11-27)
 
 * [core#1407](https://github.com/datagrok-ai/core/issues/1407): Viewer: Fixed color coding by a column passing an undefined row for a tree node with no row of its own; such a node now takes the stroke and fill colors
