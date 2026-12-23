@@ -1,5 +1,9 @@
 # GIS changelog
 
+## v.next
+
+* core#3227: Map: Fixed `Cannot read properties of undefined (reading 'flushBufferData')` after closing a map or deleting a layer while a heatmap was shown: heatmap layers are now disposed with the map
+
 ## 1.4.1 (2026-12-23)
 
 * core#2407: Detectors: The address detector no longer reads all the categories of every string column: it checks the column name first, then 50 evenly spaced values

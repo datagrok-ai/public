@@ -55,6 +55,13 @@ export {Coordinate} from 'ol/coordinate';
 
 type WebGLPts = WebGLPointsLayer<VectorSource<OLGeom.Point>>;
 
+/** Layers drawn by OpenLayers' WebGL points renderer: OpenLayers 6 draws heatmaps with it too. A removed
+ * layer drops the renderer's WebGL helper, and only dispose stops its buffer worker, whose late replies
+ * would otherwise reach the renderer without a helper. */
+function isWebGLRendered(layer: BaseLayer): boolean {
+  return layer instanceof WebGLPointsLayer || layer instanceof HeatmapLayer;
+}
+
 //interface for callback functions parameter
 export interface OLCallbackParam {
   coord: Coordinate; //[number, number];
@@ -747,7 +754,7 @@ export class OpenLayers {
         const lId = layersArr[i].get('layerId');
         if (layerId === lId) {
           this.olMap.removeLayer(layersArr[i]);
-          if (layersArr[i] instanceof WebGLPointsLayer)
+          if (isWebGLRendered(layersArr[i]))
             layersArr[i].dispose();
         }
       }
@@ -760,7 +767,7 @@ export class OpenLayers {
       const layersArr = this.olMap.getAllLayers();
       for (let i = 0; i < layersArr.length; i++) {
         this.olMap.removeLayer(layersArr[i]);
-        if (layersArr[i] instanceof WebGLPointsLayer)
+        if (isWebGLRendered(layersArr[i]))
           layersArr[i].dispose();
       }
     }
