@@ -162,26 +162,29 @@ export function processAutodockResults(autodockResults: DG.DataFrame, table: DG.
   affinityCol.setTag(DG.TAGS.DESCRIPTION, affinityDescription);
   return processedTable;
 }
+
 // Re-applied on render: a Molecule3D renderer loaded later resets the sizes.
 export function styleDockingGrid(grid: DG.Grid, poseColName: string, energyColName: string): void {
-  const desirableHeight = 100;
-  const desirableWidth = 100;
+  const rowHeight = 100;
+  const poseWidth = 100;
+  const energyWidth = 150;
+
   grid.onCellRender.subscribe((args: DG.GridCellRenderArgs) => {
-    if (grid.props.rowHeight !== desirableHeight)
-      grid.setOptions({'rowHeight': desirableHeight});
-    const poseGridCol = grid.col(poseColName);
-    if (poseGridCol)
-      poseGridCol.width = desirableWidth;
-    const energyGridCol = grid.col(energyColName);
-    if (energyGridCol)
-      energyGridCol.width = desirableWidth + 50;
-
     const {cell, g, bounds} = args;
+    const poseGridCol = grid.col(poseColName);
+    const energyGridCol = grid.col(energyColName);
     const value = cell.cell.value;
-    const isPoseCell = cell.isTableCell && cell.tableColumn?.name === poseColName;
-    const isErrorValue = typeof value === 'string' && value.toLowerCase().includes(ERROR_COL_NAME);
+    const isErrorPose = cell.isTableCell && cell.tableColumn?.name === poseColName &&
+      typeof value === 'string' && value.toLowerCase().includes(ERROR_COL_NAME);
 
-    if (isPoseCell && isErrorValue) {
+    if (grid.props.rowHeight !== rowHeight)
+      grid.setOptions({rowHeight});
+    if (poseGridCol)
+      poseGridCol.width = poseWidth;
+    if (energyGridCol)
+      energyGridCol.width = energyWidth;
+
+    if (isErrorPose) {
       g.fillStyle = 'black';
       g.fillText(ERROR_MESSAGE, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       args.preventDefault();
