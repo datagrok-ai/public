@@ -3,6 +3,8 @@ paths:
   - packages/**
 ---
 
+# Package development
+
 ## Package Build & Test Commands
 
 `public/` is one pnpm workspace built with Turborepo (see `packages/BUILD.MD`). Never run `npm install`

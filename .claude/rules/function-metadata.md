@@ -4,6 +4,8 @@ paths:
   - packages/**/scripts/**
 ---
 
+# Function metadata
+
 ## Function Registration Pattern
 
 Declare functions with `@grok.decorators.*` on static methods of `PackageFunctions` in `src/package.ts`. Older packages
