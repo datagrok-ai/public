@@ -335,8 +335,10 @@ export class AddNewColumnDialog {
         this.inputName!.value = this.call.getParamValue('name') || 'Formula';
       }
 
+      this.uiDialog!.add(await this.initUiLayout());
+      // OK and the history read the editor: it must exist before the dialog is shown
+      this.codeMirror = await this.initCodeMirror();
       this.uiDialog!
-        .add(await this.initUiLayout())
         .onOK(async () => {
           await this.addNewColumnAction();
         })
@@ -353,6 +355,7 @@ export class AddNewColumnDialog {
       );
       this.prepareForSeleniumTests();
     } else {
+      this.codeMirror = await this.initCodeMirror();
       const editButton = ui.button('Edit in dialog', () => {
         this.call.setParamValue('expression', this.codeMirror!.state.doc.toString());
         if (this.applyFormulaButton) this.applyFormulaButton.disabled = true;
@@ -393,7 +396,6 @@ export class AddNewColumnDialog {
       };
     }
 
-    this.codeMirror = await this.initCodeMirror();
     this.codeMirrorDiv.addEventListener('keydown', (e: KeyboardEvent) => {
       //do not close the dialog when autocompleting using Enter button
       if (e.code === 'Enter' && this.autocompleteEnter) {
