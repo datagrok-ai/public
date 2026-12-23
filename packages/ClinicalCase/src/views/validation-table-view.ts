@@ -4,13 +4,31 @@ import * as ui from 'datagrok-api/ui';
 import {ValidationResult, IssueDetail} from '../types/validation-result';
 import {awaitCheck} from '@datagrok-libraries/utils/src/test';
 import {studies} from '../utils/app-utils';
+import type {ClinicalStudy} from '../clinical-study';
 import {validationFixFunctions} from '../utils/validation-fix-utils';
 import {setupValidationErrorColumns, setupValidationErrorIndicators} from '../utils/views-validation-utils';
+
+function createValidationFailedPlaceholder(study: ClinicalStudy): HTMLElement {
+  const placeholder = ui.divV([], {style: {width: '100%', height: '100%'}});
+  const showFailure = () => placeholder.append(ui.divText(`Validation failed: ${study.validationError}`),
+    ui.button('Retry', async () => {
+      ui.empty(placeholder);
+      ui.setUpdateIndicator(placeholder, true, 'Validation in progress...');
+      await study.validate();
+      ui.setUpdateIndicator(placeholder, false);
+      if (study.validationError)
+        showFailure();
+      else
+        placeholder.append(ui.divText('Validation completed: reopen the Validation view to see the results'));
+    }));
+  showFailure();
+  return placeholder;
+}
 
 export function createValidationView(studyId: string): any {
   const study = studies[studyId];
   if (study.validationError)
-    return {placeholder: ui.divText(`Validation failed: ${study.validationError}`)};
+    return {placeholder: createValidationFailedPlaceholder(study)};
   if (!study.validated) {
     const placeholder = ui.div([], {style: {width: '100%', height: '100%'}});
     ui.setUpdateIndicator(placeholder, true, 'Validation in progress...');
