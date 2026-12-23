@@ -25,6 +25,9 @@ export class NglGlDocService extends NglGlServiceBase {
 
   private readonly hostDiv: HTMLDivElement;
 
+  /** The browser gave no WebGL context, tasks are dropped until {@link reset} */
+  private webGlUnavailable: boolean = false;
+
   constructor() {
     super(_package.logger);
 
@@ -42,12 +45,23 @@ export class NglGlDocService extends NglGlServiceBase {
   }
 
   public async reset(): Promise<void> {
-    if (!this.ngl) return;
-    this.ngl.dispose();
-    this.ngl = null;
-    $(this.nglDiv).empty();
-    this.nglDiv.remove();
+    if (this.ngl) {
+      // dispose() does not release the WebGL context, and browsers limit the number of live contexts
+      this.ngl.viewer.renderer.forceContextLoss();
+      this.ngl.dispose();
+      this.ngl = null;
+      $(this.nglDiv).empty();
+      this.nglDiv.remove();
+    }
+    this.webGlUnavailable = false;
     await super.reset();
+  }
+
+  override render(
+    consumerId: number | null, task: RenderTask<NglGlProps, NglGlAux>, key?: keyof any, tryCount: number = 0,
+  ): number {
+    if (this.webGlUnavailable) return consumerId ?? ++this.consumerCounter;
+    return super.render(consumerId, task, key, tryCount);
   }
 
   protected override async requestRender(
@@ -72,7 +86,16 @@ export class NglGlDocService extends NglGlServiceBase {
     if (!this.ngl) {
       // re-create ngl div and stage
       this.hostDiv.appendChild(this.nglDiv = ui.div([], 'd4-ngl-viewer'));
-      this.ngl = new ngl.Stage(this.nglDiv);
+      const stage = new ngl.Stage(this.nglDiv);
+      if (!stage.viewer.renderer) {
+        // NGL only logs 'could not initialize renderer', a stage without a renderer throws on any render or dispose
+        this.nglDiv.remove();
+        this.webGlUnavailable = true;
+        this._queue.length = 0;
+        for (const queuedKey of Reflect.ownKeys(this._queueDict)) delete this._queueDict[queuedKey];
+        throw new Error('WebGL is not available, could not create NGL stage.');
+      }
+      this.ngl = stage;
       await awaitNgl(this.ngl, logPrefix); // await NGL is ready
     } else {
       //
