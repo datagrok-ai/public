@@ -265,11 +265,14 @@ export class TimelinesViewer extends EChartViewer {
   }
 
   getColorMap(column: DG.Column) {
-    const rawData = column.getRawData();
-    return column.categories.reduce((colorMap, c, i) => {
-      colorMap[c] = DG.Color.toRgb(DG.Color.getRowColor(column, rawData.indexOf(i)));
-      return colorMap;
-    }, <Indexable>{});
+    const columnData = this.getColumnData(column);
+    const colorMap: Indexable = {};
+    for (let i = 0, n = column.length; i < n; i++) {
+      const category = this.getStrValue(columnData, i);
+      if (!Object.prototype.hasOwnProperty.call(colorMap, category))
+        colorMap[category] = DG.Color.toRgb(DG.Color.getRowColor(column, i));
+    }
+    return colorMap;
   }
 
   _testColumns() {
@@ -403,7 +406,7 @@ export class TimelinesViewer extends EChartViewer {
           },
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         };
@@ -454,7 +457,7 @@ export class TimelinesViewer extends EChartViewer {
           shape: rectShape,
           style: {
             fill: api.value!(5) ? this.selectionColor :
-              this.colorMap ? this.colorMap[isNaN(api.value!(3)) ? this.data[params.dataIndex!][3][0] : api.value!(3)] :
+              this.colorMap ? this.colorMap[this.data[params.dataIndex!][3][0]] :
                 this.defaultColor,
           },
         });
@@ -534,7 +537,7 @@ export class TimelinesViewer extends EChartViewer {
 
   getStrValue(columnData: ColumnData, idx: number): string {
     const {column, categories, data} = columnData;
-    return column.type === DG.COLUMN_TYPE.STRING ? categories![data[idx]] : column.getString(idx);
+    return categories ? categories[data[idx]] : column.getString(idx);
   }
 
   getSafeValue(columnData: ColumnData, idx: number): timePoint {
@@ -567,10 +570,8 @@ export class TimelinesViewer extends EChartViewer {
     this.data.length = 0;
     const tempObj: Indexable = {};
 
-    const colorCategories = this.columnData.colorColumnName?.categories;
-    const colorBuf = this.columnData.colorColumnName?.data;
-    const eventCategories = this.columnData.eventColumnName?.categories;
-    const eventBuf = this.columnData.eventColumnName?.data;
+    const colorData = this.columnData.colorColumnName;
+    const eventData = this.columnData.eventColumnName;
     const startColumn = this.columnData.startColumnName?.column;
     const endColumn = this.columnData.endColumnName?.column;
     const eventColumns = this.columnData.eventsColumnNames ? Object.keys(this.columnData.eventsColumnNames)
@@ -584,7 +585,7 @@ export class TimelinesViewer extends EChartViewer {
 
     for (const i of this.filter.getSelectedIndexes()) {
       const id = this.getStrValue(this.columnData.splitByColumnName!, i);
-      const color = this.colorColumnName ? colorCategories![colorBuf![i]] : this.defaultColor;
+      const color = this.colorColumnName ? this.getStrValue(colorData!, i) : this.defaultColor;
       let start = startColumn ? this.getSafeValue(this.columnData.startColumnName!, i) : null;
       let end = endColumn ? this.getSafeValue(this.columnData.endColumnName!, i) : null;
       if (start === end && end === null && (!this.eventsColumnNames || this.eventsColumnNames.length === 0)) continue;
@@ -608,7 +609,7 @@ export class TimelinesViewer extends EChartViewer {
           if (end == null)
             end = Math.max(this.getColumnMax(startColumn), this.getColumnMax(endColumn));
         }
-        const event = this.eventColumnName ? eventCategories![eventBuf![i]] : null;
+        const event = this.eventColumnName ? this.getStrValue(eventData!, i) : null;
         const key = `${id}-${event}-${start}-${end}`;
         if (key in tempObj) {
           tempObj[key][3].push(color);
