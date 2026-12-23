@@ -294,4 +294,21 @@ category('Pareto optimization', () => {
       tv.close();
     }
   }, {timeout: TIMEOUT});
+
+  test('Viewer: objectives of int and datetime columns next to a bigint column', async () => {
+    const df = DG.DataFrame.fromCsv(`int,date
+1,2020-01-05
+2,2020-01-04
+3,2020-01-03
+4,2020-01-02`);
+    df.columns.add(DG.Column.fromBigInt64Array('id', BigInt64Array.from({length: df.rowCount}, (_, i) => BigInt(i))));
+    const tv = grok.shell.addTableView(df);
+
+    try {
+      tv.addViewer('Pareto front');
+      await waitUntil(() => df.col(COL_NAME.OPT) !== null, 'Pareto optimality column is not added', CHECK_TIMEOUT);
+    } finally {
+      tv.close();
+    }
+  }, {timeout: TIMEOUT});
 });
