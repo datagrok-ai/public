@@ -1544,8 +1544,13 @@ export interface IDartApi {
   grok_Column_IsNone(c: any, i: Num): any;
   grok_Column_Min(c: any): any;
   grok_Column_Max(c: any): any;
+  grok_Column_Get_CategoriesLength(c: any): any;
   grok_Column_Categories(c: any): any;
   grok_Column_GetCategory(c: any, idx: Num): any;
+  grok_StringColumn_GetCategories(c: any): any;
+  grok_StringColumn_GetCategory(c: any, idx: Num): any;
+  grok_StringColumn_Get_CategoryCount(c: any): any;
+  grok_StringColumn_GetCategoryIndex(c: any, value: String): any;
   grok_Column_Remove_Tag(c: any, tag: String): any;
   grok_Column_Get_Tag(c: any, tag: String): any;
   grok_Column_Set_Tag(c: any, tag: String, value: String): any;

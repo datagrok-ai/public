@@ -25,6 +25,7 @@ import {Observable} from 'rxjs';
 import '../../../css/sankey-viewer.css';
 import {MessageHandler, RenderSignals, subscribeToColumnRemoval, unsubscribeAll} from '../../utils/utils';
 import {sankeyStatus} from './sankey-status';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 const MAX_CATEGORIES = 50;
 
@@ -135,7 +136,7 @@ export class SankeyViewer extends DG.JsViewer {
   }
 
   static isCategorical(col: DG.Column | null): col is DG.Column {
-    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && col.categories.length <= MAX_CATEGORIES;
+    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && categoryCount(col) <= MAX_CATEGORIES;
   }
 
   strColumnNames(): string[] {

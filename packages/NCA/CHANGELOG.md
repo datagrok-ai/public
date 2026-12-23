@@ -2,6 +2,9 @@
 
 ## v.next
 
+* **Fixed: an infusion duration taken from a column was ignored, so MRT and Vss were reported too high.** With *Infusion duration type = Column*, the analysis computed an IV infusion with no duration: mean residence time and Vss were missing the −T_inf/2 correction (half an hour of infusion made MRT 0.25 h too high), while AUC, clearance and t½ were unaffected. The headless pipeline already used the column, so a pipeline run and the same analysis opened in the app reported different MRT and Vss. **MRT and Vss of such an analysis change the next time it is opened; the earlier values were wrong.** An infusion duration entered as a single value was never affected.
+* **Fixed: an infusion analysis saved by a pipeline run reopened as a bolus.** The saved analysis recorded "no infusion duration" even when the run had computed with a duration column, so reopening it recomputed MRT and Vss without the correction and its review decisions no longer matched their settings.
+* Demo study 5 (rat IV infusion) now takes its infusion duration from the study's own duration column, as a scientist would, instead of the single value it was pinned to while the fix above was outstanding. Its reported values are unchanged; re-run `ncaSeedDemoStudies()` to refresh it.
 * Hub demo studies: five simulated studies of one discovery program (Series X, lead DGK-0007), installed with the new `ncaSeedDemoStudies()` function, which any user can run — **once per server, and again by the demo's owner or an administrator after every sci-comp update** (it re-creates out-of-date demo studies). See README, *Demo data → Demo studies*.
 * Studies and analyses are stored in the platform database (EMS). The analysed table is kept as a snapshot with each analysis.
 * Studies saved before this version are not carried over.
