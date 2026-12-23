@@ -265,7 +265,7 @@ export class TimelinesViewer extends EChartViewer {
     const colorMap: Indexable = {};
     for (let i = 0, n = column.length; i < n; i++) {
       const category = this.getStrValue(columnData, i);
-      if (!(category in colorMap))
+      if (!Object.prototype.hasOwnProperty.call(colorMap, category))
         colorMap[category] = DG.Color.toRgb(DG.Color.getRowColor(column, i));
     }
     return colorMap;

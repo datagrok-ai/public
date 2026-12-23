@@ -9,7 +9,7 @@
 * core#3099: Radar: Shows the "requires a minimum of 1 numerical column" message instead of erroring on every redraw when none of the selected columns is numerical
 * core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the shown rows of the category, and a click on a point selects its row
 * core#3136: Word cloud: Fixed the crash on a non-string word column with missing values; the viewer shows its column message instead
-* core#3135: Timelines: Fixed the crash when the color or event column is not a string column; their values are shown as text
+* core#3135: Timelines: Fixed the crash when the color or event column is not a string column; their values are shown as text. Test: "Timelines | Color map"
 
 ## 1.9.0 (2026-11-27)
 
