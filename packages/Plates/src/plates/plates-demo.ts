@@ -24,7 +24,7 @@ export function __createDummyPlateData(): Promise<void> {
   return demoPlatesSeeding;
 }
 
-/** The tables SetupPltsSchema grants on; a grant needs Share on the table. */
+/** Keep in sync with the grant loop of scripts/setup-plts-schema.js: a grant needs Share on the table. */
 const pltsSecuringTables = ['plate_type', 'property', 'template', 'plate'];
 
 async function canSetupPltsSchema(): Promise<boolean> {
@@ -35,7 +35,6 @@ async function canSetupPltsSchema(): Promise<boolean> {
 async function seedDemoPlateData() {
   await initPlates();
   if (plateTypes.length === 0) {
-    // The schema setup is an admin's one-time job: a user who cannot share the tables leaves it to them.
     if (!await canSetupPltsSchema())
       return;
     await grok.functions.call('Plates:SetupPltsSchema');
