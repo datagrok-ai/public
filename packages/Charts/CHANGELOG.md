@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2407: Chord, Sankey, Word cloud, Timelines: Read the category count without creating every distinct string
+* core#3133: Surface plot: Fixed the crash when an axis has long or multi-line category labels (molfiles); labels are cut to one short line
 * [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets
 * core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
 * core#3122: Globe: Fixed the crash on a latitude, longitude, magnitude or color column that is not a stored int or double one (big int, virtual, ...); the viewer picks only such columns and shows a message for others. Test: "Viewers: Globe | a latitude column other than a stored int or double one shows a message"
