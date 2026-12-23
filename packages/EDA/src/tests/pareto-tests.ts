@@ -281,4 +281,17 @@ category('Pareto optimization', () => {
     expect(removalsCount > 0, true, 'Pareto columns are not removed on detach');
     expect(df.columns.names().join(','), colNames.join(','), 'Pareto columns are left in the table');
   }, {timeout: TIMEOUT});
+
+  test('Viewer: table with a bigint column', async () => {
+    const df = grok.data.demo.demog(100);
+    df.columns.add(DG.Column.fromBigInt64Array('id', BigInt64Array.from({length: df.rowCount}, (_, i) => BigInt(i))));
+    const tv = grok.shell.addTableView(df);
+
+    try {
+      tv.addViewer('Pareto front');
+      await waitUntil(() => df.col(COL_NAME.OPT) !== null, 'Pareto optimality column is not added', CHECK_TIMEOUT);
+    } finally {
+      tv.close();
+    }
+  }, {timeout: TIMEOUT});
 });
