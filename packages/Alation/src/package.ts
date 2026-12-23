@@ -76,6 +76,9 @@ export function Alation(): void {
       else if (obj.datasource_id && obj.content)
         contextMenu.item('Run query', async () => await runQuery(obj));
     });
+  }).catch((e) => {
+    grok.shell.error(e instanceof Error ? e.message : `${e}`);
+    console.error(e);
   });
 
   progressIndicator.close();
