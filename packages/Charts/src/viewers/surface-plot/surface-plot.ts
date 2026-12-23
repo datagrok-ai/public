@@ -288,7 +288,6 @@ export class SurfacePlot extends EChartViewer {
   }
 }
 
-/** Longest category label drawn on an axis */
 const MAX_LABEL_LENGTH = 30;
 
 // echarts-gl draws labels into a fixed-size atlas: a long or multi-line one gets no coordinates

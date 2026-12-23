@@ -143,10 +143,14 @@ category('Viewers: Surface plot', () => {
   test('multi-line category labels are cut to one short line', async () => {
     // a table without columns makes the viewer skip drawing, which needs WebGL that headless CI lacks
     const viewer: any = await DG.DataFrame.create().plot.fromType('Surface plot', {});
-    const molfile = `\n  test\n\n${Array.from({length: 40}, (_, i) => `line ${i}`).join('\n')}\nM  END`;
-    const label: string = viewer.option.xAxis3D.axisLabel.formatter(molfile);
-    expect(label.includes('\n'), false);
-    expect(label.length <= 30, true);
+    try {
+      const molfile = `\n  test\n\n${Array.from({length: 40}, (_, i) => `line ${i}`).join('\n')}\nM  END`;
+      const label: string = viewer.option.xAxis3D.axisLabel.formatter(molfile);
+      expect(label.includes('\n'), false);
+      expect(label.length <= 30, true);
+    } finally {
+      viewer.close();
+    }
   });
 });
 
