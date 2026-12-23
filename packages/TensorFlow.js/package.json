@@ -13,7 +13,6 @@
     "directory": "packages/TensorFlow.js"
   },
   "dependencies": {
-    "@datagrok-libraries/utils": "workspace:^",
     "@tensorflow/tfjs": "^4.21.0",
     "cash-dom": "catalog:",
     "datagrok-api": "workspace:^",

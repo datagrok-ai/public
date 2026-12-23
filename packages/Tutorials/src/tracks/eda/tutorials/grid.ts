@@ -5,7 +5,6 @@ import $ from 'cash-dom';
 import {timer} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
-import {categoryIndex} from '@datagrok-libraries/utils/src/string-categories';
 
 
 export class GridTutorial extends Tutorial {
@@ -144,7 +143,7 @@ export class GridTutorial extends Tutorial {
       () => this.t!.selection.init((i) => this.t!.get('SEVERITY', i) === 'None'));
 
     await this.action(`Delete these rows (${noneSeverityRowCount})`, this.t!.onRowsRemoved.pipe(filter(() =>
-      this.t!.rowCount === (rowCount - noneSeverityRowCount) && categoryIndex(severityColumn, 'None') < 0)),
+      this.t!.rowCount === (rowCount - noneSeverityRowCount) && !severityColumn.categories.includes('None'))),
     () => $('div.d4-ribbon-item').has('i.svg-remove-selected-rows')[0] ?? null,
     'In the context panel on the right, you ' +
       'can find the list of actions for selected rows. One of them is "Delete Rows". Pick this option to refine ' +

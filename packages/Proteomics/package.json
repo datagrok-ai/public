@@ -16,7 +16,6 @@
     "@datagrok-libraries/statistics": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/u2": "workspace:^",
-    "@datagrok-libraries/utils": "workspace:^",
     "datagrok-api": "workspace:^",
     "dayjs": "catalog:",
     "rxjs": "catalog:"

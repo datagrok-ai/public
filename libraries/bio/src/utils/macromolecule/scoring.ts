@@ -5,7 +5,6 @@ import {ISeqSplitted} from '../../utils/macromolecule/types';
 import {splitAlignedSequences} from '../splitter';
 import {GAP_SYMBOL} from './consts';
 import {ISeqHelper} from '../seq-helper';
-import {categoryReader} from '@datagrok-libraries/utils/src/string-categories';
 
 export enum SCORE {
   IDENTITY = 'identity',
@@ -50,10 +49,9 @@ export function calculateIdentity(reference: ISeqSplitted, positionsDf: DG.DataF
   for (let posIdx = 0; posIdx < numPositions; ++posIdx) {
     const posCol = positionsDf.columns.byIndex(posIdx);
     positionCols[posIdx] = posCol.getRawData() as Uint32Array;
-    const posCategories = categoryReader(posCol);
-    positionEmptyCategories[posIdx] = posCategories.indexOf('');
+    positionEmptyCategories[posIdx] = posCol.categories.indexOf('');
     const refM = posIdx < reference.length ? reference.getOriginal(posIdx) : GAP_SYMBOL;
-    categoryIndexesTemplate[posIdx] = posCategories.indexOf(refM);
+    categoryIndexesTemplate[posIdx] = posCol.categories.indexOf(refM);
   }
 
   const identityScoresCol = DG.Column.float('Identity', positionsDf.rowCount);

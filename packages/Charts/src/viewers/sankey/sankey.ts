@@ -217,7 +217,7 @@ export class SankeyViewer extends DG.JsViewer {
     const missing = valueCol.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
     const colorCol = this.linkColorColumn();
     const colors = (colorCol?.getRawData() ?? null) as Int32Array | null;
-    const colorCount = colorCol ? categoryCount(colorCol) : 1;
+    const colorCount = colorCol?.categories.length ?? 1;
     const links = new Map<number, Link>();
     let negative = false;
     for (const row of this.filter.getSelectedIndexes()) {

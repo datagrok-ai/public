@@ -16,7 +16,6 @@ import {
 import {
   CONCLUSION_COL_NAME, CONCLUSION_HEADER_TOOLTIP, conclusionColumnPerRow, styleConclusionColumn,
 } from '../group-comparison/conclusion-column';
-import {categoryCount, categoryIndex, categoryOf} from '@datagrok-libraries/utils/src/string-categories';
 
 const FEATURE_TYPES = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT] as string[];
 const FACTOR_TYPES = [DG.COLUMN_TYPE.STRING, DG.COLUMN_TYPE.BOOL] as string[];
@@ -47,7 +46,7 @@ const METHOD_TOOLTIP = ui.markdown(
 
 /** Factorization bin count for a categorical column (upper bound on category codes). */
 function binCount(factor: DG.Column): number {
-  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : categoryCount(factor);
+  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : factor.categories.length;
 }
 
 /** Number of non-empty groups (distinct non-null values). */
@@ -71,14 +70,14 @@ const ALL_UNIQUE_MSG =
 function labelOf(factor: DG.Column, code: number): string {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return code === 1 ? 'true' : 'false';
-  return String(categoryOf(factor, code));
+  return String(factor.categories[code]);
 }
 
 /** Category code for a label. */
 function codeOf(factor: DG.Column, label: string): number {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return label === 'true' ? 1 : 0;
-  return categoryIndex(factor, label);
+  return factor.categories.indexOf(label);
 }
 
 /** Labels of the (present) groups, in category-code order. */

@@ -2,7 +2,6 @@
 
 ## v.next
 
-* core#2407: History: Counted the categories of the metadata columns without creating their strings; without `DG.StringColumn` (older platforms, virtual columns) as before
 * core#2988: Sensitivity analysis: Fixed "Cannot set properties of undefined (setting 'expanded')" on a click in the results grid of a function with scalar outputs only; the run's outputs are shown in the context panel
 
 ## 1.49.0 (2026-12-15)

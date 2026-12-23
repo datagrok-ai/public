@@ -40,11 +40,6 @@ export function categoryReader(col: DG.Column): CategoryReader {
   };
 }
 
-/** Category [i] of [col], as `col.categories[i]`. */
-export function categoryOf(col: DG.Column, i: number): string {
-  return categoryReader(col).get(i);
-}
-
 /** The number of [col]'s categories, as `col.categories.length`. */
 export function categoryCount(col: DG.Column): number {
   return categoryReader(col).count;

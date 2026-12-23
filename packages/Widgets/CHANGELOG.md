@@ -2,4 +2,4 @@
 
 ## v.next
 
-* core#2407: Radio button filter: Read each listed category without creating the others
+* core#2407: Radio button filter: Read the column's categories once, not on every loop pass

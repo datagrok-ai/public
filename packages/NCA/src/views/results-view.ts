@@ -58,7 +58,6 @@ import type {
 import {richTipEl} from './rich-tooltip';
 import type {RichTipSpec} from './rich-tooltip';
 import {STATUS_ACCEPTED, STATUS_FLAGGED, STATUS_NOT_ESTIMATED} from './status-palette';
-import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 /** ARGB integers (Datagrok colour format — alpha-first 32-bit). Pastel-tier
  *  background colours; default text on every tier gives high readability.
@@ -3237,7 +3236,7 @@ function fixedHeaderOf(d: FixedGridSpec[string], col: DG.Column): string {
 function hideRouteUnlessVarying(grid: DG.Grid): void {
   const col = grid.dataFrame?.col('ROUTE') ?? null;
   const gc = grid.columns.byName('ROUTE');
-  if (col !== null && gc !== null) gc.visible = categoryCount(col) > 1;
+  if (col !== null && gc !== null) gc.visible = col.categories.length > 1;
 }
 
 /** Friendly headers + tooltips for the "Dose Proportionality" verdict grid. */

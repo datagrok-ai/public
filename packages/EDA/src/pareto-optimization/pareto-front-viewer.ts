@@ -5,7 +5,7 @@ import {AUTO_LABELS_SELECTION, AUTO_AXES_SELECTION, SCATTER_ROW_LIM, SIZE, COL_N
   NumericArray, LABEL, DIFFERENCE} from './defs';
 import {getParetoMask} from './pareto-computations';
 import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
-import {categoryCount, categoryIndex, categoryReader} from '@datagrok-libraries/utils/src/string-categories';
+import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
 export class ParetoFrontViewer extends DG.JsViewer {
   private title: string;
@@ -185,7 +185,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
         const newRaw = colOpt.getRawData();
 
         const prevRaw = resCol.getRawData();
-        const prevCats = categoryReader(resCol);
+        const prevCats = resCol.categories;
         const indeces = newCats.map((cat) => prevCats.indexOf(cat));
 
         for (let k = 0; k < this.rowCount; ++k)
@@ -217,7 +217,8 @@ export class ParetoFrontViewer extends DG.JsViewer {
 
       if (resCol != null) {
         const prevRaw = resCol.getRawData();
-        const index = categoryIndex(resCol, LABEL.NON_OPT as string);
+        const prevCats = resCol.categories;
+        const index = prevCats.indexOf(LABEL.NON_OPT as string);
 
         for (let k = 0; k < this.rowCount; ++k)
           prevRaw[k] = index;

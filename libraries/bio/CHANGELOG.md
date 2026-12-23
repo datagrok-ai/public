@@ -2,7 +2,6 @@
 
 ## v.next
 
-* core#2407: `calculateIdentity` looked up the reference monomer and the gap in each position column without creating every category; without `DG.StringColumn` (older platforms, virtual columns) as before
 * core#2671: `trees/phylocanvas.ts`: `parseNewick` throws an 'Invalid Newick' error for a ',' or ')' outside of any '(' instead of dereferencing an empty ancestors stack
 * core#991: Renderer backs: `getGridCellColTemp` destroys and drops a back built for another column, as when a query refresh re-binds the grid column to the new table, so hovering no longer throws 'Invalid argument (index): null'
 * core#991: MonomerPlacer: a back destroyed during `init()` no longer subscribes to monomer library and highlight events
