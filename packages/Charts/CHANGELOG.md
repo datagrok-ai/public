@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2987: Timelines: Fixed the crash on a bigint column: defaults skip it, and choosing one as a column shows an error
 * core#2407: Chord, Sankey, Word cloud, Timelines: Read the category count without creating every distinct string
 * core#3133: Surface plot: Fixed the crash when an axis has long or multi-line category labels (molfiles); labels are cut to one short line
 * [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets

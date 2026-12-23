@@ -17,6 +17,10 @@ import {ERROR_CLASS, subscribeToColumnRemoval} from '../../utils/utils';
 import {timelinesStatus} from './timelines-status';
 import {categoryCount} from '@datagrok-libraries/utils/src/string-categories';
 
+/** Column types `getColumnData` can read: bigint, object and byte array columns have no raw data. */
+const RAW_DATA_TYPES: string[] = [DG.COLUMN_TYPE.STRING, DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT,
+  DG.COLUMN_TYPE.QNUM, DG.COLUMN_TYPE.DATE_TIME, DG.COLUMN_TYPE.BOOL];
+
 export class TimelinesViewer extends EChartViewer {
   splitByColumnName: string;
   startColumnName: string;
@@ -198,7 +202,7 @@ export class TimelinesViewer extends EChartViewer {
     } else if (property.name.endsWith('ColumnName') || property.name.endsWith('ColumnNames')) {
       if (property.get(this)) {
         const columnData = this.updateColumnData(property);
-        if (property.name === 'colorColumnName') {
+        if (property.name === 'colorColumnName' && columnData) {
           this.colorMap = this.getColorMap(columnData!.column);
           this.legendHelper.update(columnData!.column);
           this.switchLegendVisibility(this.legendVisibility);
@@ -222,7 +226,7 @@ export class TimelinesViewer extends EChartViewer {
       this.pickDateFormat();
     } else if (property.name === 'dateFormat')
       this.pickDateFormat();
-    else if (property.name === 'legendVisibility' && this.colorColumnName)
+    else if (property.name === 'legendVisibility' && this.columnData.colorColumnName)
       this.switchLegendVisibility(property.get(this));
 
     this.render();
@@ -280,10 +284,10 @@ export class TimelinesViewer extends EChartViewer {
   }
 
   defaultColumnNames(): {[prop: string]: string | undefined} {
-    const columns = this.dataFrame.columns.toList();
+    const columns = this.dataFrame.columns.toList().filter((col) => RAW_DATA_TYPES.includes(col.type));
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
       .sort((a, b) => categoryCount(a) - categoryCount(b));
-    const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
+    const numColumns = columns.filter((col) => col.isNumerical).sort((a, b) => a.stats.avg - b.stats.avg);
     const numericalTypes = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.COLUMN_TYPE.DATE_TIME];
 
     return {
@@ -327,7 +331,7 @@ export class TimelinesViewer extends EChartViewer {
       this.columnData['eventsColumnNames'] = {};
       for (const columnName of this.eventsColumnNames) {
         const column = this.dataFrame.col(columnName);
-        if (column == null)
+        if (column == null || !RAW_DATA_TYPES.includes(column.type))
           continue;
         this.columnData['eventsColumnNames'][columnName] = this.getColumnData(column);
       }
@@ -478,6 +482,18 @@ export class TimelinesViewer extends EChartViewer {
     return null;
   }
 
+  /** Returns the error for a chosen column the viewer cannot read (see {@link RAW_DATA_TYPES}), or null. */
+  unsupportedColumnError(): string | null {
+    const names = [this.splitByColumnName, this.startColumnName, this.endColumnName, this.colorColumnName,
+      this.eventColumnName, ...(this.eventsColumnNames ?? [])];
+    for (const name of names) {
+      const column = name ? this.dataFrame?.col(name) : null;
+      if (column != null && !RAW_DATA_TYPES.includes(column.type))
+        return `The Timelines viewer does not support ${column.type} columns: ${column.name}.`;
+    }
+    return null;
+  }
+
   getColumnData(column: DG.Column): ColumnData {
     return {
       column,
@@ -493,12 +509,15 @@ export class TimelinesViewer extends EChartViewer {
         const column = this.dataFrame.col(columnName);
         if (column == null)
           return null;
-        this.columnData[prop.name][columnName] = this.getColumnData(column);
+        if (RAW_DATA_TYPES.includes(column.type))
+          this.columnData[prop.name][columnName] = this.getColumnData(column);
       }
     } else {
       const column = this.dataFrame.col(prop.get(this));
       if (column == null)
         return null;
+      if (!RAW_DATA_TYPES.includes(column.type))
+        return this.columnData[prop.name] = null;
       this.columnData[prop.name] = this.getColumnData(column);
     }
     return this.columnData[prop.name];
@@ -696,6 +715,11 @@ export class TimelinesViewer extends EChartViewer {
   }
 
   private draw(): void {
+    const unsupported = this.unsupportedColumnError();
+    if (unsupported) {
+      this.showErrorMessage(unsupported);
+      return;
+    }
     this.updateContainers();
     if (!this.splitByColumnName || ((!this.startColumnName && !this.endColumnName) &&
         (!this.eventsColumnNames || this.eventsColumnNames.length === 0))) {
