@@ -1,5 +1,9 @@
 # Alation changelog
 
+## v.next
+
+* core#3134: Alation app shows a clear error when package credentials are not set
+
 ## 1.4.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
