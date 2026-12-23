@@ -574,8 +574,9 @@ async function openFse(v: DG.View, functionCode: string) {
   const initialCode = myCM.getDoc().getValue();
 
   paramsGrid.onCellValueEdited.subscribe((editedCell) => {
-    const rowIndex = functionParamsCopy.findIndex((param) => param.name === (editedCell.tableRow as any)['Name']);
-    if (rowIndex) {
+    // Rows follow functionParamsCopy order; the Name cell may have just been edited, so match by index
+    const rowIndex = editedCell.tableRowIndex ?? -1;
+    if (rowIndex >= 0 && rowIndex < functionParamsCopy.length) {
       (functionParamsCopy[rowIndex] as any)
         [functionParamsMapping[editedCell.cell.column.name as keyof typeof functionParamsMapping]] = editedCell.cell.value || undefined;
       functionParamsCopy[rowIndex].options

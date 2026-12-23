@@ -61,6 +61,34 @@ count = table.shape[0] * table.shape[1]`);
     expect(allTabsExist, true);
   }, {owner:'oserhiienko@datagrok.ai'});
 
+  test('edit first parameter in grid', async () => {
+    const v = DG.ScriptView.create(script);
+    grok.shell.addView(v);
+    await waitUntil(() => grok.shell.v != null, '', 2000);
+    let fseButton: HTMLElement;
+    await waitUntil(() => {
+      fseButton = grok.shell.v.getRibbonPanels().flat().find(
+        (elem) => !!elem.querySelector('.fa-magic'),
+      )?.lastChild as HTMLElement;
+      return !!fseButton;
+    }, 'Failed: FSE button does not exist', 2000);
+    fseButton.click();
+    await waitUntil(() => !!grok.shell.v.root.querySelector('[name="PARAMETERS"]'),
+      'FSE button did not open view', 2000);
+    const root = grok.shell.v.root;
+    // The parameters grid sits in an inactive tab, so it is not in the DOM yet; take the newest one
+    const findGrid = () => DG.Widget.getAll().filter((w) => w instanceof DG.Grid &&
+      w.dataFrame.columns.contains('Name') && w.dataFrame.columns.contains('+')).pop() as DG.Grid | undefined;
+    await waitUntil(() => findGrid() != null, 'Parameters grid not found', 3000);
+    const grid = findGrid()!;
+    grid.cell('Description', 0).setValue('Input table', true);
+    grid.cell('Name', 0).setValue('tbl', true);
+    const previewCode = () => Array.from(root.querySelectorAll('.CodeMirror'))
+      .map((el) => (el as any).CodeMirror?.getValue() ?? '').join('\n');
+    await waitUntil(() => previewCode().includes('#input: dataframe tbl [Input table]'),
+      'Edits of the first parameter are not applied', 3000);
+  }, {owner:'oserhiienko@datagrok.ai'});
+
   test('close', async () => {
     const v = DG.ScriptView.create(script);
     grok.shell.addView(v);
