@@ -8,20 +8,19 @@ import {validationFixFunctions} from '../utils/validation-fix-utils';
 import {setupValidationErrorColumns, setupValidationErrorIndicators} from '../utils/views-validation-utils';
 
 export function createValidationView(studyId: string): any {
-  if (!studies[studyId].validated) {
-    grok.shell.warning('Validation in progress...');
-    studies[studyId].validationCompleted.subscribe(() => {
-      grok.shell.info(`Validation for study ${studyId} completed`);
-    });
-    return;
+  const study = studies[studyId];
+  if (study.validationError)
+    return {placeholder: ui.divText(`Validation failed: ${study.validationError}`)};
+  if (!study.validated) {
+    const placeholder = ui.div([], {style: {width: '100%', height: '100%'}});
+    ui.setUpdateIndicator(placeholder, true, 'Validation in progress...');
+    return {placeholder};
   }
 
-  const validationResults: ValidationResult = studies[studyId].validationResults;
+  const validationResults: ValidationResult = study.validationResults;
 
-  if (!validationResults) {
-    grok.shell.error('No validation results available');
-    return;
-  }
+  if (!validationResults)
+    return {placeholder: ui.divText('No validation results available')};
   const issueDetailsDf = DG.DataFrame.fromObjects(validationResults.Issue_Details);
   const issueSummaryDf = DG.DataFrame.fromObjects(validationResults.Issue_Summary);
 

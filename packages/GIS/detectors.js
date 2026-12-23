@@ -172,8 +172,10 @@ class GisPackageDetectors extends DG.Package {
     let estCoeff = 0; //coefficient of estimation [0-100] the more value - the more probability
     const colName = col.name.toLowerCase();
 
-    if (colName.includes('address') || colName.includes('street') || colName.includes('location'))
-      estCoeff += 40;
+    // without the name the values alone never reach the threshold (they add up to less than 75)
+    if (!colName.includes('address') && !colName.includes('street') && !colName.includes('location'))
+      return null;
+    estCoeff += 40;
 
     //Address patterns
     const addressPatterns = new Map([
@@ -183,17 +185,22 @@ class GisPackageDetectors extends DG.Package {
       ['road', /[rd.|road]/i],
     ]);
 
-    const samplesNum = Math.min(col.categories.length, 50);
-    const caseWeight = 75 / (samplesNum + 1);
-    for (let i = 0; i < samplesNum; i++) {
-      if (col.categories[i].length < 6) {
+    // not col.categories: it creates every string of the column
+    const samples = [];
+    DG.Detector.sampleCategories(col, (s) => {
+      samples.push(s);
+      return true;
+    }, 1, 50, 1, 0);
+    const caseWeight = 75 / (samples.length + 1);
+    for (const sample of samples) {
+      if (sample.length < 6) {
         estCoeff -= caseWeight * 2;
         continue;
       }
 
       const oldValue = estCoeff;
       for (const value of addressPatterns.values()) {
-        if ((col.categories[i].match(value) !== null)) {
+        if (sample.match(value) !== null) {
           colSemType = SEMTYPEGIS.GISADDRESS;
           estCoeff += caseWeight;
           break;
