@@ -37,17 +37,25 @@ export class FastaFileHandler {
   private parseColumns() {
     const regex = /^>(.*)$/gm; // match 'description' lines starting with >
 
+    // text before the first header (all of a file with no header) is a sequence with an empty description
+    let description: string | null = null;
     let startOfSequence = 0;
+    const addRecord = (endOfSequence: number) => {
+      const sequence = this.parseMacromolecule(startOfSequence, endOfSequence);
+      if (description === null && !sequence)
+        return; // nothing but whitespace before the first header, or an empty file
+      this._descriptionsArray.push(description ?? '');
+      this._sequencesArray.push(sequence);
+    };
+
     let match; // match.index is the beginning of the matched line
     while (match = regex.exec(this._fileContent)) {
-      const description = this._fileContent.substring(match.index + 1, regex.lastIndex);
-      this._descriptionsArray.push(description);
-      if (startOfSequence !== 0)
-        this._sequencesArray.push(this.parseMacromolecule(startOfSequence, match.index));
+      addRecord(match.index);
+      description = this._fileContent.substring(match.index + 1, regex.lastIndex);
       startOfSequence = regex.lastIndex + 1;
     }
     // the last sequence runs to the end of the text, with or without a final newline (whitespace is dropped anyway)
-    this._sequencesArray.push(this.parseMacromolecule(startOfSequence, this._fileContent.length));
+    addRecord(this._fileContent.length);
 
     // this._columnsParsed = true;
   }
