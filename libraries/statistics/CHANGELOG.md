@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3223: Compute functions dialog: picking a function in single-select mode (MPO calculator) no longer throws "Cannot fire new event" or leaves no function selected
 * Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
 
