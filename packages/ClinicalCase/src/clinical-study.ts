@@ -213,24 +213,26 @@ export class ClinicalStudy {
   }
 
   async validate(): Promise<void> {
-    let validationResStr = '';
+    const resultsPath = `System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`;
     this.validationError = null;
     try {
-      if (await grok.dapi.files
-        .exists(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`)) {
-        validationResStr = await grok.dapi.files
-          // eslint-disable-next-line max-len
-          .readAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`);
+      if (await grok.dapi.files.exists(resultsPath)) {
+        const cachedResStr = await grok.dapi.files.readAsText(resultsPath);
+        try {
+          this.validationResults = JSON.parse(cachedResStr) as ValidationResult;
+        } catch (e) {
+          // a corrupt cache would fail every retry: remove it so the next run validates again
+          await grok.dapi.files.delete(resultsPath).catch(console.error);
+          throw e;
+        }
       } else {
-        validationResStr = await funcs.runCoreValidate(
+        const validationResStr = await funcs.runCoreValidate(
           this.config.standard === CDISC_STANDARD.SEND ? 'sendig' : 'sdtmig',
           `ClinicalCase/${this.config.standard!}/${this.studyId}`, '3.1', 'json', undefined);
-        grok.dapi.files
-          // eslint-disable-next-line max-len
-          .writeAsText(`System:AppData/ClinicalCase/${this.config.standard!}/${this.studyId}/validation_results.json`,
-            validationResStr).catch(console.error);
+        // parse before caching, so that an unparsable result is not cached
+        this.validationResults = JSON.parse(validationResStr) as ValidationResult;
+        await grok.dapi.files.writeAsText(resultsPath, validationResStr).catch(console.error);
       }
-      this.validationResults = JSON.parse(validationResStr) as ValidationResult;
     } catch (e: any) {
       this.validationError = e?.message ?? String(e);
       console.error(e);
