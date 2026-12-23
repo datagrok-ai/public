@@ -68,7 +68,7 @@ New classes must follow the convention for the area:
 See `core/docs/platform/TESTING.md` for the full guide. Key rules:
 
 - **Real server/DB, not mocks.** Prefer real server/DB calls over mocks. Never mock `grok.dapi.*`, the HTTP layer, or the database in integration tests.
-- **New public JS API surface MUST have both** an `ApiTests` integration test (`public/packages/ApiTests/`) and an `ApiSamples` entry (`public/packages/ApiSamples/scripts/`).
+- **A new public JS API member ships with** an `ApiTests` test (`public/packages/ApiTests/`) and, if it represents a new feature or important option, an `ApiSamples` sample (`public/packages/ApiSamples/scripts/`): `public/js-api/CONVENTIONS.md`, section 6.
 - **Always clean up server-side state** created during tests (`tearDownAll` / `finally`).
 - Use `/grok-add-api-coverage` to scaffold the JS API test + sample.
 
@@ -92,9 +92,7 @@ Format:
 
 - One bullet per logical change, flat list (no subsections).
 - Start with the GitHub issue if available: `[public#NNN](https://github.com/datagrok-ai/public/issues/NNN):` for a `public` issue, `core#NNN:` (no link, `core` is private) for a `core` one.
-- Use past-tense verbs: Added, Fixed, Improved, Introduced, Implemented.
 - Skip trivial changes (typos, formatting, dependency bumps).
-- When the plugin is published, `/plugin-changelog` converts `v.next` to a versioned entry.
 
 ## 8. Cross-platform safety (Windows & Unix)
 
