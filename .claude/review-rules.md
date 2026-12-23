@@ -1,19 +1,19 @@
 # Review rules
 
-Facts a reviewer checks in a change to this repo and no tool checks. A broken rule is a note that quotes the rule.
+What a reviewer checks in this repo that no tool checks. A broken rule becomes a note that quotes it.
 
 ## Security
 
-- JS/TS plugins do not call raw `fetch(` against Datagrok server URLs: `grok.dapi.*` for server calls, `grok.dapi.fetchProxy()` for external URLs.
-- Do not set `innerHTML` with user data: use `ui.divText()` or `textContent`.
+- Do not call raw `fetch(` on Datagrok server URLs. Use `grok.dapi.*` for the server and `grok.dapi.fetchProxy()` for external URLs.
+- Do not put user data into `innerHTML`. Use `ui.divText()` or `textContent`.
 
 ## Other
 
-- Files ending in `.g.ts` or `.api.g.ts` are generated (`grok api`, `grok build`): they change through the generator, never by hand.
-- A library generated from another changes in the same commit (the pairs are in `CLAUDE.md`, "Libraries").
-- A new public JS API member ships with an `ApiTests` test and, if it represents a new feature or important option, an `ApiSamples` sample linked from its JSDoc; its shape and name follow `js-api/CONVENTIONS.md`.
-- A sizable feature or bug fix to a plugin has a one-line entry under `## v.next` in that plugin's `CHANGELOG.md`, and the entry says what the change does; a `core` issue is written `core#NNN:` with no link (`.claude/rules/code-style.md`, section 7).
-- Tests wait for the event or state, never a fixed wait (`delay(...)`, a `setTimeout` sleep): `waitUntil`, `waitUntilAsync` and `settled(viewer)` from `@datagrok-libraries/test`, not a new `awaitCheck` (it checks late and gives up after 500 ms).
-- Never mock `grok.dapi.*`, the HTTP layer, or the database in integration tests.
-- Always clean up server-side state created during tests (`after` / `finally`).
-- A published package carries `"repository": {"type": "git", "url": "https://github.com/datagrok-ai/public.git"}`; a new package's first version is published by hand (`.github/NPM_TRUSTED_PUBLISHING.md`).
+- Do not edit generated files (`.g.ts`, `.api.g.ts`) by hand. Run `grok api` or `grok build`.
+- When a library is generated from another, change both in the same commit. The pairs are in `CLAUDE.md`, "Libraries".
+- A new public JS API member needs an `ApiTests` test. It also needs an `ApiSamples` sample, linked from its JSDoc, when it is a new feature or an important option. Naming and shape follow `js-api/CONVENTIONS.md`.
+- A plugin feature or bug fix needs one line under `## v.next` in the plugin's `CHANGELOG.md`, and the line says what the change does. Write a `core` issue as `core#NNN:` with no link (`.claude/rules/code-style.md`, section 7).
+- Tests do not wait a fixed time (`delay(...)`, a `setTimeout` sleep). Wait for the event or state with `waitUntil`, `waitUntilAsync` or `settled(viewer)` from `@datagrok-libraries/test`. Do not add new `awaitCheck` calls: it checks late and gives up after 500 ms.
+- Do not mock `grok.dapi.*`, the HTTP layer or the database in integration tests.
+- Delete the server-side state a test creates (`after` or `finally`).
+- A published package has `"repository": {"type": "git", "url": "https://github.com/datagrok-ai/public.git"}` in `package.json`. The first version of a new package is published by hand (`.github/NPM_TRUSTED_PUBLISHING.md`).

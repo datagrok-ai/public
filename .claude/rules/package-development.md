@@ -45,8 +45,8 @@ PackageName/
 
 ## Externals
 
-`datagrok-api/*` and the libraries in `build-config/platform-deps.json` (`rxjs`, `dayjs`, `cash-dom`, `wu`,
-`openchemlib`, ...) are provided by the platform at runtime; the shared build config keeps them out of the bundle.
+The platform provides `datagrok-api/*` and the libraries in `build-config/platform-deps.json` (`rxjs`, `dayjs`,
+`cash-dom`, `wu`, `openchemlib` and others) at runtime. The shared build config keeps them out of the bundle.
 
 ## Key API Imports
 

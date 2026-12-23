@@ -68,7 +68,7 @@ New classes must follow the convention for the area:
 See `core/docs/platform/TESTING.md` for the full guide. Key rules:
 
 - **Real server/DB, not mocks.** Prefer real server/DB calls over mocks. Never mock `grok.dapi.*`, the HTTP layer, or the database in integration tests.
-- **A new public JS API member ships with** an `ApiTests` test (`public/packages/ApiTests/`) and, if it represents a new feature or important option, an `ApiSamples` sample (`public/packages/ApiSamples/scripts/`): `public/js-api/CONVENTIONS.md`, section 6.
+- **A new public JS API member needs** an `ApiTests` test (`public/packages/ApiTests/`). Add an `ApiSamples` sample (`public/packages/ApiSamples/scripts/`) too when it is a new feature or an important option. See `public/js-api/CONVENTIONS.md`, section 6.
 - **Always clean up server-side state** created during tests (`tearDownAll` / `finally`).
 - Use `/grok-add-api-coverage` to scaffold the JS API test + sample.
 

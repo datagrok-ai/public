@@ -6,8 +6,8 @@ paths:
 
 ## Function Registration Pattern
 
-Functions are declared with `@grok.decorators.*` on static methods of `PackageFunctions` in `src/package.ts`, or with
-metadata comments, which is also the form the build writes to `package.g.ts`:
+Declare functions with `@grok.decorators.*` on static methods of `PackageFunctions` in `src/package.ts`. Older packages
+use metadata comments instead, and the build writes that same form to `package.g.ts`:
 
 ```typescript
 //name: myFunction
@@ -22,7 +22,7 @@ export function myFunction(df: DG.DataFrame, col: DG.Column, name?: string): DG.
 }
 ```
 
-`grok build` generates `package.g.ts` from the decorators, `grok api` generates `package-api.ts`. `grok check` validates them.
+`grok build` generates `package.g.ts` from the decorators. `grok api` generates `package-api.ts`. `grok check` validates both.
 
 ## Function Roles
 

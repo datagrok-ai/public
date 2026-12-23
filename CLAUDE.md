@@ -99,13 +99,16 @@ are read-only Jira history; leave them as they are.
 |---|---|---|
 | Commit header (max 70 chars) | `#4256: Scope: what was done` | `Scope: what was done`, body `Refs datagrok-ai/core#707` |
 | Branch | `claude/public-4256` | `claude/core-707` (same name in both repos) |
-| PR body, Issue line | `#4256` | `datagrok-ai/core#707` |
+| PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
 | Changelog bullet | `.claude/rules/code-style.md`, section 7 | the same |
 
-A PR body fills the fields of the organization's pull request template: `**Summary:**`, `**Issue:**` (`#N`, or
-`datagrok-ai/<repo>#N` for an issue in another repo; no closing keyword, the issue goes to QA after the merge),
-`**Tested:**`, and `**Goes with:**` / `**Risk:**` when they apply.
-`gh pr create --body` does not insert the template.
+Write a PR description with these lines (`gh pr create --body` does not add the template for you):
+
+- `**Summary:**` what changed and why
+- `**Issue:**` `Closes #N`, `Closes datagrok-ai/<repo>#N` for another repo, or `none`
+- `**Tested:**` what you ran or added
+- `**Goes with:**` the related PR in another repo, if there is one
+- `**Risk:**` what could go wrong and how to roll back, if it matters
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
