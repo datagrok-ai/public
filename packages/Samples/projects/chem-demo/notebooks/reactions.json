@@ -1475,7 +1475,7 @@
       "columns": [
         {
           "tableInfo": {
-            "id": "7b910ee0-3260-11e9-a4cd-29d579a2f389",
+            "id": "7b910ee0-3260-11e9-a4cd-29d579b2f389",
             "metaParams": {}
           },
           "name": "zinc",
@@ -1486,7 +1486,7 @@
         },
         {
           "tableInfo": {
-            "id": "7b910ee0-3260-11e9-a4cd-29d579a2f389",
+            "id": "7b910ee0-3260-11e9-a4cd-29d579b2f389",
             "metaParams": {}
           },
           "name": "smiles",
@@ -1499,7 +1499,7 @@
       "fileInfo": {
         "metaParams": {}
       },
-      "id": "7b910ee0-3260-11e9-a4cd-29d579a2f389",
+      "id": "7b910ee0-3260-11e9-a4cd-29d579b2f389",
       "name": "99_p0_ph7",
       "friendlyName": "99_p0_ph7",
       "author": {
