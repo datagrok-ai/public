@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {AUTO_LABELS_SELECTION, AUTO_AXES_SELECTION, SCATTER_ROW_LIM, SIZE, COL_NAME, OPT_TYPE,
-  NumericArray, LABEL, DIFFERENCE} from './defs';
+  NumericArray, LABEL, DIFFERENCE, SUPPORTED_NUM_COL_TYPES} from './defs';
 import {getParetoMask} from './pareto-computations';
 import {getMissingValsIndices} from '../missing-values-imputation/knn-imputer';
 
@@ -125,8 +125,9 @@ export class ParetoFrontViewer extends DG.JsViewer {
     const cols = this.dataFrame.columns;
     const colList = cols.toList();
 
-    // Extract numerical columns: empty columns are skipped
-    this.numCols = colList.filter((col) => col.isNumerical && (col.stats.missingValueCount < this.rowCount));
+    // Extract numerical columns of the supported types: empty columns are skipped
+    this.numCols = colList.filter((col) => SUPPORTED_NUM_COL_TYPES.includes(col.type) &&
+      (col.stats.missingValueCount < this.rowCount));
     this.numColNames = this.numCols.map((col) => col.name);
     this.numColsCount = this.numCols.length;
 

@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3129: Pareto front: Fixed failing to open on a table with a bigint column: bigint columns are skipped
 * core#533: Reduce Dimensionality, MCL, DBSCAN: Plot into the view of the table run on, also when its name is empty or shared with another open table (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `Sequence column removed after a cliff click` (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `View closed after a cliff click` (the fix is in the ml library)

@@ -1,5 +1,7 @@
 // Pareto front constants & definitions
 
+import * as DG from 'datagrok-api/dg';
+
 export enum OPT_TYPE {
   MIN = 'minimize',
   MAX = 'maximize',
@@ -16,6 +18,9 @@ export type NumericFeature = {
 };
 
 export type NumericArray = Float32Array | Float64Array | Int32Array | Uint32Array;
+
+/** Numeric column types the Pareto front is computed for (bigint is not supported) */
+export const SUPPORTED_NUM_COL_TYPES = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.COLUMN_TYPE.QNUM] as string[];
 
 export const DIFFERENCE = 2;
 export enum RATIO {
