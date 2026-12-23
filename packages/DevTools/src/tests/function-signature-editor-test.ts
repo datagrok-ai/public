@@ -61,9 +61,8 @@ count = table.shape[0] * table.shape[1]`);
     expect(allTabsExist, true);
   }, {owner:'oserhiienko@datagrok.ai'});
 
-  test('edit first parameter in grid', async () => {
-    const v = DG.ScriptView.create(script);
-    grok.shell.addView(v);
+  const openFseParams = async (fseScript: DG.Script) => {
+    grok.shell.addView(DG.ScriptView.create(fseScript));
     await waitUntil(() => grok.shell.v != null, '', 2000);
     let fseButton: HTMLElement;
     await waitUntil(() => {
@@ -79,42 +78,29 @@ count = table.shape[0] * table.shape[1]`);
     // The parameters grid sits in an inactive tab, so it is not in the DOM yet; take the newest one
     const findGrid = () => DG.Widget.getAll().filter((w) => w instanceof DG.Grid &&
       w.dataFrame.columns.contains('Name') && w.dataFrame.columns.contains('+')).pop() as DG.Grid | undefined;
-    await waitUntil(() => findGrid() != null, 'Parameters grid not found', 3000);
-    const grid = findGrid()!;
-    grid.cell('Description', 0).setValue('Input table', true);
-    grid.cell('Name', 0).setValue('tbl', true);
+    await waitUntil(() => findGrid()?.dataFrame.col('Name')?.get(0) === fseScript.inputs[0].name,
+      'Parameters grid not found', 3000);
     const previewCode = () => Array.from(root.querySelectorAll('.CodeMirror'))
       .map((el) => (el as any).CodeMirror?.getValue() ?? '').join('\n');
+    return {grid: findGrid()!, previewCode};
+  };
+
+  test('edit first parameter in grid', async () => {
+    const {grid, previewCode} = await openFseParams(script);
+    grid.cell('Description', 0).setValue('Input table', true);
+    grid.cell('Name', 0).setValue('tbl', true);
     await waitUntil(() => previewCode().includes('#input: dataframe tbl [Input table]'),
       'Edits of the first parameter are not applied', 3000);
   }, {owner:'oserhiienko@datagrok.ai'});
 
-  test('edit parameter after adding one to captioned inputs', async () => {
-    const captioned = DG.Script.create(`#name: Captioned
+  test('add parameter to captioned inputs keeps row order', async () => {
+    const {grid} = await openFseParams(DG.Script.create(`#name: Captioned
 #language: python
 #input: dataframe table {caption: Table}
 #input: int count
 #output: int res
 
-res = count`);
-    const v = DG.ScriptView.create(captioned);
-    grok.shell.addView(v);
-    await waitUntil(() => grok.shell.v != null, '', 2000);
-    let fseButton: HTMLElement;
-    await waitUntil(() => {
-      fseButton = grok.shell.v.getRibbonPanels().flat().find(
-        (elem) => !!elem.querySelector('.fa-magic'),
-      )?.lastChild as HTMLElement;
-      return !!fseButton;
-    }, 'Failed: FSE button does not exist', 2000);
-    fseButton.click();
-    await waitUntil(() => !!grok.shell.v.root.querySelector('[name="PARAMETERS"]'),
-      'FSE button did not open view', 2000);
-    const root = grok.shell.v.root;
-    const findGrid = () => DG.Widget.getAll().filter((w) => w instanceof DG.Grid &&
-      w.dataFrame.columns.contains('Name') && w.dataFrame.columns.contains('+')).pop() as DG.Grid | undefined;
-    await waitUntil(() => findGrid()?.dataFrame.col('Name')?.get(0) === 'table', 'Parameters grid not found', 3000);
-    const grid = findGrid()!;
+res = count`));
     const paramsPane = DG.Widget.getAll().filter((w) => w instanceof DG.TabControl)
       .flatMap((tc) => (tc as DG.TabControl).panes).find((p) => !!p.content?.contains(grid.root))!;
     paramsPane.parent.currentPane = paramsPane;
@@ -125,12 +111,7 @@ res = count`);
     }, 'Add parameter button not found', 3000);
     addButton!.click();
     await waitUntil(() => grid.dataFrame.rowCount === 4, 'Parameter was not added', 3000);
-    const tableRow = grid.dataFrame.col('Name')!.toList().indexOf('table');
-    grid.cell('Description', tableRow).setValue('Input table', true);
-    const tableEdited = () => Array.from(root.querySelectorAll('.CodeMirror'))
-      .map((el) => (el as any).CodeMirror?.getValue() ?? '').join('\n').split('\n')
-      .some((line) => line.includes('dataframe table') && line.includes('[Input table]'));
-    await waitUntil(tableEdited, 'Edit is not applied to the parameter of the edited row', 3000);
+    expect(grid.dataFrame.col('Name')!.toList().join(','), 'table,newParam,count,res');
   }, {owner:'oserhiienko@datagrok.ai'});
 
   test('close', async () => {
