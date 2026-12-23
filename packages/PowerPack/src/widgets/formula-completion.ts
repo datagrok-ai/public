@@ -13,13 +13,23 @@ export const isFormula = (text: string): boolean => text.includes('${') || text.
  * the values of a text column anywhere else. */
 export function ruleCompletion(column: DG.Column): CompletionSource {
   let functions: Completion[] | undefined;
+  let categories: string[] = [];
+  let version = -1;
+  // reading the categories decodes them all when the column keeps them compressed
+  const getCategories = () => {
+    if (version !== column.version) {
+      version = column.version;
+      categories = column.categories;
+    }
+    return categories;
+  };
   return (context) => {
     const text = context.state.doc.toString();
     if (isFormula(text) && AddNewColumnDialog.isInQuotes(text, context.pos))
       return null;
     return completeColumn(context, column) ??
       (isFormula(text) || context.explicit && column.type !== DG.COLUMN_TYPE.STRING ?
-        completeFunction(context, functions ??= functionOptions()) : completeValue(context, column));
+        completeFunction(context, functions ??= functionOptions()) : completeValue(context, column, getCategories));
   };
 }
 
@@ -49,12 +59,13 @@ function completeFunction(context: CompletionContext, options: Completion[]): Co
   return word || context.explicit ? {from: word?.from ?? context.pos, options, validFor: /^[\w:]*$/} : null;
 }
 
-function completeValue(context: CompletionContext, column: DG.Column): CompletionResult | null {
+function completeValue(context: CompletionContext, column: DG.Column,
+  getCategories: () => string[]): CompletionResult | null {
   const typed = context.state.sliceDoc(0, context.pos).toLowerCase();
   if (column.type !== DG.COLUMN_TYPE.STRING || !typed && !context.explicit)
     return null;
   const values: string[] = [];
-  for (const value of column.categories) {
+  for (const value of getCategories()) {
     if (value && !isFormula(value) && value.toLowerCase().startsWith(typed) && values.push(value) === MAX_VALUES)
       break;
   }

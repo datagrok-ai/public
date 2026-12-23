@@ -450,8 +450,7 @@ export class AddNewColumnDialog {
   }
 
   /** What a formula calls the function by. */
-  static formulaName(func: DG.Func): string {
-    const packageName = AddNewColumnDialog.packageName(func);
+  static formulaName(func: DG.Func, packageName = AddNewColumnDialog.packageName(func)): string {
     return packageName ? `${packageName}:${func.name}` : func.nqName.startsWith('core:') ? func.name : func.nqName;
   }
 
@@ -466,7 +465,7 @@ export class AddNewColumnDialog {
         semType: func.outputs[0].semType});
       const funcInfo = {params: params, isVectorFunc: func.options['vectorFunc'], func};
       const packageName = AddNewColumnDialog.packageName(func);
-      const formulaName = AddNewColumnDialog.formulaName(func);
+      const formulaName = AddNewColumnDialog.formulaName(func, packageName);
       if (!packageName) {
         this.coreFunctionsNames.push(formulaName);
         this.coreFunctionsParams[formulaName] = funcInfo;

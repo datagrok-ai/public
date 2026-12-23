@@ -75,6 +75,12 @@ category('Conditional colors', () => {
     const view = EditorView.findFromDOM(widget.root.querySelector<HTMLElement>('.cm-editor')!)!;
     view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: '${age}\n  > 5'}});
     expect(view.state.doc.toString(), '${age} > 5');
+    view.dispatch({changes: {from: 0, to: view.state.doc.length}});
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '${age}\n  > 7');
+    view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
+    expect(view.state.doc.toString(), '${age} > 7');
+    expect(view.state.selection.main.head, view.state.doc.length);
   });
 
   test('Enter leaves a rule as it is', async () => {

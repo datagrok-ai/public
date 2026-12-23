@@ -9,6 +9,8 @@ import {ruleCompletion} from './formula-completion';
 
 const VALIDATION_DELAY_MS = 300;
 
+const joinLines = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+
 type Rule = {pattern: string, color: string};
 type Validate = (pattern: string) => Promise<string | null>;
 type BindColorPicker =
@@ -39,9 +41,10 @@ export class PatternInput extends Input<string, PatternInputOptions> {
         // before minimalSetup, whose keymap adds a line on these keys
         keymap.of([{key: 'Enter', run: () => true, shift: () => true}, {key: 'Mod-Enter', run: () => true}]),
         minimalSetup,
-        // a rule is one line: pasted ones are joined
+        // a rule is one line: pasted ones are joined, and so is what gets in another way, such as a drop
+        EditorView.clipboardInputFilter.of(joinLines),
         EditorState.transactionFilter.of((tr) => tr.newDoc.lines === 1 ? tr :
-          [{changes: {from: 0, to: tr.startState.doc.length, insert: tr.newDoc.toString().replace(/\s*\n\s*/g, ' ')}}]),
+          [{changes: {from: 0, to: tr.startState.doc.length, insert: joinLines(tr.newDoc.toString())}}]),
         EditorView.lineWrapping,
         placeholder('(no value)'),
         tooltips({position: 'fixed', parent: document.body}),
