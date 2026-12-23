@@ -596,6 +596,8 @@ export class JsViewer extends Viewer {
   }
 
   onFrameAttached(dataFrame: DataFrame): void {
+    // the cached filter belongs to the previous table until sourceRowsChanged() runs after this
+    this.filter = toJs(api.grok_Viewer_Get_Filter(this.dart));
     this.onTableAttached();
   }
 
