@@ -47,7 +47,7 @@ New classes must follow the convention for the area:
 
 ### Styling patterns
 - Dart client uses both inline `.style.` (dynamic layout) and CSS classes (static presentation).
-- JS/TS packages: CSS files imported in `.ts` files (bundled via webpack style-loader), plus inline `.style.`.
+- JS/TS packages: CSS files imported in `.ts` files (injected by the shared rspack config), plus inline `.style.`.
 - **No SASS/SCSS** — plain CSS only. Don't add `.scss`/`.sass` files.
 - **Inline styles** are acceptable for *dynamic* layout (computed sizes, runtime show/hide). Static presentation belongs in CSS classes — don't write `style.color = '#…'` for static styling.
 
@@ -56,7 +56,6 @@ New classes must follow the convention for the area:
 - 2-space indentation
 - Single quotes for strings
 - Semicolons required
-- Windows line endings (CRLF)
 - TypeScript strict mode
 - File naming: kebab-case (`my-component.ts`)
 - Package folder naming: PascalCase (`PowerGrid`, `BiostructureViewer`)
@@ -69,7 +68,7 @@ New classes must follow the convention for the area:
 See `core/docs/platform/TESTING.md` for the full guide. Key rules:
 
 - **Real server/DB, not mocks.** Prefer real server/DB calls over mocks. Never mock `grok.dapi.*`, the HTTP layer, or the database in integration tests.
-- **New public JS API surface MUST have both** an `ApiTests` integration test (`public/packages/ApiTests/`) and an `ApiSamples` entry (`public/packages/ApiSamples/scripts/`).
+- **A new public JS API member needs** an `ApiTests` test (`public/packages/ApiTests/`). Add an `ApiSamples` sample (`public/packages/ApiSamples/scripts/`) too when it is a new feature or an important option. See `public/js-api/CONVENTIONS.md`, section 6.
 - **Always clean up server-side state** created during tests (`tearDownAll` / `finally`).
 - Use `/grok-add-api-coverage` to scaffold the JS API test + sample.
 
@@ -93,9 +92,7 @@ Format:
 
 - One bullet per logical change, flat list (no subsections).
 - Start with the GitHub issue if available: `[public#NNN](https://github.com/datagrok-ai/public/issues/NNN):` for a `public` issue, `core#NNN:` (no link, `core` is private) for a `core` one.
-- Use past-tense verbs: Added, Fixed, Improved, Introduced, Implemented.
 - Skip trivial changes (typos, formatting, dependency bumps).
-- When the plugin is published, `/plugin-changelog` converts `v.next` to a versioned entry.
 
 ## 8. Cross-platform safety (Windows & Unix)
 

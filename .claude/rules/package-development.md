@@ -3,6 +3,8 @@ paths:
   - packages/**
 ---
 
+# Package development
+
 ## Package Build & Test Commands
 
 `public/` is one pnpm workspace built with Turborepo (see `packages/BUILD.MD`). Never run `npm install`
@@ -19,9 +21,7 @@ pnpm add <name>            # Add a dependency
 
 Publishing: `grok publish` (debug) or `grok publish --release` (public).
 
-**Never put `src` in `.npmignore`.** `grok publish` uses `ignore-walk` on `.npmignore`/`.gitignore`/`.grokignore`, and Datagrok reads `//name:` / `//top-menu:` / `//meta.*` metadata from `src/package*.ts`, not from the minified bundle. Ignoring `src/` publishes successfully but registers zero functions. The publish tool already filters `src/` down to just `src/package*.ts` when webpack is detected, so letting it through is safe.
-
-**Never put `webpack.config.js` in `.npmignore`.** The server detects webpack packages by checking whether `webpack.config.js` exists in the published package dir. Without it, `isWebpack` stays `false` and the client loads `.../package.js` instead of `.../dist/package.js` — a 404 whose `text/plain` body the browser then refuses to execute as a script. Functions register but the bundle never loads.
+**Never put `src` in `.npmignore`.** `grok publish` uses `ignore-walk` on `.npmignore`/`.gitignore`/`.grokignore`, and Datagrok reads `//name:` / `//top-menu:` / `//meta.*` metadata from `src/package*.ts`, not from the minified bundle. Ignoring `src/` publishes successfully but registers zero functions. The publish tool already filters `src/` down to just `src/package*.ts` for a bundled package, so letting it through is safe.
 
 ## Package Structure
 
@@ -41,16 +41,14 @@ PackageName/
   databases/            # Package-owned PostgreSQL schemas with migrations
   files/                # Static assets, templates, demo data
   tables/               # Demo/test CSV/Excel files
-  webpack.config.js     # Two entry points: package.ts and package-test.ts
+  rspack.config.js      # Only when the build deviates from the defaults (packages/BUILD.MD)
   package.json
 ```
 
-## Webpack Externals
+## Externals
 
-These are provided by the platform at runtime and must NOT be bundled:
-- `datagrok-api/dg`, `datagrok-api/grok`, `datagrok-api/ui`
-- `rxjs`, `rxjs/operators`, `cash-dom`, `dayjs`, `wu`
-- `openchemlib/full.js`
+The platform provides `datagrok-api/*` and the libraries in `build-config/platform-deps.json` (`rxjs`, `dayjs`,
+`cash-dom`, `wu`, `openchemlib` and others) at runtime. The shared build config keeps them out of the bundle.
 
 ## Key API Imports
 

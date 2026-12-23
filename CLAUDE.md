@@ -100,9 +100,9 @@ are read-only Jira history; leave them as they are.
 | Commit header (max 70 chars) | `#4256: Scope: what was done` | `Scope: what was done`, body `Refs datagrok-ai/core#707` |
 | Branch | `claude/public-4256` | `claude/core-707` (same name in both repos) |
 | PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
-| Changelog bullet | `* [public#4256](https://github.com/datagrok-ai/public/issues/4256): Fixed …` | `* core#707: Fixed …` (no link, `core` is private) |
+| Changelog bullet | `.claude/rules/code-style.md`, section 7 | the same |
 
-A PR body has the fields of the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md); `gh pr create --body` does not add them.
+A PR description fills the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md). `gh pr create --body` does not add it, so copy its lines.
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
@@ -128,7 +128,6 @@ Manual and bulk-enrollment script:
 - 2-space indentation
 - Single quotes for strings
 - Semicolons required
-- Windows line endings (CRLF)
 - TypeScript strict mode
 - File naming: kebab-case (`my-component.ts`)
 - Package naming: letters, numbers, underscores, hyphens
