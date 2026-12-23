@@ -335,14 +335,15 @@ export class AddNewColumnDialog {
         this.inputName!.value = this.call.getParamValue('name') || 'Formula';
       }
 
-      this.uiDialog!.add(await this.initUiLayout());
-      // OK and the history read the editor: it must exist before the dialog is shown
-      this.codeMirror = await this.initCodeMirror();
       this.uiDialog!
+        .add(await this.initUiLayout())
         .onOK(async () => {
           await this.addNewColumnAction();
-        })
-        .show({resizable: true, width: 750, height: 540});
+        });
+      // OK and the history read the editor: create it before the dialog is shown,
+      // but after OK exists, so that validating the initial formula can disable it
+      this.codeMirror = await this.initCodeMirror();
+      this.uiDialog!.show({resizable: true, width: 750, height: 540});
 
       this.uiDialog!.onClose.subscribe((_) => {
         this.codeMirror?.destroy();
@@ -355,7 +356,6 @@ export class AddNewColumnDialog {
       );
       this.prepareForSeleniumTests();
     } else {
-      this.codeMirror = await this.initCodeMirror();
       const editButton = ui.button('Edit in dialog', () => {
         this.call.setParamValue('expression', this.codeMirror!.state.doc.toString());
         if (this.applyFormulaButton) this.applyFormulaButton.disabled = true;
@@ -394,6 +394,7 @@ export class AddNewColumnDialog {
         this.mutationObserver?.disconnect();
         this.codeMirror?.destroy();
       };
+      this.codeMirror = await this.initCodeMirror();
     }
 
     this.codeMirrorDiv.addEventListener('keydown', (e: KeyboardEvent) => {
