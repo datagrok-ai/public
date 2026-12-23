@@ -47,7 +47,7 @@ New classes must follow the convention for the area:
 
 ### Styling patterns
 - Dart client uses both inline `.style.` (dynamic layout) and CSS classes (static presentation).
-- JS/TS packages: CSS files imported in `.ts` files (bundled via webpack style-loader), plus inline `.style.`.
+- JS/TS packages: CSS files imported in `.ts` files (injected by the shared rspack config), plus inline `.style.`.
 - **No SASS/SCSS** — plain CSS only. Don't add `.scss`/`.sass` files.
 - **Inline styles** are acceptable for *dynamic* layout (computed sizes, runtime show/hide). Static presentation belongs in CSS classes — don't write `style.color = '#…'` for static styling.
 
@@ -56,7 +56,6 @@ New classes must follow the convention for the area:
 - 2-space indentation
 - Single quotes for strings
 - Semicolons required
-- Windows line endings (CRLF)
 - TypeScript strict mode
 - File naming: kebab-case (`my-component.ts`)
 - Package folder naming: PascalCase (`PowerGrid`, `BiostructureViewer`)

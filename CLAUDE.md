@@ -128,7 +128,6 @@ Manual and bulk-enrollment script:
 - 2-space indentation
 - Single quotes for strings
 - Semicolons required
-- Windows line endings (CRLF)
 - TypeScript strict mode
 - File naming: kebab-case (`my-component.ts`)
 - Package naming: letters, numbers, underscores, hyphens
