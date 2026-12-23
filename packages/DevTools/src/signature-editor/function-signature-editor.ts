@@ -542,7 +542,7 @@ async function openFse(v: DG.View, functionCode: string) {
     }
 
     if (functionParamsCopy.length > paramsDF.rowCount) {
-      const newProps = functionParamsCopy.map((el: DG.Property) => el.caption);
+      const newProps = functionParamsCopy.map((el: DG.Property) => el.name);
       const oldProps = paramsDF.columns.byName(FUNC_PARAM_FIELDS.NAME).toList();
       const rowIdx = newProps.map((element, index) => [element, index])
         .filter(([element, index]) => element !== oldProps[index])
@@ -574,7 +574,7 @@ async function openFse(v: DG.View, functionCode: string) {
   const initialCode = myCM.getDoc().getValue();
 
   paramsGrid.onCellValueEdited.subscribe((editedCell) => {
-    // Rows follow functionParamsCopy order; the Name cell may have just been edited, so match by index
+    // Rows follow functionParamsCopy order
     const rowIndex = editedCell.tableRowIndex ?? -1;
     if (rowIndex >= 0 && rowIndex < functionParamsCopy.length) {
       (functionParamsCopy[rowIndex] as any)
