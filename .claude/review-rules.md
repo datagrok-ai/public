@@ -2,8 +2,13 @@
 
 Facts a reviewer checks in a change to this repo and no tool checks. A broken rule is a note that quotes the rule.
 
+## Security
+
 - JS/TS plugins do not call raw `fetch(` against Datagrok server URLs: `grok.dapi.*` for server calls, `grok.dapi.fetchProxy()` for external URLs.
 - Do not set `innerHTML` with user data: use `ui.divText()` or `textContent`.
+
+## Other
+
 - Files ending in `.g.ts` or `.api.g.ts` are generated (`grok api`, `grok build`): they change through the generator, never by hand.
 - A library generated from another changes in the same commit (the pairs are in `CLAUDE.md`, "Libraries").
 - A new public JS API member ships with an `ApiTests` test and, if it represents a new feature or important option, an `ApiSamples` sample linked from its JSDoc; its shape and name follow `js-api/CONVENTIONS.md`.

@@ -104,8 +104,8 @@ are read-only Jira history; leave them as they are.
 
 A PR body fills the fields of the organization's pull request template: `**Summary:**`, `**Issue:**` (`#N`, or
 `datagrok-ai/<repo>#N` for an issue in another repo; no closing keyword, the issue goes to QA after the merge),
-`**Tested:**`, and `**Goes with:**` / `**Risk:**` when they apply. `grok src pr body` prints the template;
-`gh pr create --body` does not insert it.
+`**Tested:**`, and `**Goes with:**` / `**Risk:**` when they apply.
+`gh pr create --body` does not insert the template.
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
