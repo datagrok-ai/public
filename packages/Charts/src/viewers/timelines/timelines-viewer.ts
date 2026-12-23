@@ -263,7 +263,7 @@ export class TimelinesViewer extends EChartViewer {
   getColorMap(column: DG.Column) {
     const columnData = this.getColumnData(column);
     const colorMap: Indexable = {};
-    for (let i = 0; i < column.length; i++) {
+    for (let i = 0, n = column.length; i < n; i++) {
       const category = this.getStrValue(columnData, i);
       if (!(category in colorMap))
         colorMap[category] = DG.Color.toRgb(DG.Color.getRowColor(column, i));
@@ -518,7 +518,7 @@ export class TimelinesViewer extends EChartViewer {
 
   getStrValue(columnData: ColumnData, idx: number): string {
     const {column, categories, data} = columnData;
-    return column.type === DG.COLUMN_TYPE.STRING ? categories![data[idx]] : column.getString(idx);
+    return categories ? categories[data[idx]] : column.getString(idx);
   }
 
   getSafeValue(columnData: ColumnData, idx: number): timePoint {
