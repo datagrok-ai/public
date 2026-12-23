@@ -1813,3 +1813,58 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 .power-pack-widgets-panel.power-pack-preview-focus .power-pack-widget-host:not(:has(.power-pack-activity-widget-content)) {
     display: none;
 }
+
+.power-pack-color-rules {
+    width: 100%;
+    max-width: 480px;
+}
+
+/* a dialog is as wide as its content, and would resize with every typed character */
+.d4-dialog .power-pack-color-rules {
+    width: 360px;
+}
+
+/* above the dialogs, whose z-index starts at 3000 and grows */
+.cm-tooltip.cm-tooltip-autocomplete.power-pack-color-rule-completion {
+    z-index: 100000;
+}
+
+/* a one-line text field that grows when a long formula wraps */
+.power-pack-color-rules div.power-pack-color-rule-pattern {
+    height: auto;
+}
+
+div.power-pack-color-rule-pattern {
+    min-height: 22px;
+    border-bottom: var(--dg-input-border);
+}
+
+.power-pack-color-rule-pattern .cm-editor {
+    height: auto;
+    outline: none;
+}
+
+.power-pack-color-rule-pattern .cm-content {
+    padding: 0;
+}
+
+.power-pack-color-rule-pattern .cm-line {
+    padding: 0;
+}
+
+.power-pack-color-rule-pattern .cm-scroller {
+    overflow: visible;
+    font-family: inherit;
+    line-height: 20px;
+}
+
+button.power-pack-color-rule-swatch {
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--grey-2);
+    cursor: pointer;
+}
+
+button.power-pack-color-rule-swatch:focus-visible {
+    outline: var(--dg-focus-ring);
+}

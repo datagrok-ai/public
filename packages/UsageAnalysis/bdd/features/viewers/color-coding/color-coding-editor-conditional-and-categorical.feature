@@ -60,7 +60,7 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
     And user picks "Color Coding > Edit..." from the context menu of the "header AGE" area of grid
     Then "Color-coding: AGE" dialog should be visible
     When user remembers the "color of cell 3 of AGE" reading of grid
-    And user clicks on last Remove row button in "Color-coding: AGE" dialog
+    And user clicks on last Remove button in "Color-coding: AGE" dialog
     Then the "color of cell 3 of AGE" reading of grid should not be as remembered
     When user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then "Color-coding: AGE" dialog should be hidden
@@ -81,9 +81,7 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
     Then the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should be the same
     When user enters "abc" into "Pattern 1" text input in "Color-coding: AGE" dialog
     Then "Pattern 1" text input in "Color-coding: AGE" dialog should be invalid
-    When user clicks on "Pattern 2" text input in "Color-coding: AGE" dialog
-    And user hovers over "Pattern 1" text input in "Color-coding: AGE" dialog
-    Then tooltip should contain text "Invalid pattern"
+    And "Color-coding: AGE" dialog should contain text "Invalid pattern"
     When user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then "Color-coding: AGE" dialog should be hidden
     When user picks "Color Coding > Off" from the context menu of the "header AGE" area of grid

@@ -266,6 +266,17 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'conditionalColorEditor',
+    description: 'The editor of conditional color coding rules, with formula completion (u2)',
+    tags: ['conditionalColorEditor', 'ignorePanel'],
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static async conditionalColorEditor(@grok.decorators.param({type: 'column'}) column: DG.Column): Promise<DG.Widget> {
+    const {ConditionalColorsWidget} = await import('./widgets/conditional-colors');
+    return new ConditionalColorsWidget(column);
+  }
+
+  @grok.decorators.func({
     name: 'spaceSaveRow',
     description: 'The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()',
     meta: {role: 'spaceSaveRow'},

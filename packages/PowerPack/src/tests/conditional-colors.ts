@@ -1,0 +1,112 @@
+import * as DG from 'datagrok-api/dg';
+import {after, before, category, expect, test, waitUntil} from '@datagrok-libraries/test/src/test';
+import type {CompletionResult} from '@codemirror/autocomplete';
+import type {ConditionalColorsWidget} from '../widgets/conditional-colors';
+
+category('Conditional colors', () => {
+  let df: DG.DataFrame;
+  let widget: ConditionalColorsWidget;
+  const RULES = JSON.stringify([['${age} > 60', '#ff0000'], ['40', '#0000ff']]);
+
+  before(async () => {
+    df = DG.DataFrame.fromCsv('age,race,IC50 [nM]\n20,Asian,1.5\n65,Black,2.5\n40,in progress,3.5');
+    const {ConditionalColorsWidget} = await import('../widgets/conditional-colors');
+    widget = new ConditionalColorsWidget(df.col('race')!);
+    document.body.append(widget.root);
+  });
+
+  after(async () => {
+    widget.root.remove();
+    widget.detach();
+  });
+
+  async function complete(text: string, column = 'race', explicit = false): Promise<CompletionResult | null> {
+    const {CompletionContext} = await import('@codemirror/autocomplete');
+    const {EditorState} = await import('@codemirror/state');
+    const {ruleCompletion} = await import('../widgets/formula-completion');
+    const context = new CompletionContext(EditorState.create({doc: text}), text.length, explicit);
+    return await ruleCompletion(df.col(column)!)(context);
+  }
+
+  async function labels(text: string, column?: string, explicit?: boolean): Promise<string[]> {
+    return (await complete(text, column, explicit))?.options.map((o) => o.label) ?? [];
+  }
+
+  /** The text after picking `label` at the end of `text`. */
+  async function pick(text: string, label: string): Promise<string> {
+    const {EditorView} = await import('@codemirror/view');
+    const result = (await complete(text))!;
+    const option = result.options.find((o) => o.label === label)!;
+    const view = new EditorView({doc: text});
+    (option.apply as Function)(view, option, result.from, text.length);
+    const picked = view.state.doc.toString();
+    view.destroy();
+    return picked;
+  }
+
+  test('is the conditionalColorEditor func', async () => {
+    const funcs = DG.Func.find({package: 'PowerPack', tags: ['conditionalColorEditor']});
+    expect(funcs.length, 1);
+  });
+
+  test('rules keep their order, and only an edit is reported', async () => {
+    const changes: string[] = [];
+    widget.onChanged = (rules) => changes.push(rules);
+    widget.setRules(RULES);
+    expect(widget.getRules(), RULES);
+    expect(changes.length, 0);
+    await Promise.resolve();
+    expect(widget.root.querySelectorAll('[aria-label="Pattern 2"], [aria-label="Color 2"]').length, 2);
+    const {EditorView} = await import('@codemirror/view');
+    const view = EditorView.findFromDOM(widget.root.querySelector<HTMLElement>('.cm-editor')!)!;
+    view.dispatch({changes: {from: view.state.doc.length, insert: '5'}});
+    expect(changes.join('; '), JSON.stringify([['${age} > 605', '#ff0000'], ['40', '#0000ff']]));
+  });
+
+  test('a wrong rule shows what is wrong', async () => {
+    widget.validate = async (pattern) => pattern === 'bad' ? 'Invalid pattern' : null;
+    widget.setRules(JSON.stringify([['bad', '#ff0000'], ['40', '#0000ff']]));
+    await waitUntil(() => widget.root.textContent!.includes('Invalid pattern'), 'the error is not shown', 3000);
+  });
+
+  test('a pasted rule stays on one line', async () => {
+    widget.setRules(RULES);
+    const {EditorView} = await import('@codemirror/view');
+    const view = EditorView.findFromDOM(widget.root.querySelector<HTMLElement>('.cm-editor')!)!;
+    view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: '${age}\n  > 5'}});
+    expect(view.state.doc.toString(), '${age} > 5');
+  });
+
+  test('Enter leaves a rule as it is', async () => {
+    widget.setRules(RULES);
+    const {EditorView} = await import('@codemirror/view');
+    const view = EditorView.findFromDOM(widget.root.querySelector<HTMLElement>('.cm-editor')!)!;
+    view.dispatch({selection: {anchor: view.state.doc.length}});
+    for (const keys of [{}, {shiftKey: true}, {ctrlKey: true}]) {
+      view.contentDOM.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true, ...keys}));
+    }
+    expect(widget.getRules(), RULES);
+  });
+
+  test('completes columns after $', async () => {
+    expect((await labels('${age} > 5 && $')).join(), 'age,race,IC50 [nM]');
+    expect((await labels('${')).join(), 'age,race,IC50 [nM]');
+    expect(await pick('${ag', 'age'), '${age}');
+    expect(await pick('${age} > Avg($', 'age'), '${age} > Avg($[age]');
+    expect(await pick('Avg($[', 'IC50 [nM]'), 'Avg($[IC50 [nM\\]]');
+  });
+
+  test('completes functions in a formula only', async () => {
+    expect((await labels('${age} > 5 && Star')).includes('StartsWith'), true);
+    expect((await labels('star')).length, 0);
+    expect((await labels('${race} == "Star')).length, 0);
+    expect(await pick('${age} > 5 && Star', 'StartsWith'), '${age} > 5 && StartsWith()');
+  });
+
+  test('completes the values of a text column', async () => {
+    expect((await labels('IN')).join(), 'in progress');
+    expect((await labels('', 'race', true)).length, 3);
+    expect((await labels('2', 'age')).length, 0);
+  });
+});

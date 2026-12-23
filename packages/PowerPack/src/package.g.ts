@@ -110,6 +110,14 @@ export function chatMessageInput(value?: string, placeholder?: string, sendOnEnt
   return PackageFunctions.chatMessageInput(value, placeholder, sendOnEnter, draftKey);
 }
 
+//description: The editor of conditional color coding rules, with formula completion (u2)
+//tags: conditionalColorEditor, ignorePanel
+//input: column column 
+//output: widget result
+export async function conditionalColorEditor(column: DG.Column) : Promise<any> {
+  return await PackageFunctions.conditionalColorEditor(column);
+}
+
 //description: The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
 //input: string homeId { optional: true }
 //input: string name { optional: true }

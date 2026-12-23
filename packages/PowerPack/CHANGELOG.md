@@ -1,5 +1,9 @@
 # Power Pack changelog
 
+## v.next
+
+* core#392: Conditional color coding: Added a rules editor that completes columns, functions and values, shows an error under its rule, and reorders rules
+
 ## 1.9.2 (2026-12-17)
 
 * core#2407: Viewers gallery: Counted the categories of string columns without creating every distinct string

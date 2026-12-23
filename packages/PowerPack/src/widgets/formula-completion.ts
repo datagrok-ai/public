@@ -1,0 +1,77 @@
+import * as DG from 'datagrok-api/dg';
+import {insertCompletionText, pickedCompletion} from '@codemirror/autocomplete';
+import type {Completion, CompletionContext, CompletionResult, CompletionSource} from '@codemirror/autocomplete';
+import type {EditorView} from '@codemirror/view';
+import {AddNewColumnDialog} from '../dialogs/add-new-column';
+
+const MAX_VALUES = 100;
+
+/** As core's `FormulaMask.isFormula` tells a formula from a pattern of the column's values. */
+export const isFormula = (text: string): boolean => text.includes('${') || text.includes('$[');
+
+/** Completes a conditional coloring rule: columns after `$`, functions in a formula (or on Ctrl+Space), and
+ * the values of a text column anywhere else. */
+export function ruleCompletion(column: DG.Column): CompletionSource {
+  let functions: Completion[] | undefined;
+  return (context) => {
+    const text = context.state.doc.toString();
+    if (isFormula(text) && AddNewColumnDialog.isInQuotes(text, context.pos))
+      return null;
+    return completeColumn(context, column) ??
+      (isFormula(text) || context.explicit && column.type !== DG.COLUMN_TYPE.STRING ?
+        completeFunction(context, functions ??= functionOptions()) : completeValue(context, column));
+  };
+}
+
+function completeColumn(context: CompletionContext, column: DG.Column): CompletionResult | null {
+  const ref = context.matchBefore(/\$(?:[{[][^}\]]*|\w*)/);
+  if (!ref)
+    return null;
+  const bracket = /^\$[{[]/.test(ref.text) ? ref.text[1] : '';
+  const call = /(\w+)\(\s*$/.exec(context.state.sliceDoc(0, ref.from))?.[1].toLowerCase();
+  const wholeColumn = bracket ? bracket === '[' : Object.values(DG.AGG).includes(call as DG.AGG);
+  const names = column.dataFrame?.columns.names().filter((name) => !name.startsWith('~')) ?? [];
+  return {
+    from: ref.from + 1 + bracket.length,
+    options: names.map((name) => ({label: name, type: 'variable',
+      apply: (view: EditorView, completion: Completion, _from: number, to: number) => {
+        const closing = bracket === '[' ? ']' : '}';
+        const end = bracket && view.state.sliceDoc(to, to + 1) === closing ? to + 1 : to;
+        const reference = AddNewColumnDialog.columnReference(name, wholeColumn);
+        view.dispatch({...insertCompletionText(view.state, reference, ref.from, end),
+          annotations: pickedCompletion.of(completion)});
+      }})),
+  };
+}
+
+function completeFunction(context: CompletionContext, options: Completion[]): CompletionResult | null {
+  const word = context.matchBefore(/[A-Za-z_][\w:]*/);
+  return word || context.explicit ? {from: word?.from ?? context.pos, options, validFor: /^[\w:]*$/} : null;
+}
+
+function completeValue(context: CompletionContext, column: DG.Column): CompletionResult | null {
+  const typed = context.state.sliceDoc(0, context.pos).toLowerCase();
+  if (column.type !== DG.COLUMN_TYPE.STRING || !typed && !context.explicit)
+    return null;
+  const values: string[] = [];
+  for (const value of column.categories) {
+    if (value && !isFormula(value) && value.toLowerCase().startsWith(typed) && values.push(value) === MAX_VALUES)
+      break;
+  }
+  const to = context.state.doc.length;
+  return {from: 0, to, filter: false, options: values.map((label) => ({label, type: 'text'}))};
+}
+
+function functionOptions(): Completion[] {
+  return AddNewColumnDialog.formulaFunctions().map((func) => {
+    const label = AddNewColumnDialog.formulaName(func);
+    return {
+      label, type: 'function', info: func.description || undefined,
+      detail: `(${func.inputs.map((p) => p.name).join(', ')})`,
+      apply: (view: EditorView, completion: Completion, from: number, to: number) =>
+        view.dispatch({changes: {from, to, insert: `${label}()`},
+          selection: {anchor: from + label.length + (func.inputs.length ? 1 : 2)},
+          annotations: pickedCompletion.of(completion)}),
+    };
+  });
+}

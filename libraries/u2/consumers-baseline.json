@@ -846,8 +846,8 @@
       }
     },
     "packages/PowerPack": {
-      "files": 70,
-      "u2Files": 5,
+      "files": 73,
+      "u2Files": 6,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -864,18 +864,21 @@
       "newAppHeader": 0,
       "rawSubscribe": 6,
       "tsInternalSelectors": 0,
-      "subclassU2": 0,
+      "subclassU2": 2,
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1815,
+      "cssLines": 1870,
       "cssInternalLines": 0,
       "cssImportant": 38,
-      "commentLines": 1025,
+      "commentLines": 1094,
       "fileHeaders": 15,
       "privateDocs": 27,
       "classes": {
-        "subclassU2": [],
+        "subclassU2": [
+          "packages/PowerPack/src/widgets/conditional-colors.ts: PatternInput (line 23)",
+          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 92)"
+        ],
         "subclassEms": [],
         "classBuildsUi": []
       },
@@ -1367,6 +1370,14 @@
         "packages/Proteomics u2/comments: 0 → 1",
         "packages/Proteomics u2/no-raw-column-list: 0 → 1",
         "packages/Proteomics u2/no-unowned-root: 0 → 59"
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "reason": "PowerPack's conditional coloring rules editor puts a CodeMirror pattern field and a swatch of the platform's color picker into RecordsInput rows, whose cells must be u2 Inputs; their styles are power-pack-color-rule-* classes on platform tokens",
+      "grown": [
+        "packages/PowerPack subclassU2: 0 → 2",
+        "packages/PowerPack cssLines: 1815 → 1870"
       ]
     }
   ]

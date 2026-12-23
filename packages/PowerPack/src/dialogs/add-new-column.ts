@@ -430,17 +430,33 @@ export class AddNewColumnDialog {
     this.prepareFunctionsListForAutocomplete();
   }
 
-  prepareFunctionsListForAutocomplete() {
-    //filter functions with one output (multiple outputs or functions returning void are not included)
-    //also filter functions returning scalar param unless it is a vector function
+  /** The functions a formula can call: one scalar result, or a vector function or an accessor. */
+  static formulaFunctions(): DG.Func[] {
     const returnTypeCond = (it: DG.Func) => {
       return (DG.TYPES_SCALAR.has(it.outputs[0].propertyType) ||
        ALLOWED_OUTPUT_TYPES.includes(it.outputs[0].propertyType)) || it.options['vectorFunc'] || it.options[DG.FuncOptions.Accessor];
     };
-    const allFunctionsList = DG.Func.find()
-      .filter((it) => TAGS_TO_EXCLUDE.every((tag) => !it.hasTag(tag)) && it.outputs.length === 1 &&
-      returnTypeCond(it));
-    for (const func of allFunctionsList) {
+    return DG.Func.find().filter((it) => TAGS_TO_EXCLUDE.every((tag) => !it.hasTag(tag)) && it.outputs.length === 1 &&
+      returnTypeCond(it) && !PACKAGES_TO_EXCLUDE.includes(AddNewColumnDialog.packageName(it) ?? ''));
+  }
+
+  /** Null for a core function, whose `package` throws. */
+  static packageName(func: DG.Func): string | null {
+    try {
+      return func.package.name;
+    } catch {
+      return null;
+    }
+  }
+
+  /** What a formula calls the function by. */
+  static formulaName(func: DG.Func): string {
+    const packageName = AddNewColumnDialog.packageName(func);
+    return packageName ? `${packageName}:${func.name}` : func.nqName.startsWith('core:') ? func.name : func.nqName;
+  }
+
+  prepareFunctionsListForAutocomplete() {
+    for (const func of AddNewColumnDialog.formulaFunctions()) {
       const params: PropInfo[] = func.inputs.map((it) => {
         return {propName: it.name, propertyType: it.propertyType, semType: it.semType,
           tableParam: it.options[DG.FuncParamOptions.Table], columnTypeFilter: it.columnTypeFilter ?? undefined};
@@ -448,23 +464,21 @@ export class AddNewColumnDialog {
       //the last param in the list is return value
       params.push({propName: FUNC_OUTPUT_TYPE, propertyType: func.outputs[0].propertyType,
         semType: func.outputs[0].semType});
-      try {
-        const packageName = func.package.name;
-        if (PACKAGES_TO_EXCLUDE.includes(packageName))
-          continue;
-        if (!this.packageFunctionsNames[packageName]) {
-          this.packageNames.push(packageName);
-          this.packageFunctionsNames[packageName] = [];
-        }
-        this.packageFunctionsNames[packageName].push(func.name);
-        this.fullPackageFunctionNames.push(`${packageName}:${func.name}`);
-        this.packageFunctionsParams[`${packageName}:${func.name}`] =
-          {params: params, isVectorFunc: func.options['vectorFunc'], func};
-      } catch { //in case of core functions calling func.package throws an exception
-        const funcName = func.nqName.startsWith('core:') ? func.name : func.nqName;
-        this.coreFunctionsNames.push(funcName);
-        this.coreFunctionsParams[funcName] = {params: params, isVectorFunc: func.options['vectorFunc'], func};
+      const funcInfo = {params: params, isVectorFunc: func.options['vectorFunc'], func};
+      const packageName = AddNewColumnDialog.packageName(func);
+      const formulaName = AddNewColumnDialog.formulaName(func);
+      if (!packageName) {
+        this.coreFunctionsNames.push(formulaName);
+        this.coreFunctionsParams[formulaName] = funcInfo;
+        continue;
       }
+      if (!this.packageFunctionsNames[packageName]) {
+        this.packageNames.push(packageName);
+        this.packageFunctionsNames[packageName] = [];
+      }
+      this.packageFunctionsNames[packageName].push(func.name);
+      this.fullPackageFunctionNames.push(formulaName);
+      this.packageFunctionsParams[formulaName] = funcInfo;
     }
   }
 
