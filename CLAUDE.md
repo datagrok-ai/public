@@ -102,13 +102,7 @@ are read-only Jira history; leave them as they are.
 | PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
 | Changelog bullet | `.claude/rules/code-style.md`, section 7 | the same |
 
-Write a PR description with these lines (`gh pr create --body` does not add the template for you):
-
-- `**Summary:**` what changed and why
-- `**Issue:**` `Closes #N`, `Closes datagrok-ai/<repo>#N` for another repo, or `none`
-- `**Tested:**` what you ran or added
-- `**Goes with:**` the related PR in another repo, if there is one
-- `**Risk:**` what could go wrong and how to roll back, if it matters
+A PR description fills the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md). `gh pr create --body` does not add it, so copy its lines.
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
