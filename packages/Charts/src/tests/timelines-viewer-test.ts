@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 //import $ from 'cash-dom';
 
-import {after, before, category, expect, test} from '@datagrok-libraries/test/src/test';
+import {after, before, category, expect, test, waitUntil} from '@datagrok-libraries/test/src/test';
 import {Subscription} from 'rxjs';
 import {getOptions} from './utils';
 
@@ -68,6 +68,26 @@ category('Timelines', () => {
     expect(options.markerSize, 4);
     expect(options.dateFormat, '{yyyy}-{MM}-{dd}');
     expect(options.showZoomSliders, false);
+  });
+
+  test('Color map', async () => {
+    type Timelines = DG.Viewer & {colorMap: {[category: string]: string} | null, render(): void};
+    const host = tv.addViewer(TYPE);
+    await waitUntil(() => 'colorMap' in DG.toJs(host.dart), 'Timelines did not load');
+    const viewer: Timelines = DG.toJs(host.dart);
+    const sex = df.col('SEX')!;
+    sex.meta.colors.setCategorical({F: 0xFFFF0000, M: 0xFF0000FF});
+    try {
+      viewer.setOptions({colorColumnName: 'SEX'});
+      expect(JSON.stringify(viewer.colorMap), JSON.stringify({F: 'rgb(255,0,0)', M: 'rgb(0,0,255)'}));
+      viewer.setOptions({colorColumnName: 'AGE', eventColumnName: 'AGE'});
+      expect(Object.keys(viewer.colorMap!).sort().join(','), '39,43,48,51');
+      viewer.render();
+    } finally {
+      sex.setTag(DG.TAGS.COLOR_CODING_TYPE, '');
+      sex.setTag(DG.TAGS.COLOR_CODING_CATEGORICAL, '');
+      viewer.close();
+    }
   });
 
   // test('Context menu', () => new Promise((resolve, reject) => {
