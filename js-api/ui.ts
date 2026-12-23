@@ -1618,8 +1618,12 @@ export class tools {
   }
 
   static scrollIntoViewIfNeeded(e: HTMLElement) {
-    // @ts-ignore
-    e.scrollIntoViewIfNeeded(false);
+    // scrollIntoViewIfNeeded is non-standard (missing in Firefox)
+    const el = e as HTMLElement & {scrollIntoViewIfNeeded?: (centerIfNeeded?: boolean) => void};
+    if (typeof el.scrollIntoViewIfNeeded === 'function')
+      el.scrollIntoViewIfNeeded(false);
+    else
+      e.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
 }
 
