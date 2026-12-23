@@ -74,10 +74,11 @@ export class GlobeViewer extends DG.JsViewer {
   constructor() {
     super();
     // Properties
-    this.latitudeColumnName = this.string('latitudeColumnName');
-    this.longitudeColumnName = this.string('longitudeColumnName');
-    this.magnitudeColumnName = this.string('magnitudeColumnName');
-    this.colorByColumnName = this.string('colorByColumnName');
+    const numerical = {columnTypeFilter: DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME};
+    this.latitudeColumnName = this.string('latitudeColumnName', null, numerical);
+    this.longitudeColumnName = this.string('longitudeColumnName', null, numerical);
+    this.magnitudeColumnName = this.string('magnitudeColumnName', null, numerical);
+    this.colorByColumnName = this.string('colorByColumnName', null, numerical);
     this.pointRadius = this.float('pointRadius', 15);
     this.pointAltitude = this.float('pointAltitude', 50);
     this.autorotation = this.bool('autorotation', true);
@@ -130,16 +131,18 @@ export class GlobeViewer extends DG.JsViewer {
   onTableAttached() {
     this.init();
     this.filter = this.dataFrame.filter;
-    let longitudeColName = this.dataFrame.columns.bySemType(DG.SEMTYPE.LONGITUDE)?.name;
+    // only stored int and double columns have the raw data the globe reads
+    const numCols = this.dataFrame.columns.toList().filter((col) => GlobeViewer.isNumerical(col));
+    let longitudeColName = numCols.find((col) => col.semType === DG.SEMTYPE.LONGITUDE)?.name;
     if (!longitudeColName) {
-      const longColNames = this.dataFrame.columns.toList().filter((col) => ['long', 'lon', 'lng', 'longitude', 'x']
+      const longColNames = numCols.filter((col) => ['long', 'lon', 'lng', 'longitude', 'x']
         .some((name) => col.name.toLowerCase().includes(name)));
       if (longColNames.length !== 0)
         longitudeColName = longColNames[0].name;
     }
-    let latitudeColName = this.dataFrame.columns.bySemType(DG.SEMTYPE.LATITUDE)?.name;
+    let latitudeColName = numCols.find((col) => col.semType === DG.SEMTYPE.LATITUDE)?.name;
     if (!latitudeColName) {
-      const latColNames = this.dataFrame.columns.toList().filter((col) => ['lat', 'ltt', 'latitude', 'y']
+      const latColNames = numCols.filter((col) => ['lat', 'ltt', 'latitude', 'y']
         .some((name) => col.name.toLowerCase().includes(name)));
       if (latColNames.length !== 0)
         latitudeColName = latColNames[0].name;
@@ -149,9 +152,9 @@ export class GlobeViewer extends DG.JsViewer {
     if (!this.longitudeColumnName) grok.shell.warning('Cannot find longitude column!');
     if (!this.latitudeColumnName) grok.shell.warning('Cannot find latitude column!');
 
-    let magnitudeColName = this.dataFrame.columns.bySemType('Magnitude')?.name;
+    let magnitudeColName = numCols.find((col) => col.semType === 'Magnitude')?.name;
     if (!magnitudeColName) {
-      const magnColNames = this.dataFrame.columns.toList().filter((col) => ['magn', 'mag', 'mgn', 'magnitude', 'z']
+      const magnColNames = numCols.filter((col) => ['magn', 'mag', 'mgn', 'magnitude', 'z']
         .some((name) => col.name.toLowerCase().includes(name)));
       if (magnColNames.length !== 0)
         magnitudeColName = magnColNames[0].name;
@@ -241,8 +244,25 @@ export class GlobeViewer extends DG.JsViewer {
     }
   }
 
+  static isNumerical(col: DG.Column): boolean {
+    return ['double', 'int'].includes(col.type) && !col.isVirtual;
+  }
+
   numColumnNames(): string[] {
-    return this.dataFrame.columns.toList().filter((col) => ['double', 'int'].includes(col.type)).map((col) => col.name);
+    return this.dataFrame.columns.toList().filter((col) => GlobeViewer.isNumerical(col)).map((col) => col.name);
+  }
+
+  private columnTypeError(): string | null {
+    const roles: [string, string][] = [['Latitude', this.latitudeColumnName], ['Longitude', this.longitudeColumnName],
+      ['Magnitude', this.magnitudeColumnName], ['Color', this.colorByColumnName]];
+    for (const [role, name] of roles) {
+      const col = name ? this.dataFrame.col(name) : null;
+      if (col && !GlobeViewer.isNumerical(col)) {
+        const kind = col.isVirtual ? 'virtual' : `of type ${col.type}`;
+        return `${role} column "${col.name}" is ${kind}: the Globe viewer requires an int or double column.`;
+      }
+    }
+    return null;
   }
 
   _testColumns() {
@@ -256,6 +276,13 @@ export class GlobeViewer extends DG.JsViewer {
   private draw() {
     if (!this._testColumns()) {
       MessageHandler._showMessage(this.root, 'The Globe viewer requires a minimum of 1 numerical column.', ERROR_CLASS);
+      return;
+    }
+    const typeError = this.columnTypeError();
+    if (typeError !== null) {
+      MessageHandler._showMessage(this.root, typeError, ERROR_CLASS);
+      this.points = [];
+      this.globe!.pointsData(this.points);
       return;
     }
     MessageHandler._removeMessage(this.root, ERROR_CLASS);
