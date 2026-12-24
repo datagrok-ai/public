@@ -129,7 +129,6 @@ export async function applyAndRecord(request: ApplyRequest, source: ApplicationS
   try {
     await record({status: 'completed', column_name: result.column.name, skipped_rows: result.skippedRows});
   } catch (e) {
-    // Only users who can edit the model may record on it; the others keep the prediction.
     if (!(e instanceof DG.DomainForbiddenError))
       throw e;
   }
