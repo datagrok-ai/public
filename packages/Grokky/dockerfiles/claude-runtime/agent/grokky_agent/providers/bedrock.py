@@ -1,6 +1,6 @@
 import re
 
-from ..formats import BY_CREDENTIAL, ApiMode
+from ..formats import ApiMode
 from ..hermes import Connection
 from .base import CLAUDE, Credentials, Provider, ProviderError, Route
 
@@ -16,8 +16,7 @@ class BedrockProvider(Provider):
     vendor's own price, a geographic one costs 10% more
     (https://docs.aws.amazon.com/bedrock/latest/userguide/models-endpoint-availability.html).
     `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths.
-    `apiFormat` names the API instead of the model's name choosing it: `bedrock-converse` for Claude behind a gateway
-    that serves only /model/<model>/converse-stream."""
+    `apiFormat` overrides the choice by the model's name."""
 
     name = 'Bedrock'
     key_kind = 'an Amazon Bedrock API key'
@@ -34,12 +33,7 @@ class BedrockProvider(Provider):
         routes: dict[ApiMode, Route] = {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
                                         'codex_responses': Route(self.endpoint(host + '/openai/v1')),
                                         'bedrock_converse': Route(self.endpoint(host))}
-        formats = {name: f.mode for name, f in BY_CREDENTIAL.items() if f.mode in routes}
-        api_format = (credentials.get('apiFormat') or '').strip()
-        if api_format and api_format not in formats:
-            raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(formats)} for Bedrock, '
-                                "or empty to choose by the model's name")
-        self.api_mode = formats.get(api_format)
+        self.api_mode = self.api_format(credentials, routes) if credentials.get('apiFormat') else None
         return routes
 
     def mode(self) -> ApiMode:

@@ -174,8 +174,7 @@ def use_bedrock_key(key: str, endpoint: str, headers: dict[str, str], key_header
     bedrock_adapter._get_bedrock_runtime_client = lambda region: client('bedrock-runtime', region)
     bedrock_adapter._get_bedrock_control_client = lambda region: client('bedrock', region)
     bedrock_adapter.resolve_bedrock_bearer_token = lambda env=None: key
-    # For a Claude model Hermes' auxiliary calls (compression) would sign their own requests to AWS with the Anthropic
-    # SDK; they take Converse through the clients above instead. Claude's thinking over Converse is not chosen by it.
+    # Keeps Hermes' compression call for a Claude model on these clients, not on its own SDK client for AWS.
     bedrock_adapter.is_anthropic_bedrock_model = lambda model_id: False
     # Hermes learns a window by sending ~1.3M tokens to provoke a length error: over 30 s for some models (Kimi,
     # Qwen), and a billed call for any that accepts it. Its table, or 128k, serves instead.

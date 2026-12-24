@@ -2,7 +2,7 @@
 
 ## v.next
 
-* Model credentials: The `Bedrock` provider takes `apiFormat` (`anthropic-messages`, `openai-responses` or `bedrock-converse`), so Claude runs behind a gateway that serves it only on Bedrock's Converse API
+* Bedrock: `apiFormat: bedrock-converse` runs Claude behind a gateway that serves only the Converse API
 
 ## 1.1.4 (2026-12-22)
 
