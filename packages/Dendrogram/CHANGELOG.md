@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [#4329](https://github.com/datagrok-ai/public/issues/4329): Mouse Over Color property does not change the hover color
 * core#2671: Viewer: A malformed newick (a top-level ',' or an unbalanced ')') shows an 'Invalid Newick' error in the viewer instead of throwing "method not found: 'children' on null"
 
 ## 1.5.0 (2026-11-27)

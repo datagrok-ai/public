@@ -4,9 +4,10 @@ import * as ui from 'datagrok-api/ui';
 
 import $ from 'cash-dom';
 
-import {awaitCheck, category, test, testViewer} from '@datagrok-libraries/test/src/test';
+import {awaitCheck, category, expect, test, testViewer} from '@datagrok-libraries/test/src/test';
 
 import {TreeHelper} from '../utils/tree-helper';
+import {Dendrogram} from '../viewers/dendrogram';
 
 import {_package} from '../package-test';
 
@@ -44,5 +45,11 @@ category('viewers: Dendrogram', () => {
     } finally {
       tv.close();
     }
+  });
+
+  test('Mouse Over Color sets the hover color', async () => {
+    const viewer = (await DG.DataFrame.create().plot.fromType('Dendrogram')) as unknown as Dendrogram;
+    viewer.setOptions({mouseOverColor: 0xFF1E51EB});
+    expect(viewer.mouseOverStyler.strokeColor, '#1e51eb80');
   });
 });
