@@ -18,9 +18,11 @@ class CustomProvider(Provider):
     model_example = 'claude-sonnet-5-5'
 
     def routes(self, credentials: Credentials) -> dict[ApiMode, Route]:
-        api_format = BY_CREDENTIAL.get(credentials.get('apiFormat') or '')
+        # Converse is called through boto3, which only the Bedrock provider sets up.
+        formats = {name: f for name, f in BY_CREDENTIAL.items() if f.mode != 'bedrock_converse'}
+        api_format = formats.get(credentials.get('apiFormat') or '')
         if api_format is None:
-            raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(BY_CREDENTIAL)}')
+            raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(formats)}')
         url = self.base_url(credentials)
         if url is None:
             raise ProviderError("The baseUrl Grokky credential is not set: set the endpoint's http or https URL")

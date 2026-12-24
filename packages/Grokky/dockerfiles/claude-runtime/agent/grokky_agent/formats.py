@@ -52,7 +52,7 @@ def _openai_schema(output_schema: JsonObject) -> JsonObject:
 
 class ApiFormat(ABC):
     mode: ClassVar[ApiMode]
-    # The value of the apiFormat Grokky credential that picks this format for a custom endpoint.
+    # The value of the apiFormat Grokky credential that picks this format.
     credential: ClassVar[str]
     refusal: ClassVar[JsonObject]
 
@@ -128,9 +128,10 @@ class ChatCompletions(ApiFormat):
 
 class BedrockConverse(ApiFormat):
     """Amazon Bedrock's Converse API, for the models Bedrock serves neither on the Messages nor on the Responses API
-    (Qwen, Kimi). Hermes calls it through boto3 with Converse's own request shape."""
+    (Qwen, Kimi), and for any model behind a gateway that serves only Converse. Hermes calls it through boto3 with
+    Converse's own request shape."""
     mode = 'bedrock_converse'
-    credential = ''
+    credential = 'bedrock-converse'
     refusal: ClassVar[JsonObject] = {'modelId': 'grokky-refused', 'inferenceConfig': {'maxTokens': 1},
                                      'messages': [{'role': 'user', 'content': [{'text': 'refused'}]}]}
 
@@ -146,7 +147,7 @@ class BedrockConverse(ApiFormat):
 FORMATS: dict[str, ApiFormat] = {f.mode: f for f in (AnthropicMessages(), OpenAIResponses(), ChatCompletions(),
                                                     BedrockConverse())}
 # The apiFormat Grokky credential's values.
-BY_CREDENTIAL: dict[str, ApiFormat] = {f.credential: f for f in FORMATS.values() if f.credential}
+BY_CREDENTIAL: dict[str, ApiFormat] = {f.credential: f for f in FORMATS.values()}
 
 
 def refused(api_mode: str) -> JsonObject:

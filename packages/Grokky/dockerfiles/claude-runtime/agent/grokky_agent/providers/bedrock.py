@@ -1,6 +1,6 @@
 import re
 
-from ..formats import ApiMode
+from ..formats import BY_CREDENTIAL, ApiMode
 from ..hermes import Connection
 from .base import CLAUDE, Credentials, Provider, ProviderError, Route
 
@@ -15,7 +15,9 @@ class BedrockProvider(Provider):
     such as global.anthropic.claude-sonnet-5-5: a global profile reaches the model from every commercial region at the
     vendor's own price, a geographic one costs 10% more
     (https://docs.aws.amazon.com/bedrock/latest/userguide/models-endpoint-availability.html).
-    `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths."""
+    `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths.
+    `apiFormat` names the API instead of the model's name choosing it: `bedrock-converse` for Claude behind a gateway
+    that serves only /model/<model>/converse-stream."""
 
     name = 'Bedrock'
     key_kind = 'an Amazon Bedrock API key'
@@ -29,11 +31,20 @@ class BedrockProvider(Provider):
             raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
                                 'key was created in, such as us-east-1')
         host = host or f'https://bedrock-runtime.{self.region}.amazonaws.com'
-        return {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
-                'codex_responses': Route(self.endpoint(host + '/openai/v1')),
-                'bedrock_converse': Route(self.endpoint(host))}
+        routes: dict[ApiMode, Route] = {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
+                                        'codex_responses': Route(self.endpoint(host + '/openai/v1')),
+                                        'bedrock_converse': Route(self.endpoint(host))}
+        formats = {name: f.mode for name, f in BY_CREDENTIAL.items() if f.mode in routes}
+        api_format = (credentials.get('apiFormat') or '').strip()
+        if api_format and api_format not in formats:
+            raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(formats)} for Bedrock, '
+                                "or empty to choose by the model's name")
+        self.api_mode = formats.get(api_format)
+        return routes
 
     def mode(self) -> ApiMode:
+        if self.api_mode:
+            return self.api_mode
         if CLAUDE.search(self.base_model):
             return 'anthropic_messages'
         return 'codex_responses' if re.match(r'([a-z]+\.)?openai\.', self.base_model) else 'bedrock_converse'

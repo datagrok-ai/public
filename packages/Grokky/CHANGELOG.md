@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## v.next
+
+* Model credentials: The `Bedrock` provider takes `apiFormat` (`anthropic-messages`, `openai-responses` or `bedrock-converse`), so Claude runs behind a gateway that serves it only on Bedrock's Converse API
+
 ## 1.1.4 (2026-12-22)
 
 * Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends
