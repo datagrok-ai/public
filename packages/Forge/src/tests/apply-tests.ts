@@ -928,6 +928,19 @@ category('Apply', () => {
     expect(table.columns.length, columnCount);
   }, {timeout: TIMEOUT});
 
+  test('a user who cannot record the application keeps the prediction', async () => {
+    const table = irisCopy('view-only');
+    const applications = Object.getOwnPropertyDescriptor(forgeDb, 'applications')!;
+    const insert = () => Promise.reject(new DG.DomainForbiddenError('Refused', 403, {error: 'forbidden'}));
+    Object.defineProperty(forgeDb, 'applications', {configurable: true, value: {insert}});
+    try {
+      const {column} = await applyAndRecord(requestFor(shared().model, table), 'api');
+      expect(table.col(column.name) !== null, true);
+    } finally {
+      Object.defineProperty(forgeDb, 'applications', applications);
+    }
+  }, {timeout: TIMEOUT});
+
   test('a refused mapping is not recorded, a failing method call is', async () => {
     const {model} = shared();
     const table = irisCopy('refused');

@@ -271,7 +271,7 @@ training: a model trained with Skip rows gives the rows with empty cells no pred
 them with its settings, one trained with the gaps kept predicts every row; a model that does not record it keeps the
 gaps when its method handles missing values and skips those rows otherwise.
 `showProgress`: the cancellable task-bar progress `Predicting <target>`. The application
-is recorded with the model.
+is recorded with the model when the user can edit it.
 
 Errors, for example:
 

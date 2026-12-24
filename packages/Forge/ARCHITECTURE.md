@@ -1836,7 +1836,8 @@ After the pipeline, `applyAndRecord` writes one `application` row (`apply/applic
 `applicationRecorded` with the model's id): `completed` with
 `column_name` and `skipped_rows`, `cancelled` when the progress indicator was cancelled, `failed` with the error
 otherwise; always `model_id`, `table_name`, `row_count`, `source` and `duration_ms`. When the pipeline failed and the
-record cannot be written either, the pipeline's error is the one thrown. `applyWithProgress(request, source)` runs
+record cannot be written either, the pipeline's error is the one thrown. A `completed` record refused as forbidden
+(the user can view the model but not edit it) is skipped and the prediction stays. `applyWithProgress(request, source)` runs
 `applyAndRecord` under the cancellable task-bar indicator "Predicting <target>", closed when it ends; the Apply dialog
 and `Forge:applyModel` (with `showProgress`) use it.
 
