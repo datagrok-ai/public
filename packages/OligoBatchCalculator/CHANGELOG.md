@@ -1,5 +1,9 @@
 # Oligo Batch Calculator changelog
 
+## v.next
+
+* core#2458: Fixed the app showing the package card with a RUN button in Browse instead of the calculator view
+
 ## 1.3.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
