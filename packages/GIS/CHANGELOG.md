@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#3227: Map: Fixed `Cannot read properties of undefined (reading 'flushBufferData')` after closing a map or deleting a layer while a heatmap was shown: heatmap layers are now disposed with the map
+* core#3227: Map: Heatmap layers are now disposed when a layer is deleted or the map is closed, which stops their WebGL buffer worker
 
 ## 1.4.1 (2026-12-23)
 
