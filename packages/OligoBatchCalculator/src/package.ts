@@ -305,7 +305,7 @@ export class PackageFunctions {
 
     const view = DG.View.create();
     view.name = 'Oligo Batch Calculator';
-    ui.appendAll(view.root, [
+    view.appendAll([
       ui.splitH([
         ui.splitV([
           ui.box(

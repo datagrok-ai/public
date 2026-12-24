@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2458: Fixed the app showing the package card with a RUN button in Browse instead of the calculator view
+* core#2458: Oligo Batch Calculator: Browse shows the package card with a RUN button instead of the app view
 
 ## 1.3.0 (2026-11-27)
 
