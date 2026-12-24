@@ -17,7 +17,7 @@ Every provider needs `apiKey` and `model` (the model every turn runs on, as the 
 | `OpenAI`     | `baseUrl` only for a data-residency project (`https://<region>.api.openai.com`)             |
 | `OpenRouter` | —                                                                                           |
 | `Azure`      | `baseUrl`: the Azure resource, or a gateway in front of it (API Management)                 |
-| `Bedrock`    | `region`: the AWS region the key was created in; or `baseUrl`: a VPC endpoint or a gateway in front of Bedrock |
+| `Bedrock`    | `region`: the AWS region the key was created in; or `baseUrl`: a VPC endpoint or a gateway in front of Bedrock; `apiFormat`: `bedrock-converse` for a Converse-only gateway |
 | `Databricks` | `baseUrl`: the workspace; optional `service`: a model service (`<catalog>.<schema>.<name>`) to call `model` through |
 | `Custom`     | `baseUrl`: the http or https endpoint; `apiFormat`: `anthropic-messages`, `openai-responses` or `openai-chat-completions` |
 

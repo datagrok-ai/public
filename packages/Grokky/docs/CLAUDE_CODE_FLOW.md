@@ -631,6 +631,8 @@ Provider notes:
   install of the AWS SDK (`hermes.refuse_aws_sdk`): it only served a context probe and cost about 35 s.
   With `baseUrl` (a VPC endpoint or a gateway), `region` is optional; the Converse client calls `baseUrl`, and
   Hermes still gets the region's own URL, since its calls recurse without end on any other host.
+  `apiFormat` overrides the format the model's name picks: `bedrock-converse` for Claude behind a Converse-only
+  gateway.
 - Databricks: `model` a model service such as `system.ai.claude-sonnet-5-5`; with `service`, the workspace's
   own service (an external provider's model) goes in the `Databricks-Model-Provider-Service` header and
   `model` is the provider's model id. A Free Edition workspace reaches Claude only that way.

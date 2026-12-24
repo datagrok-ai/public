@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## v.next
+
+* Bedrock: `apiFormat: bedrock-converse` runs Claude behind a gateway that serves only the Converse API
+
 ## 1.1.4 (2026-12-22)
 
 * Runtime: Calls Datagrok at the container's own API URL (in-cluster in the Helm chart) instead of the public one the browser sends
