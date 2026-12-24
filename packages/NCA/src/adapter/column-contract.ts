@@ -196,7 +196,16 @@ export interface ColumnContract {
  *  - `ROUTE_INCONSISTENT_WITHIN_SUBJECT` — **warning**. A subject's rows carry
  *    more than one route (G5); the profile resolves to the first row + warning.
  *  - `NO_IV_REFERENCE_FOR_STRATUM` — **warning**. F% requested for a stratum
- *    with no IV arm → `F_pct = NaN`.
+ *    with no IV arm → `F_pct` not estimable. ONE of the three causes of a
+ *    not-estimable %F (bioavailability-zero-iv-reference, D2); the other two are
+ *    `IV_REFERENCE_NOT_ESTIMABLE` (the stratum HAS IV rows, but none with both an
+ *    estimable AUC∞ and a usable dose — counted before the admission filter, so an
+ *    all-BLQ IV arm is not reported as "no IV arm") and `IV_REFERENCE_NOT_POSITIVE`
+ *    (the reference is formed but not finite and > 0, zero or negative — PKNCA 0.12.1
+ *    `pk.calc.f` masks the same case to NA). `IV_REFERENCE_PARTIAL` is their
+ *    non-blocking sibling: %F exists, but fewer IV animals feed the reference than the
+ *    stratum has (D8). All four are warning-severity, on the same stream, and their text
+ *    comes from the ONE vocabulary `IV_REF_CAUSES` (`bioavailability.ts`).
  *  - `ROUTE_INFUSION_DURATION_MISSING` — **warning**. A profile resolves to
  *    `IV-infusion` but no positive infusion duration is present. Computes
  *    (sci-comp v0.6 applies extravascular augmentation and ignores duration);
@@ -214,7 +223,8 @@ export interface ColumnContract {
  *    a sparse analysis; the design is assumed destructive (Bailer). Emitted by
  *    `sparseAuc` (compute-time) and mirrored here for the shared code vocabulary.
  *
- * **Count grows 5 → 9 → 15 → 17** (5 preserved + 4 unit-semantics + 6 route + 2 sparse).
+ * **Count grows 5 → 9 → 15 → 17 → 20** (5 preserved + 4 unit-semantics + 6 route + 2 sparse
+ * + 3 IV-reference causes/qualifier).
  */
 export type ValidationCode =
   | 'MISSING_COLUMN'
@@ -233,6 +243,9 @@ export type ValidationCode =
   | 'ROUTE_SCALAR_COLUMN_CONFLICT'
   | 'ROUTE_INCONSISTENT_WITHIN_SUBJECT'
   | 'NO_IV_REFERENCE_FOR_STRATUM'
+  | 'IV_REFERENCE_NOT_ESTIMABLE'
+  | 'IV_REFERENCE_NOT_POSITIVE'
+  | 'IV_REFERENCE_PARTIAL'
   | 'ROUTE_INFUSION_DURATION_MISSING'
   | 'SPARSE_TOPOLOGY_MISMATCH'
   | 'SPARSE_ANIMAL_ID_ABSENT_ASSUMED_DESTRUCTIVE'

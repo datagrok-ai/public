@@ -46,10 +46,12 @@ category('DG null sentinel: f64Column (F1 write boundary)', () => {
 
   test('AC-3: ±Infinity passes through UNCHANGED — it is not translated to null', async () => {
     // Regression pin for the reverted first draft of AC-3. The predicate is
-    // Number.isNaN, NOT !Number.isFinite: bioavailability can emit +Infinity for
-    // a zero-exposure IV reference, that value is aggregated as PRESENT today,
-    // and nulling it here would change N_F_PCT and manufacture a false
-    // "no IV reference" disclosure. Filed as its own gap; not absorbed here.
+    // Number.isNaN, NOT !Number.isFinite: a helper must not decide that a
+    // producer's value is missing, which would change N_F_PCT and could
+    // manufacture a false disclosure downstream. The producer that motivated the
+    // rule is fixed at source — bioavailability no longer divides by a
+    // non-positive IV reference (bioavailability-zero-iv-reference) — but the
+    // rule stands on its own.
     const col = f64Column('X', [Infinity, -Infinity, 5]);
     expect(col.isNone(0), false, '+Infinity is a value, not a null');
     expect(col.isNone(1), false, '-Infinity is a value, not a null');
