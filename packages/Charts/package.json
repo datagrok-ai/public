@@ -59,7 +59,7 @@
     "@types/three": "^0.148.0",
     "chokidar": "^3.5.2",
     "d3-cloud": "^1.2.5",
-    "ws": "^7.5.1",
+    "ws": "^7.5.14",
     "@types/d3-scale": "^4.0.8",
     "@types/d3-selection": "^3.0.11"
   },
