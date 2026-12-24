@@ -1,6 +1,6 @@
 # Grokky changelog
 
-## v.next
+## 1.1.5 (2026-12-24)
 
 * Bedrock: `apiFormat: bedrock-converse` runs Claude behind a gateway that serves only the Converse API
 
