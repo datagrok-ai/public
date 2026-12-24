@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {iconButton, Input, RecordsInput, Scope, signal} from '@datagrok-libraries/u2';
 import type {InputOptions} from '@datagrok-libraries/u2';
 import {autocompletion, completionStatus} from '@codemirror/autocomplete';
+import type {CompletionSource} from '@codemirror/autocomplete';
 import {EditorState} from '@codemirror/state';
 import {EditorView, keymap, placeholder, tooltips} from '@codemirror/view';
 import {minimalSetup} from 'codemirror';
@@ -17,7 +18,7 @@ type BindColorPicker =
   (swatch: HTMLElement, color: string, title: () => string, onColor: (color: string) => void) => void;
 
 interface PatternInputOptions extends InputOptions<string> {
-  column: DG.Column;
+  completion: CompletionSource;
   validate: Validate;
 }
 
@@ -36,7 +37,7 @@ export class PatternInput extends Input<string, PatternInputOptions> {
     const view = this.view = new EditorView({parent: root, state: EditorState.create({
       doc: this.peek(),
       extensions: [
-        autocompletion({override: [ruleCompletion(this.options.column)], icons: false,
+        autocompletion({override: [this.options.completion], icons: false,
           tooltipClass: () => 'power-pack-color-rule-completion'}),
         // before minimalSetup, whose keymap adds a line on these keys
         keymap.of([{key: 'Enter', run: () => true, shift: () => true}, {key: 'Mod-Enter', run: () => true}]),
@@ -123,6 +124,8 @@ export class ConditionalColorsWidget extends DG.Widget {
     this.root.className = 'power-pack-color-rules';
     // the Dart section creates and disposes this widget, so the input lives on a tree of its own
     const owner = Scope.root('conditional color rules');
+    // one for all the rows: it keeps the functions and the column's categories
+    const completion = ruleCompletion(column);
     this.input = owner.build(() => new RecordsInput<Rule>({
       name: 'rules',
       inline: true,
@@ -132,7 +135,7 @@ export class ConditionalColorsWidget extends DG.Widget {
       newItem: () => ({pattern: '', color: this.unusedColor()}),
       rowName: (rule) => rule.pattern || '(no value)',
       columns: [
-        {name: 'pattern', header: 'Rule', input: (value) => this.patternInput(column, value)},
+        {name: 'pattern', header: 'Rule', input: (value) => this.patternInput(completion, value)},
         {name: 'color', header: 'Color', width: '40px',
           input: (value) => this.swatchInput(value)},
       ],
@@ -168,8 +171,8 @@ export class ConditionalColorsWidget extends DG.Widget {
     this.input.reset(pairs.map(([pattern, color]) => ({pattern, color: color ?? ''})));
   }
 
-  private patternInput(column: DG.Column, value: string): PatternInput {
-    const input = new PatternInput({inline: true, value, column, validate: (pattern) => this.validate(pattern)});
+  private patternInput(completion: CompletionSource, value: string): PatternInput {
+    const input = new PatternInput({inline: true, value, completion, validate: (pattern) => this.validate(pattern)});
     input.addOptions(iconButton('ellipsis-h', () => this.editFormula(input.peek(), (formula) => input.value = formula),
       {tooltip: 'Edit as a formula'}) as HTMLButtonElement, {edits: true});
     return input;
