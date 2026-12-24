@@ -26,8 +26,15 @@ import {RESULTS_BASIS} from './unit-conversion';
 import type {DerivedChoices} from './occasion';
 
 /** The current derived-analysis basis stamp (tk-study-day-stratification F6): %F, the sex
- *  comparison and dose proportionality are stratified per occasion. */
-export const DERIVED_BASIS = 'occasion-1';
+ *  comparison and dose proportionality are stratified per occasion.
+ *
+ *  `occasion-2` (bioavailability-zero-iv-reference D7): a multi-occasion analysis no longer
+ *  borrows another occasion's IV reference when its own occasion HAS an IV arm that is not
+ *  estimable — only when no IV animal was dosed on that occasion. That moves %F on exactly
+ *  the population this stamp marks, so bumping it makes every tier cached under the old rule
+ *  read `stale (refreshes on open)` through the ONE staleness predicate (`isStale` →
+ *  `isDerivedBasisStale`), with no schema change and no second wording. */
+export const DERIVED_BASIS = 'occasion-2';
 
 /* Field history of the retired `study.json` format (v1..v16). The file format, its
  *  `schemaVersion` and its migration ladder are gone (nca-ems-storage-migration: rows in the EMS
@@ -675,7 +682,8 @@ export interface AnalysisEntry extends AnalysisRecipe {
   readonly resultsBasis?: string | null;
   /**
    * The derived-analysis basis the cached summary was built under (tk-study-day-stratification
-   * F6): `DERIVED_BASIS` (`'occasion-1'`) once %F is stratified per occasion. Round-tripped
+   * F6): `DERIVED_BASIS` (`'occasion-2'`; `'occasion-1'` before the D7 cross-occasion rule)
+   * once %F is stratified per occasion. Round-tripped
    * `?? null` like `resultsBasis`; only a freshly computed summary stamps it. Read only by the
    * staleness predicate's `isDerivedBasisStale` term; deliberately NOT folded into
    * `resultsBasis` (whose staleness blanks CL / Vz / Vss cells this change does not touch).

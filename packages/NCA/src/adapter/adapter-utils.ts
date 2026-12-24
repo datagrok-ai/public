@@ -78,12 +78,13 @@ export function stringifyKey(v: unknown): string {
  *    and still reads `isNone` (the dual-check becomes structural).
  *  - **AC-3** `±Infinity` passes through UNCHANGED — the predicate is
  *    `Number.isNaN`, **not** `!Number.isFinite`. Translating it would be an
- *    undeclared behaviour change: `bioavailability.ts` can emit `+Infinity` for
- *    a zero-exposure IV reference, that value is aggregated as PRESENT today,
- *    and nulling it here would both change `N_F_PCT` and manufacture a false
- *    "no IV reference" disclosure downstream. The `ivRef === 0` defect is filed
- *    as its own gap; this helper does not silently absorb it. (User decision,
- *    2026-08-03.)
+ *    undeclared behaviour change, and a helper is the wrong place to decide that
+ *    a producer's value is missing. (User decision, 2026-08-03.) The case that
+ *    motivated the rule is **closed at its source**: `bioavailability.ts` no
+ *    longer divides by a non-positive IV reference, so it emits no `+Infinity`
+ *    %F — it reports `IV_REFERENCE_NOT_POSITIVE` and a null %F instead
+ *    (bioavailability-zero-iv-reference, 2026-12-24). AC-3 itself still holds
+ *    and is still tested; it simply no longer has that producer behind it.
  *  - **AC-4** COPIES into a fresh `Float64Array`; never mutates `values`.
  *    `fromFloat64Array` ADOPTS the array it is given as zero-copy storage, and
  *    at least one call site passes a caller-owned array (`results-writer.ts`
