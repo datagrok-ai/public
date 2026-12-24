@@ -12,7 +12,7 @@
     "@datagrok-libraries/bio": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
-    "axios": "^1.7.4",
+    "axios": "^1.22.0",
     "cash-dom": "catalog:",
     "datagrok-api": "workspace:^",
     "dayjs": "catalog:",
