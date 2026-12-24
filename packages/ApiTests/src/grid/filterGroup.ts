@@ -153,15 +153,19 @@ category('FilterGroup', () => {
     });
 
     test('a filter returned by a function is a JS filter', async () => {
-        // the filter comes from a package (Widgets); a stand without it has nothing to test here
-        const func = DG.Func.find({package: 'Widgets', returnType: 'filter'})[0];
-        if (func == null) {
-            console.log('skipped: the Widgets package is not on this stand');
-            return;
+        class TestFilter extends DG.Filter {
+            get filterSummary() { return ''; }
+            applyFilter() {}
         }
+        const func = grok.functions.register({signature: 'filter apiTestsJsFilter()', run: () => new TestFilter()});
         const f = await func.apply();
-        const df = grok.data.demo.demog(100);
-        f.attach(df);
-        expect(f.dataFrame === df, true);
+        try {
+            const df = grok.data.demo.demog(100);
+            f.attach(df);
+            expect(f instanceof TestFilter, true);
+            expect(f.dataFrame === df, true);
+        } finally {
+            f.detach();
+        }
     });
 }, { clear: true });
