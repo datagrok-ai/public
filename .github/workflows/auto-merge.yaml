@@ -1,0 +1,11 @@
+# GitHub's auto-merge for pull requests that need no person: datagrok-ai/.github/.github/workflows/auto-merge.yaml
+name: Auto merge
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize]
+permissions: {}
+jobs:
+  auto-merge:
+    uses: datagrok-ai/.github/.github/workflows/auto-merge.yaml@main
+    secrets: inherit # the App key is an environment secret
+    permissions: {contents: read}
