@@ -166,7 +166,8 @@ test('DomainAddress: the platform\'s row route, and what an address carries unde
   assert.deepEqual(DomainAddress.ROUTE.exec('/domains/demo/widget').slice(1),
     ['demo', 'widget', undefined]);
   assert.deepEqual(DomainAddress.ROUTE.exec('/domains/demo/widget/A-1').slice(1), ['demo', 'widget', '/A-1']);
-  assert.equal(DomainAddress.ROUTE.exec('/domains/demo'), null, 'the schema gallery is not a table route');
+  assert.deepEqual(DomainAddress.ROUTE.exec('/domains/demo').slice(1), ['demo', undefined, undefined]);
+  assert.equal(DomainAddress.ROUTE.exec('/domains'), null);
   assert.equal(DomainAddress.ROUTE.exec('/domains/demo/widget/A-1/extra'), null);
   assert.equal(DomainAddress.entityPath('/domains/demo/widget'), true);
   assert.equal(DomainAddress.entityPath('/apps/Grit'), false, 'an app addresses rows by ?entity=');

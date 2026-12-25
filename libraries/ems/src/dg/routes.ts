@@ -14,17 +14,16 @@ import {SchemaView} from './schema-view.js';
 export async function route(address: string): Promise<DG.ViewBase | null> {
   const at = address.indexOf('?');
   const path = at < 0 ? address : address.slice(0, at);
-  const schemaOnly = DomainAddress.SCHEMA_ROUTE.exec(path);
-  if (schemaOnly !== null) {
-    return SchemaView.open(schemaOnly[1]).catch((e) => {
-      console.error(`EMS: ${schemaOnly[1]} did not open as a u2 view:`, e);
-      return null;
-    });
-  }
   const match = DomainAddress.ROUTE.exec(path);
   if (match === null)
     return null;
   const [, schema, table, segment] = match;
+  if (table === undefined) {
+    return SchemaView.open(schema).catch((e) => {
+      console.error(`EMS: ${schema} did not open as a u2 view:`, e);
+      return null;
+    });
+  }
   const base = `/domains/${schema}/${table}`;
   const rest = `${base}${segment ?? ''}${at < 0 ? '' : address.slice(at)}`;
   const open = DomainApp.openAt(DomainApp.baseOf(`${schema}.${table}`), rest);

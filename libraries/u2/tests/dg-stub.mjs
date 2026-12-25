@@ -27,8 +27,8 @@ const DISTANCES = new URL('../node_modules/datagrok-api/dist/src/utils/string-di
 const STUB = `
 import {DartWidget, JsViewer, Viewer, platform} from '${DOUBLES}';
 import {levenshteinDistance, jaroWinklerDistance} from '${DISTANCES}';
-export {BitSet, Column, DartWidget, DataConnection, DataFrame, DataQuery, DomainSchema, DomainTable, Entity, EventType, FileInfo, FilterGroup,
-  Func, Grid, JsViewer, ObjectPropertyBag, Package, Project, Property, PropertyGrid, Row, Script, TableQuery, User, View, Viewer,
+export {BitSet, Column, DartWidget, DataConnection, DataFrame, DataQuery, Entity, EventType, FileInfo, FilterGroup, Func,
+  Grid, JsViewer, ObjectPropertyBag, Package, Project, Property, PropertyGrid, Row, Script, TableQuery, User, View, Viewer,
   ViewerMetaHelper, Widget, WidgetDescriptor, platform,
   FuncCall, FuncCallParam, FuncParam} from '${DOUBLES}';
 
@@ -238,8 +238,7 @@ export const shell = new Shell();
 /** What pickers.tableInput's follow and import action read (the platform-stub shapes). */
 export const events = {onTableAdded: shell.dart.tableAdded, onTableRemoved: shell.dart.tableRemoved,
   onViewAdded: new Stream(), onViewRemoving: new Stream(), onCurrentViewChanged: new Stream(),
-  onViewRemoved: new Stream(), onViewLayoutApplied: new Stream(), onContextMenu: new Stream(),
-  onCurrentObjectChanged: shell.dart.objectChanged, onEvent: (id) => shell.dart.custom[id] ??= new Stream()};
+  onViewRemoved: new Stream(), onViewLayoutApplied: new Stream(), onContextMenu: new Stream()};
 
 export const data = {parseCsv: () => new DataFrame()};
 
@@ -278,14 +277,6 @@ export const hints = {
     return el;
   },
 };
-
-/** Every element bound to an object, newest last. */
-export const binds = [];
-
-export function bind(item, element, options) {
-  binds.push({item, element, ...options});
-  return element;
-}
 
 export function makeDroppable(element, options) {
   drops.push({element, ...options});

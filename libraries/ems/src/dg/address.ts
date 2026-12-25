@@ -7,12 +7,9 @@ export class DomainAddress {
   /** A row id as the platform spells one — what tells an id from a business key in an address. */
   static readonly ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  /** `/domains/<schema>/<table>[/<segment>]`, the platform's own row route; the query is
+  /** `/domains/<schema>[/<table>[/<segment>]]`, the platform's own routes; the query is
    * {@link DomainApp.open}'s to read. */
-  static readonly ROUTE = /^\/domains\/(\w+)\/(\w+)(\/[^/?#]*)?$/i;
-
-  /** `/domains/<schema>`: the schema page. */
-  static readonly SCHEMA_ROUTE = /^\/domains\/(\w+)\/?$/i;
+  static readonly ROUTE = /^\/domains\/(\w+)\/?(?:(\w+)(\/[^/?#]*)?)?$/i;
 
   /** Every literal the platform's row routes register at the key position (`GET …/<table>/version`
    * answers the table version, never a row), the dot segments a browser folds away, and the app's
