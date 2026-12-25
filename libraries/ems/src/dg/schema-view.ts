@@ -70,7 +70,11 @@ export class SchemaView extends Control {
     this.root.dataset.u2 = 'domain-schema';
     this._data = signal(data);
     this.own(() => this._resizes.disconnect());
-    this.subscribe(grok.events.onCurrentObjectChanged, () => this._current.value = grok.shell.o);
+    // a click in a dialog makes the dialog current, while the context panel keeps the table
+    this.subscribe(grok.events.onCurrentObjectChanged, () => {
+      if (!(grok.shell.o instanceof DG.Dialog))
+        this._current.value = grok.shell.o;
+    });
     for (const event of ['d4-domain-schema-altered', 'd4-domain-table-created', 'd4-domain-table-deleted'])
       this.subscribe(grok.events.onEvent(event), () => void this._reload());
     const content = div([], 'u2-schema-content');
