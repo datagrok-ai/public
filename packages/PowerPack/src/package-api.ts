@@ -76,7 +76,7 @@ export namespace funcs {
   }
 
   /**
-   * The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address
+   * The u2 view behind a /domains/<schema>[/<table>[/<keyOrId>]] address
    */
   export async function domainRouteView(address: string ): Promise<DG.View> {
     return await grok.functions.call('PowerPack:DomainRouteView', { address });

@@ -70,7 +70,7 @@ export function filterBuilder() : any {
   return PackageFunctions.filterBuilder();
 }
 
-//description: The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address
+//description: The u2 view behind a /domains/<schema>[/<table>[/<keyOrId>]] address
 //tags: domainRoutes
 //input: string address 
 //output: view result

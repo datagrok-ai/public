@@ -1,5 +1,9 @@
 # EMS changelog
 
+## v.next
+
+* Schema page: `/domains/<schema>` opens as a diagram of tables, columns and references, or as a list, with search over both
+
 ## 1.0.1 (2026-11-30)
 
 * Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions

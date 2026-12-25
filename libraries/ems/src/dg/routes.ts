@@ -4,16 +4,24 @@ import {domains} from './facade.js';
 import {DomainAddress} from './address.js';
 import {DomainApp} from './app.js';
 import {DomainErrors} from './errors.js';
+import {SchemaView} from './schema-view.js';
 
-/** The view for a `/domains` address, null where the platform keeps the address: anything that is
- * not a table route (`/domains`, `/domains/<schema>` — the schema gallery and the diagram stay
- * Dart) and a table the registry does not answer for. An app already open over the table takes
- * the address and is answered AS ITSELF — null there would tell the platform no u2 route exists,
- * and the Dart domain view would open over the live app (Back off `?trash=1`). The Dart router reaches it
- * through the `domainRoutes` func PowerPack exposes, so the core bundle needs no u2. */
+/** The view for a `/domains` address, null where the platform keeps the address: `/domains` itself (the
+ * schema gallery stays Dart), and a schema or a table the registry does not answer for. An app already
+ * open over the table takes the address and is answered AS ITSELF — null there would tell the platform
+ * no u2 route exists, and the Dart domain view would open over the live app (Back off `?trash=1`). The
+ * Dart router reaches it through the `domainRoutes` func PowerPack exposes, so the core bundle needs no u2. */
 export async function route(address: string): Promise<DG.ViewBase | null> {
   const at = address.indexOf('?');
-  const match = DomainAddress.ROUTE.exec(at < 0 ? address : address.slice(0, at));
+  const path = at < 0 ? address : address.slice(0, at);
+  const schemaOnly = DomainAddress.SCHEMA_ROUTE.exec(path);
+  if (schemaOnly !== null) {
+    return SchemaView.open(schemaOnly[1]).catch((e) => {
+      console.error(`EMS: ${schemaOnly[1]} did not open as a u2 view:`, e);
+      return null;
+    });
+  }
+  const match = DomainAddress.ROUTE.exec(path);
   if (match === null)
     return null;
   const [, schema, table, segment] = match;

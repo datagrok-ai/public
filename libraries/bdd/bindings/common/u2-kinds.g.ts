@@ -1517,6 +1517,21 @@ export const U2_KINDS: (U2KindSpec & {interactive?: string[], styling?: Record<s
     "source": "ems"
   },
   {
+    "kind": "domain-schema",
+    "noun": "domain schema",
+    "family": "composite",
+    "nameFrom": [
+      "aria"
+    ],
+    "parts": {},
+    "state": [
+      "busy"
+    ],
+    "props": [],
+    "gestures": [],
+    "source": "ems"
+  },
+  {
     "kind": "domain-search",
     "noun": "domain search",
     "family": "input",

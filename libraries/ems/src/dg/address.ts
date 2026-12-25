@@ -11,6 +11,9 @@ export class DomainAddress {
    * {@link DomainApp.open}'s to read. */
   static readonly ROUTE = /^\/domains\/(\w+)\/(\w+)(\/[^/?#]*)?$/i;
 
+  /** `/domains/<schema>`: the schema page. */
+  static readonly SCHEMA_ROUTE = /^\/domains\/(\w+)\/?$/i;
+
   /** Every literal the platform's row routes register at the key position (`GET …/<table>/version`
    * answers the table version, never a row), the dot segments a browser folds away, and the app's
    * draft sentinel — the one list the Dart `DomainRowKey` and the Node dapi keep too. */

@@ -1,0 +1,151 @@
+/* The schema page (src/dg/schema-view.ts): the diagram, the list, and a column in the context panel. */
+.u2-schema,
+.u2-schema-content {
+  height: 100%;
+  color: var(--dg-text-color);
+}
+
+.u2-schema-search {
+  width: 220px;
+}
+
+.u2-schema-diagram,
+.u2-schema-list {
+  height: 100%;
+  overflow: auto;
+}
+
+.u2-schema-list {
+  padding: 0 var(--dg-space-xl);
+}
+
+.u2-schema-canvas {
+  position: relative;
+}
+
+.u2-schema-canvas > svg {
+  position: absolute;
+  pointer-events: none;
+}
+
+.u2-schema-canvas path {
+  fill: none;
+  stroke: var(--dg-steel-3);
+  stroke-width: 1.3;
+}
+
+.u2-schema-canvas .u2-schema-line-far {
+  display: none;
+}
+
+.u2-schema-canvas .u2-schema-line-current {
+  stroke: var(--dg-accent);
+  stroke-width: 2;
+}
+
+.u2-schema-box {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: var(--dg-border-width) solid var(--dg-steel-3);
+  border-radius: var(--dg-radius);
+  background: var(--dg-bg);
+  font-size: var(--dg-font-size-small);
+  line-height: var(--u2-schema-row);
+}
+
+.u2-schema-box-current {
+  border-color: var(--dg-accent);
+  box-shadow: 0 0 0 1px var(--dg-accent);
+}
+
+.u2-schema-head,
+.u2-schema-access-row {
+  padding: 0 var(--dg-space-m);
+  background: var(--dg-bg-secondary);
+  cursor: pointer;
+}
+
+.u2-schema-box-current > :is(.u2-schema-head, .u2-schema-access-row) {
+  background: var(--dg-selection-bg);
+}
+
+.u2-schema-head > *,
+.u2-schema-access-row > * {
+  display: block;
+  height: var(--u2-schema-row);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.u2-schema-head, .u2-schema-list td:first-child) .u2-schema-name {
+  font-size: var(--dg-font-size);
+  font-weight: var(--dg-font-weight-bold);
+}
+
+.u2-schema-access {
+  color: var(--dg-steel-5);
+  font-weight: var(--dg-font-weight-medium);
+}
+
+.u2-schema-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--dg-space-m);
+  height: var(--u2-schema-row);
+  padding: 0 var(--dg-space-m);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.u2-schema-row:hover {
+  background: var(--dg-hover);
+}
+
+.u2-schema-row > .u2-schema-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u2-link.u2-schema-name {
+  color: var(--dg-text-color);
+}
+
+.u2-schema-type {
+  color: var(--dg-grey-5);
+}
+
+.u2-schema-current {
+  font-weight: var(--dg-font-weight-bold);
+}
+
+.u2-schema-match {
+  background: var(--dg-orange-1);
+}
+
+.u2-schema-list .u2-table td {
+  padding-top: var(--dg-space-s);
+  padding-bottom: var(--dg-space-s);
+  vertical-align: top;
+  white-space: normal;
+}
+
+.u2-schema-list .u2-schema-name {
+  align-self: flex-start;
+}
+
+.u2-schema-row-current {
+  background: var(--dg-selection-bg);
+}
+
+.u2-schema-columns:not(.u2-schema-columns-all) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.u2-schema-column {
+  gap: var(--dg-space-m);
+}

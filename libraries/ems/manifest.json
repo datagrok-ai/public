@@ -351,6 +351,20 @@
       ]
     },
     {
+      "kind": "domain-schema",
+      "noun": "domain schema",
+      "family": "composite",
+      "nameFrom": [
+        "aria"
+      ],
+      "parts": {},
+      "state": [
+        "busy"
+      ],
+      "props": [],
+      "gestures": []
+    },
+    {
       "kind": "domain-tree",
       "noun": "domain tree",
       "family": "composite",

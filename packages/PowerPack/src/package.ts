@@ -215,7 +215,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     name: 'domainRouteView',
-    description: 'The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address',
+    description: 'The u2 view behind a /domains/<schema>[/<table>[/<keyOrId>]] address',
     tags: ['domainRoutes'],
     outputs: [{name: 'result', type: 'view'}],
   })

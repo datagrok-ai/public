@@ -152,11 +152,10 @@ scoped('find-or-activate: an app already open takes the address and is answered 
   a.dispose();
 });
 
-scoped('null where the platform keeps the address: a schema route, a table the registry does not know',
+scoped('null where the platform keeps the address: the schema gallery, a table the registry does not know',
   async () => {
     emsBackends.domain = widgets();
     assert.equal(await domains.route('/domains'), null);
-    assert.equal(await domains.route('/domains/demo'), null, 'the schema gallery stays Dart');
     assert.equal(await domains.route('/domains/demo/widget/A-1/extra'), null);
     assert.equal(await domains.route('/apps/Grit'), null);
     assert.equal(await domains.route('/domains/demo/nope'), null, 'an unknown table falls back');

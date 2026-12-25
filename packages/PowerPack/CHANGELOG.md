@@ -1,5 +1,9 @@
 # Power Pack changelog
 
+## v.next
+
+* Domains: The page of a domain schema shows its tables, columns and references as a diagram or a list (needs the platform's schema route)
+
 ## 1.9.2 (2026-12-17)
 
 * core#2407: Viewers gallery: Counted the categories of string columns without creating every distinct string

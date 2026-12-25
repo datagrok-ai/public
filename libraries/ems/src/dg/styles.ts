@@ -2,3 +2,4 @@
 import '../../css/manifest-editor.css';
 import '../../css/binding-dialog.css';
 import '../../css/domain.css';
+import '../../css/schema.css';

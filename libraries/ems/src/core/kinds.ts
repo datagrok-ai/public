@@ -45,6 +45,7 @@ export const EMS_KINDS: readonly U2KindDef[] = [
   composite('domain-presets', 'domain presets', ['value', 'current', 'items'],
     {role: 'group', items: {role: 'button', noun: 'button', gestures: ['press']}, gestures: ['pick']}),
   input('domain-search', 'domain search', 'textbox', ['value', 'text', 'placeholder'], {gestures: ['type', 'clear']}),
+  composite('domain-schema', 'domain schema'),
   composite('domain-tree', 'domain tree', ['busy', 'items', 'selection'],
     {items: {role: 'treeitem', noun: 'tree node', gestures: ['select', 'expand', 'collapse']},
       gestures: ['select', 'expand', 'collapse']}),

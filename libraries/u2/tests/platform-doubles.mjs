@@ -70,6 +70,11 @@ getters(User, 'email');
 
 export class Package extends Entity {}
 
+export class DomainSchema extends Entity {}
+getters(DomainSchema, 'managedBy', 'tables');
+
+export class DomainTable extends Entity {}
+
 /** A project or, with `isSpace`, a space; `children` are what `spaces.id(id).children` answers for it. */
 export class Project extends Entity {}
 getters(Project, 'isSpace', 'createdOn', 'updatedOn');
@@ -662,7 +667,7 @@ export function strayTables() {
 export class Shell {
   constructor() {
     const dart = {o: null, writes: [], tables: strayTables(), t: null, views: [], tableAdded: new Stream(),
-      tableRemoved: new Stream(), windows: {showContextPanel: false}};
+      tableRemoved: new Stream(), windows: {showContextPanel: false}, objectChanged: new Stream(), custom: {}};
     Object.defineProperty(dart, 'tableNames', {
       get: () => dart.tables.map((table) => table.name),
       set: (names) => dart.tables = dart.tables.filter((table) => names.includes(table.name)),
@@ -681,6 +686,11 @@ export class Shell {
   set o(x) {
     this.dart.o = x;
     this.dart.writes.push(x);
+  }
+
+  setCurrentObject(x) {
+    this.o = x;
+    this.dart.objectChanged.fire();
   }
 
   info() {}
