@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#537: The Retrosynthesis panel calls Chem asynchronously, so it no longer fails with "Cannot execute Chem:isSmarts synchronously" when it updates before Chem has loaded
 * Docker: moved the aizynthfinder image onto Wolfi with a copied venv (zero reported CVEs) and pinned pyarrow below 26, which refused to import with NumPy 1.x and kept the worker from starting
 
 ## 1.2.0 (2026-11-27)
