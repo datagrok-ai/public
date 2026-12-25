@@ -239,9 +239,12 @@ export class Utils {
     contentType = contentType ?? 'application/octet-stream';
     const a = document.createElement('a');
     const blob = new Blob([content], {'type':contentType});
-    a.href = window.URL.createObjectURL(blob);
+    const url = window.URL.createObjectURL(blob);
+    a.href = url;
     a.download = filename;
     a.click();
+    // the browser reads the blob asynchronously after the click, so revoke the URL later
+    setTimeout(() => window.URL.revokeObjectURL(url), 5000);
   }
 
   /** Loads the specified common libraries, if they were not loaded already.
