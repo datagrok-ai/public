@@ -1,13 +1,15 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {BasicTable, Card, Control, TextInput, Tooltip, computed, div, each, effect, iconButton, link, on, plural,
-  show, signal, span} from '@datagrok-libraries/u2';
-import type {ReadonlySignal, Signal} from '@datagrok-libraries/u2';
+import {BasicTable, Card, Control, Tooltip, computed, div, each, effect, link, on, plural, show, signal, span}
+  from '@datagrok-libraries/u2';
+import type {Signal} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
 import {DomainErrors} from './errors.js';
 import {accessOf, layersOf} from './schema-model.js';
 
+/** A card shows this many columns, references and required ones first, until it is expanded; a few more all show. */
+const SHOWN_COLUMNS = 8;
 const MAX_COLUMNS = 10;
 const LANES = 6;
 
@@ -30,24 +32,33 @@ class SchemaColumnHandler extends DG.ObjectHandler<SchemaColumn> {
   getCaption(x: SchemaColumn): string {return x.name;}
 
   renderProperties({page, table, name, options}: SchemaColumn): HTMLElement {
-    const {description, ref, ...rest} = options;
-    return ui.divV([ui.h1(name), ui.divText(description as string ?? ''), ui.tableFromMap({
-      table: ui.link(table, () => page.go(table)),
-      ...rest,
-      ...(ref === undefined ? {} : {ref: ui.link(ref, () => page.go(ref))}),
-    })]);
+    const {type, ref, description, ...rest} = options;
+    const facts: Record<string, unknown> = {Table: ui.link(table, () => page.go(table))};
+    if (ref === undefined)
+      facts['Type'] = type;
+    else
+      facts['Refers to'] = ui.link(ref, () => page.go(ref));
+    for (const [key, value] of Object.entries(rest)) {
+      const words = key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+      facts[words[0].toUpperCase() + words.slice(1)] = value === true ? 'yes' : value === false ? 'no' : value;
+    }
+    const panel = ui.accordion();
+    panel.addTitle(ui.span([ui.iconFA('columns'), ui.label(name)]));
+    panel.addPane('Details', () => ui.divV([...(description === undefined ? [] : [ui.divText(description as string)]),
+      ui.tableFromMap(facts)]), true);
+    return panel.root;
   }
 }
 
 /** The tables of a domain schema, as a diagram or as a list. The selection is the platform's current object. */
 export class SchemaView extends Control {
-  readonly search: TextInput;
   readonly isDiagram = signal(true);
   private static _handler: SchemaColumnHandler | undefined;
   private readonly _data: Signal<SchemaData>;
   private readonly _current = signal<unknown>(grok.shell.o);
-  private readonly _query: ReadonlySignal<string>;
+  private readonly _query = signal('');
   private readonly _cards = new Map<string, Card>();
+  private readonly _moved = new Map<string, {x: number, y: number}>();
   private readonly _resized = signal(0);
   private readonly _resizes = new ResizeObserver(() => this._resized.value++);
 
@@ -58,13 +69,13 @@ export class SchemaView extends Control {
     this.root.classList.add('u2-schema');
     this.root.dataset.u2 = 'domain-schema';
     this._data = signal(data);
-    this.search = this.build(() => new TextInput({search: true, placeholder: 'Search tables and columns'}));
-    this._query = computed(() => (this.search.value ?? '').trim().toLowerCase());
     this.own(() => this._resizes.disconnect());
     this.subscribe(grok.events.onCurrentObjectChanged, () => this._current.value = grok.shell.o);
     for (const event of ['d4-domain-schema-altered', 'd4-domain-table-created', 'd4-domain-table-deleted'])
       this.subscribe(grok.events.onEvent(event), () => void this._reload());
-    this.build(() => each(this.root, () => [this._data.value], () => 'schema', (x) => {
+    const content = div([], 'u2-schema-content');
+    this.root.append(this.build(() => this._toolbar()), content);
+    this.build(() => each(content, () => [this._data.value], () => 'schema', (x) => {
       const host = div([]);
       show(host, this.isDiagram, () => this._diagram(x), () => this._list(x));
       return host;
@@ -74,16 +85,8 @@ export class SchemaView extends Control {
   /** Rejects when the registry has no such schema. */
   static async open(schema: string): Promise<DG.ViewBase> {
     const data = await SchemaView._load(schema);
-    return ViewHost.create({name: schema, content: () => {
-      const page = new SchemaView(schema, data);
-      const toggle = (icon: string, tooltip: string, diagram: boolean) => {
-        const button = iconButton(icon, () => page.isDiagram.value = diagram, {tooltip});
-        effect(() => button.hidden = page.isDiagram.value === diagram);
-        return button;
-      };
-      return {root: page, path: `/domains/${schema}`, ribbon: [[toggle('table', 'Show as a list', false),
-        toggle('project-diagram', 'Show as a diagram', true)], [page.search]]};
-    }}).view;
+    return ViewHost.create({name: schema, content: () =>
+      ({root: new SchemaView(schema, data), path: `/domains/${schema}`})}).view;
   }
 
   /** Selects a table and scrolls to it; a table of another schema opens that schema. */
@@ -123,6 +126,32 @@ export class SchemaView extends Control {
       grok.shell.setCurrentObject(x, false);
   }
 
+  /** The platform gallery's toolbar, as Forge's catalog has it. */
+  private _toolbar(): HTMLElement {
+    const mode = (icon: string, tooltip: string, diagram: boolean) => {
+      const el = ui.iconFA(icon, () => this.isDiagram.value = diagram, tooltip);
+      effect(() => el.classList.toggle('d4-current', this.isDiagram.value === diagram));
+      return el;
+    };
+    const search = ui.input.search('', {placeholder: 'Search tables and columns',
+      onValueChanged: (value) => this._query.value = value.trim().toLowerCase()});
+    const count = computed(() => {
+      const {tables} = this._data.value;
+      const [found, all] = [this._found(tables).length, Object.keys(tables).length];
+      return found === all ? `${all}` : `${found} / ${all}`;
+    });
+    return ui.div([ui.div([ui.icons.sync(() => void this._reload(), 'Refresh')], 'grok-items-view-commands'),
+      ui.div([search.root], 'd4-search-bar'),
+      ui.div([mode('project-diagram', 'Show as a diagram', true), mode('table', 'Show as a list', false)],
+        'grok-items-view-commands grok-items-view-toggle'),
+      span(count, 'grok-items-view-counts')], 'grok-gallery-search-bar');
+  }
+
+  private _found(tables: SchemaData['tables']): string[] {
+    return Object.keys(tables).filter((t) => this._query.value === '' || this._hit(t) ||
+      Object.keys(tables[t].columns).some((c) => this._hit(c)));
+  }
+
   private _hit(name: string): boolean {
     return this._query.value !== '' && name.toLowerCase().includes(this._query.value);
   }
@@ -141,7 +170,7 @@ export class SchemaView extends Control {
 
   private _access(tables: SchemaData['tables'], table: string): HTMLElement {
     const {label, text} = accessOf(tables, table, this._data.peek().entity.managedBy);
-    const el = span(label);
+    const el = span(label, 'u2-schema-access');
     Tooltip.bind(el, text);
     return el;
   }
@@ -187,7 +216,7 @@ export class SchemaView extends Control {
   }
 
   private static _line(svg: SVGElement, row: HTMLElement, card: HTMLElement, lane: number): string {
-    const [o, from, to] = [svg, row, card.firstElementChild!].map((el) => el.getBoundingClientRect());
+    const [o, from, to] = [svg, row, card.querySelector('.u2-card-title')!].map((el) => el.getBoundingClientRect());
     const {left, right} = card.getBoundingClientRect();
     const forward = left < from.left;
     const end = forward ? right : left;
@@ -198,14 +227,20 @@ export class SchemaView extends Control {
 
   private _card(tables: SchemaData['tables'], name: string, rows: Map<SchemaColumn, HTMLElement>): Card {
     const columns = this._columns(tables, name);
-    const isShown = ({options}: SchemaColumn) => columns.length <= MAX_COLUMNS ||
-      options.ref !== undefined || options.required === true;
-    const hidden = columns.filter((c) => !isShown(c)).length;
-    const card = new Card({title: name, subtitle: tables[name].description as string, compact: true, selected: false,
-      children: [this._access(tables, name), new BasicTable<SchemaColumn>({
+    const rank = ({options}: SchemaColumn) => options.ref !== undefined ? 0 : options.required === true ? 1 : 2;
+    const limit = columns.length > MAX_COLUMNS ? SHOWN_COLUMNS : MAX_COLUMNS;
+    const first = new Set([...columns].sort((a, b) => rank(a) - rank(b)).slice(0, limit));
+    const hidden = columns.filter((c) => !first.has(c) && rank(c) > 0).length;
+    const expanded = signal(false);
+    const more = link(computed(() => expanded.value ? 'Show less' : plural(hidden, 'more column', 'more columns')),
+      () => expanded.value = !expanded.value);
+    const description = tables[name].description as string | undefined;
+    const card = new Card({title: name, subtitle: description, compact: true, selected: false,
+      children: [new BasicTable<SchemaColumn>({
         headerVisible: false,
         fixedLayout: true,
-        items: computed(() => columns.filter((c) => isShown(c) || this._hit(c.name))),
+        items: computed(() => columns.filter((c) => expanded.value || first.has(c) || rank(c) === 0 ||
+          this._hit(c.name))),
         onRowClick: (c) => this._select(c),
         row: (c, _, tr) => {
           rows.set(c, tr);
@@ -213,17 +248,17 @@ export class SchemaView extends Control {
           effect(() => tr.classList.toggle('u2-schema-match', this._hit(c.name)));
         },
         columns: [
-          {header: 'Column', render: (c) => c.name},
+          {header: 'Column', width: '62%', render: (c) => SchemaView._columnName(c)},
           {header: 'Type', align: 'right', render: ({options: {type, ref}}) => ref === undefined ? type ?? '' :
             link(ref, (e) => {
               e.stopPropagation();
               this.go(ref);
             })},
         ],
-      })],
-      footer: hidden === 0 ? undefined :
-        [link(plural(hidden, 'more column', 'more columns'), () => this._select(this._entity(name)))]});
+      }), ...(hidden === 0 ? [] : [div([more], 'u2-schema-more')])]});
     const header = card.root.firstElementChild as HTMLElement;
+    header.append(this._access(tables, name));
+    this._makeMovable(card.root, header, name);
     ui.bind(this._entity(name), header, {contextMenu: true});
     effect(() => card.selected.value = this._isCurrent(name));
     effect(() => header.classList.toggle('u2-schema-match', this._hit(name)));
@@ -231,23 +266,70 @@ export class SchemaView extends Control {
     return card;
   }
 
+  private static _columnName({name, options}: SchemaColumn): HTMLElement {
+    return span(name, options.required === true ? 'u2-schema-required' : undefined);
+  }
+
+  /** A card moves by its header. Goes before `ui.bind`, whose mousedown would drag the table itself. */
+  private _makeMovable(card: HTMLElement, header: HTMLElement, name: string): void {
+    const place = ({x, y}: {x: number, y: number}) => {
+      card.style.translate = `${x}px ${y}px`;
+      this._moved.set(name, {x, y});
+      this._resized.value++;
+    };
+    let start: {x: number, y: number} | undefined;
+    on<MouseEvent>(header, 'mousedown', (e) => {
+      if (e.button === 0)
+        e.stopImmediatePropagation();
+    });
+    on<PointerEvent>(header, 'pointerdown', (e) => {
+      if (e.button !== 0)
+        return;
+      const {x, y} = this._moved.get(name) ?? {x: 0, y: 0};
+      start = {x: e.clientX - x, y: e.clientY - y};
+      header.setPointerCapture(e.pointerId);
+    });
+    on<PointerEvent>(header, 'pointermove', (e) => {
+      if (start !== undefined && header.hasPointerCapture(e.pointerId)) {
+        place({x: Math.max(-card.offsetLeft, e.clientX - start.x),
+          y: Math.max(-card.offsetTop, e.clientY - start.y)});
+      }
+    });
+    const moved = this._moved.get(name);
+    if (moved !== undefined)
+      card.style.translate = `${moved.x}px ${moved.y}px`;
+  }
+
   private _list({tables}: SchemaData): HTMLElement {
-    const name = (text: string, select: () => void) => {
-      const el = link(text, select);
-      effect(() => el.classList.toggle('u2-schema-match', this._hit(text)));
+    const mark = (el: HTMLElement, name: string) => {
+      effect(() => el.classList.toggle('u2-schema-match', this._hit(name)));
       return el;
     };
     return div([new BasicTable<string>({
-      items: computed(() => Object.keys(tables).filter((t) => this._query.value === '' || this._hit(t) ||
-        Object.keys(tables[t].columns).some((c) => this._hit(c)))),
+      fixedLayout: true,
+      items: computed(() => this._found(tables)),
+      onRowClick: (t) => this._select(this._entity(t)),
       row: (t, _, tr) => effect(() => tr.classList.toggle('u2-table-row-selected', this._isCurrent(t))),
       columns: [
-        {header: 'Table', render: (t) => ui.bind(this._entity(t), name(t, () => this._select(this._entity(t))),
-          {contextMenu: true})},
-        {header: 'Description', render: (t) => tables[t].description as string ?? ''},
-        {header: 'Who can see the rows', render: (t) => this._access(tables, t)},
-        {header: 'Columns', render: (t) => div(this._columns(tables, t).flatMap((c) =>
-          [name(c.name, () => this._select(c)), ' ']))},
+        {header: 'Table', width: '34%', render: (t) => div([
+          ui.bind(this._entity(t), mark(span(t, 'u2-card-title'), t), {contextMenu: true}),
+          div([tables[t].description as string ?? ''])])},
+        {header: 'Who can see the rows', width: '20%', render: (t) => this._access(tables, t)},
+        {header: 'Columns', render: (t) => {
+          const all = this._columns(tables, t);
+          const cell = div(all.flatMap((c, i) => {
+            const el = mark(SchemaView._columnName(c), c.name);
+            el.classList.add('u2-schema-column');
+            effect(() => el.classList.toggle('u2-schema-column-current', this._isCurrent(t, c.name)));
+            on(el, 'click', (e) => {
+              e.stopPropagation();
+              this._select(c);
+            });
+            return i === 0 ? [el] : [', ', el];
+          }), 'u2-schema-columns');
+          effect(() => cell.classList.toggle('u2-schema-columns-all', this._query.value !== ''));
+          return cell;
+        }},
       ],
     })], 'u2-schema-list');
   }

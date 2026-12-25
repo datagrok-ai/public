@@ -1,12 +1,42 @@
 .u2-schema {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+}
+
+.u2-schema .d4-search-bar i.ui-input-icon-left {
+  display: none;
+}
+
+.u2-schema-content {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 
+.u2-schema-match {
+  background: var(--dg-orange-1);
+}
+
+.u2-schema-access {
+  color: var(--dg-steel-5);
+  font-weight: var(--dg-font-weight-medium);
+}
+
+.u2-schema-required::after {
+  content: '*';
+  margin-left: 2px;
+  color: var(--dg-error);
+}
+
+/* the diagram */
 .u2-schema-diagram {
   position: relative;
+  box-sizing: border-box;
   width: max-content;
-  padding: var(--dg-space-xl);
+  min-width: 100%;
+  min-height: 100%;
+  padding: var(--dg-space-l) var(--dg-space-xl) var(--dg-space-xl);
 }
 
 .u2-schema-diagram > svg {
@@ -35,27 +65,114 @@
 .u2-schema-layer {
   display: flex;
   flex-direction: column;
-  gap: var(--dg-space-xl);
+  gap: 20px;
 }
 
 .u2-schema-unrelated {
   display: grid;
   grid-template-columns: repeat(4, max-content);
   align-items: start;
-  gap: var(--dg-space-xl) 48px;
-  margin-top: var(--dg-space-xl);
+  gap: 20px 48px;
+  margin-top: 20px;
 }
 
+/* a table: u2's compact card with its header as a band and its rows edge to edge */
 .u2-schema-diagram .u2-card {
   position: relative;
+  gap: 0;
   width: 240px;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--dg-steel-3);
+  border-radius: var(--dg-radius);
 }
 
-.u2-schema-match {
-  background: var(--dg-orange-1);
+.u2-schema-diagram .u2-card-selected,
+.u2-schema-diagram .u2-card:active {
+  z-index: 1;
+}
+
+.u2-schema-diagram .u2-card-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--dg-space-xs);
+  padding: var(--dg-space-s) 10px;
+  border-bottom: var(--dg-border-width) solid var(--dg-border-subtle);
+  font-size: var(--dg-font-size-small);
+  cursor: grab;
+}
+
+.u2-schema-diagram .u2-card-header:not(.u2-schema-match) {
+  background: var(--dg-bg-secondary);
+}
+
+.u2-schema-diagram .u2-card-selected .u2-card-header:not(.u2-schema-match) {
+  background: var(--dg-selection-bg);
+}
+
+.u2-schema .u2-card-title {
+  color: var(--dg-steel-5);
+  font-size: var(--dg-font-size);
+  font-weight: var(--dg-font-weight-bold);
+}
+
+.u2-schema-diagram .u2-card-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.u2-schema-diagram .u2-table,
+.u2-schema-more {
+  font-size: var(--dg-font-size-small);
+}
+
+.u2-schema-diagram .u2-table td {
+  padding: 0 10px;
+}
+
+.u2-schema-diagram .u2-table td:last-child {
+  padding-left: 0;
+  color: var(--dg-text-color-light);
+}
+
+.u2-schema-more {
+  padding: var(--dg-space-xs) 10px var(--dg-space-s);
+}
+
+/* the list */
+.u2-schema-list {
+  padding: 0 var(--dg-space-l) var(--dg-space-xl);
+}
+
+.u2-schema-list th,
+.u2-schema-list td {
+  padding: var(--dg-space-m) var(--dg-space-l);
+  border-bottom: var(--dg-border-width) solid var(--dg-border-subtle);
 }
 
 .u2-schema-list td {
   vertical-align: top;
   white-space: normal;
+}
+
+.u2-schema-list thead th {
+  color: var(--dg-text-color-light);
+  font-weight: var(--dg-font-weight-medium);
+}
+
+.u2-schema-list .u2-table-row-selected {
+  color: inherit;
+}
+
+.u2-schema-columns:not(.u2-schema-columns-all) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.u2-schema-column:hover,
+.u2-schema-column-current {
+  color: var(--dg-accent);
 }
