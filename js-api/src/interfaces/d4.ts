@@ -404,6 +404,21 @@ export interface IBoxPlotSettings {
 
   markerOpacity: number;
 
+  /** A viewer to draw at the median of each box instead of the markers of its rows, over those rows.
+   * A categorical marker *Color* column splits histograms, box plots and line charts.
+   * Sized by *Marker Size*, or *Marker Max Size* when it is empty, and no wider than its box. */
+  markerViewer: string;
+
+  /** The column *Marker Viewer* shows: categories of a pie or a bar chart, values of a histogram or a box plot,
+   * Y of a line chart.
+   * Empty: the marker *Color* column if it fits the viewer, else the *Value* column. Choosing a viewer fills in the
+   * column it picks otherwise. */
+  markerViewerColumnName: string;
+
+  /** The X column of the line charts *Marker Viewer* shows; their Y is *Marker Viewer Column*. */
+  markerViewerX: string;
+  markerViewerXColumnName: string;
+
   showMeanCross: boolean;
 
   showLowerDash: boolean;
@@ -1857,6 +1872,20 @@ export interface ILineChartSettings {
   markersVisibility: string;
   markersVisibilityColumnName: string;
 
+  /** A viewer to draw instead of the marker of each point, over the rows the point stands for.
+   * Applies while the chart aggregates: several rows share an X value, and a split category.
+   * Sized as a marker: by the *Size* column, else by *Marker Size* when it is set. */
+  markerViewer: string;
+
+  /** The column *Marker Viewer* shows: categories of a pie or a bar chart, values of a histogram or a box plot,
+   * Y of a line chart.
+   * Empty: the first Y column if it fits the viewer. Choosing a viewer fills in the column it picks otherwise. */
+  markerViewerColumnName: string;
+
+  /** The X column of the line charts *Marker Viewer* shows; their Y is *Marker Viewer Column*. */
+  markerViewerX: string;
+  markerViewerXColumnName: string;
+
   lineWidth: number;
 
   lineColoringType: string;
@@ -3178,6 +3207,23 @@ export interface IScatterPlotSettings {
   markersMap: string;
 
   markerType: string;
+
+  /** A viewer to draw instead of the markers at each crossing of the X and Y categories, over the rows there.
+   * Applies when both the *X* and *Y* axes show categories: a datetime column does once *X Map* or *Y Map* splits it
+   * by a time unit.
+   * Past 10,000 possible crossings the plot keeps its markers.
+   * A categorical *Color* column splits histograms, box plots and line charts.
+   * Sized as a marker: by the *Size* column, by *Marker Default Size*, or *Marker Max Size* when both are empty. */
+  markerViewer: string;
+
+  /** The column *Marker Viewer* shows: categories of a pie or a bar chart, values of a histogram or a box plot,
+   * Y of a line chart.
+   * Empty: the *Color* column if it fits the viewer. Choosing a viewer fills in the column it picks otherwise. */
+  markerViewerColumnName: string;
+
+  /** The X column of the line charts *Marker Viewer* shows; their Y is *Marker Viewer Column*. */
+  markerViewerX: string;
+  markerViewerXColumnName: string;
 
   /** By default - automatic sizing based on current dataframe */
   markerDefaultSize: number;
