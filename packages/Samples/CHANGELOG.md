@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3212: Fixed the chem-demo Reactions notebook pointing at a table with no data, which broke opening the Chemical plugins Demo project
 * Docker: Moved the image onto Wolfi with the conda env copied from a micromamba builder (zero reported CVEs), raised pandas to 2.2 and pinned pyarrow below 26 so the worker imports with NumPy 1.x
 * [public#4746](https://github.com/datagrok-ai/public/issues/4746): Moved ScalogramPython to Python 3, made its removeDc input take effect, removed DatawigTest and Ulmo: their packages no longer install on Python 3
 * [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
@@ -11,6 +12,7 @@
 * [public#4788](https://github.com/datagrok-ai/public/issues/4788): PyKNN Apply fails on rows with missing values
 * core#2797: Fixed the Predictive Model SVM sample dropping features whose names contain the target column name
 * [public#5057](https://github.com/datagrok-ai/public/issues/5057): Forge: PyKNN training fails with "nameskeys: Value not defined"
+* core#2982: PyKNN fits a regressor on a numeric target with continuous values instead of failing with "Unknown label type: continuous"
 
 ## 1.6.0 (2026-11-27)
 

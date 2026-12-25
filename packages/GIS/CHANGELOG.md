@@ -1,5 +1,10 @@
 # GIS changelog
 
+## v.next
+
+* core#3227: Map: Heatmap layers are now disposed when a layer is deleted or the map is closed, which stops their WebGL buffer worker
+* core#3226: Map: Fixed `At least 4 arguments were expected, got 2 instead` when the color column has categorical color coding without categories or conditional color coding (markers now get the fallback color)
+
 ## 1.4.1 (2026-12-23)
 
 * core#2407: Detectors: The address detector no longer reads all the categories of every string column: it checks the column name first, then 50 evenly spaced values
