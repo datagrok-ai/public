@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#3220: UI: `ui.tools.scrollIntoViewIfNeeded` falls back to `scrollIntoView` in browsers without the non-standard `Element.scrollIntoViewIfNeeded` (Firefox); opening an entity URL in Browse failed there with "scrollIntoViewIfNeeded is not a function"
+
 * core#2984: Projects: `grok.dapi.projects.open(name)` prefers the project whose friendly name is exactly `name`, never one that only wraps a connection or another entity; it used to take the first free-text match and could fail with "Can't open project ..."
 * core#3120: Viewers: A `DG.JsViewer` moved to another table no longer renders with the previous table's `filter`; `onTableAttached()` now sees the new table's rows
 * core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
