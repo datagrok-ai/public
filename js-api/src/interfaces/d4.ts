@@ -1404,11 +1404,11 @@ export interface IGridSettings {
 
   currentRowCellStyle: any;
 
-  columns: Array<any>;
-
   isHeatmap: boolean;
 
   maxHeatmapColumns: number;
+
+  columns: Array<any>;
 
   /** Determines the rows shown on the plot. */
   rowSource: keyof typeof RowSet;
