@@ -519,8 +519,12 @@ export class OpenLayers {
       } else //if color coding string is empty - we use default pattern
         colorsArray = [this.minFieldColor, minColor, this.maxFieldColor, maxColor];
 
-      //prepare final color coding string
-      colorValue = colorValue.concat(colorsArray);
+      //prepare final color coding string; a match/case without a single pair is not a valid expression,
+      //so with no categories or parsed conditions all markers get the fallback color
+      if ((colorValue[0] === 'match' || colorValue[0] === 'case') && colorsArray.length === 1)
+        colorValue = colorsArray[0];
+      else
+        colorValue = colorValue.concat(colorsArray);
       //TODO: remove all code with old color coding above
       //new way of color coding:
       // colorValue = ['get', 'fieldColorCode']; //receive color codes stored from calls
