@@ -1,5 +1,9 @@
 # GIS changelog
 
+## v.next
+
+* core#3227: Map: Heatmap layers are now disposed when a layer is deleted or the map is closed, which stops their WebGL buffer worker
+
 ## 1.4.1 (2026-12-23)
 
 * core#2407: Detectors: The address detector no longer reads all the categories of every string column: it checks the column name first, then 50 evenly spaced values
