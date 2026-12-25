@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {BasicTable, Card, Control, Tooltip, computed, div, each, effect, link, on, plural, show, signal, span}
+import {BasicTable, Card, Control, computed, div, each, effect, link, on, plural, show, signal, span}
   from '@datagrok-libraries/u2';
 import type {Signal} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
@@ -126,13 +126,11 @@ export class SchemaView extends Control {
       grok.shell.setCurrentObject(x, false);
   }
 
-  /** The platform gallery's toolbar, as Forge's catalog has it. */
+  /** The platform gallery's toolbar; the icon shows the view it switches to. */
   private _toolbar(): HTMLElement {
-    const mode = (icon: string, tooltip: string, diagram: boolean) => {
-      const el = ui.iconFA(icon, () => this.isDiagram.value = diagram, tooltip);
-      effect(() => el.classList.toggle('d4-current', this.isDiagram.value === diagram));
-      return el;
-    };
+    const mode = ui.div([], 'grok-items-view-commands');
+    show(mode, this.isDiagram, () => ui.iconFA('table', () => this.isDiagram.value = false, 'Show as a list'),
+      () => ui.iconFA('project-diagram', () => this.isDiagram.value = true, 'Show as a diagram'));
     const search = ui.input.search('', {placeholder: 'Search tables and columns',
       onValueChanged: (value) => this._query.value = value.trim().toLowerCase()});
     const count = computed(() => {
@@ -140,10 +138,8 @@ export class SchemaView extends Control {
       const [found, all] = [this._found(tables).length, Object.keys(tables).length];
       return found === all ? `${all}` : `${found} / ${all}`;
     });
-    return ui.div([ui.div([ui.icons.sync(() => void this._reload(), 'Refresh')], 'grok-items-view-commands'),
+    return ui.div([ui.div([ui.icons.sync(() => void this._reload(), 'Refresh')], 'grok-items-view-commands'), mode,
       ui.div([search.root], 'd4-search-bar'),
-      ui.div([mode('project-diagram', 'Show as a diagram', true), mode('table', 'Show as a list', false)],
-        'grok-items-view-commands grok-items-view-toggle'),
       span(count, 'grok-items-view-counts')], 'grok-gallery-search-bar');
   }
 
@@ -171,7 +167,7 @@ export class SchemaView extends Control {
   private _access(tables: SchemaData['tables'], table: string): HTMLElement {
     const {label, text} = accessOf(tables, table, this._data.peek().entity.managedBy);
     const el = span(label, 'u2-schema-access');
-    Tooltip.bind(el, text);
+    ui.tooltip.bind(el, text);
     return el;
   }
 
@@ -311,13 +307,13 @@ export class SchemaView extends Control {
       onRowClick: (t) => this._select(this._entity(t)),
       row: (t, _, tr) => effect(() => tr.classList.toggle('u2-table-row-selected', this._isCurrent(t))),
       columns: [
-        {header: 'Table', width: '34%', render: (t) => div([
+        {header: 'Table', width: '30%', render: (t) => div([
           ui.bind(this._entity(t), mark(span(t, 'u2-card-title'), t), {contextMenu: true}),
-          div([tables[t].description as string ?? ''])])},
+          div([tables[t].description as string ?? ''], 'u2-card-subtitle')])},
         {header: 'Who can see the rows', width: '20%', render: (t) => this._access(tables, t)},
         {header: 'Columns', render: (t) => {
           const all = this._columns(tables, t);
-          const cell = div(all.flatMap((c, i) => {
+          return div(all.flatMap((c, i) => {
             const el = mark(SchemaView._columnName(c), c.name);
             el.classList.add('u2-schema-column');
             effect(() => el.classList.toggle('u2-schema-column-current', this._isCurrent(t, c.name)));
@@ -326,9 +322,7 @@ export class SchemaView extends Control {
               this._select(c);
             });
             return i === 0 ? [el] : [', ', el];
-          }), 'u2-schema-columns');
-          effect(() => cell.classList.toggle('u2-schema-columns-all', this._query.value !== ''));
-          return cell;
+          }));
         }},
       ],
     })], 'u2-schema-list');

@@ -116,10 +116,9 @@
   font-weight: var(--dg-font-weight-bold);
 }
 
-.u2-schema-diagram .u2-card-subtitle {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.u2-schema .u2-card-subtitle {
+  color: var(--dg-text-color-light);
+  white-space: normal;
 }
 
 .u2-schema-diagram .u2-table,
@@ -165,14 +164,10 @@
   color: inherit;
 }
 
-.u2-schema-columns:not(.u2-schema-columns-all) {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.u2-schema-column:hover {
+  text-decoration: underline;
 }
 
-.u2-schema-column:hover,
 .u2-schema-column-current {
   color: var(--dg-accent);
 }
