@@ -1,5 +1,9 @@
 # Power Pack changelog
 
+## v.next
+
+* core#3213: Add New Column: The formula editor is created before the dialog shows, so an early OK no longer fails reading the editor
+
 ## 1.9.2 (2026-12-17)
 
 * core#2407: Viewers gallery: Counted the categories of string columns without creating every distinct string

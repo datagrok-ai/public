@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3225: Filters: Added `FilterGroup` 'a filter returned by a function is a JS filter'
 * core#2407: Data: Added `DataFrame: StringColumn`: string columns from every source are `DG.StringColumn`s, and `getCategory`, `categoryCount` and `getCategoryIndex` agree with `getCategories`
 * Object handlers: Added `JS: domain handlers` 'DomainObjectHandler: a command it registers does not break the lookup for other objects'
 * core#1004: Data: Added `DataFrame: ColumnList` 'addNewVirtual bigint': stats of a bigint virtual column whose getter returns JS BigInts

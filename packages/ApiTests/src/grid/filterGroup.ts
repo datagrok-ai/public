@@ -151,4 +151,21 @@ category('FilterGroup', () => {
         expect(fg2.getStates('age', DG.FILTER_TYPE.HISTOGRAM).length, 1);
         expect(fg2.getStates('age', DG.FILTER_TYPE.CATEGORICAL).length, 1);
     });
+
+    test('a filter returned by a function is a JS filter', async () => {
+        class TestFilter extends DG.Filter {
+            get filterSummary() { return ''; }
+            applyFilter() {}
+        }
+        const func = grok.functions.register({signature: 'filter apiTestsJsFilter()', run: () => new TestFilter()});
+        const f = await func.apply();
+        try {
+            const df = grok.data.demo.demog(100);
+            f.attach(df);
+            expect(f instanceof TestFilter, true);
+            expect(f.dataFrame === df, true);
+        } finally {
+            f.detach();
+        }
+    });
 }, { clear: true });
