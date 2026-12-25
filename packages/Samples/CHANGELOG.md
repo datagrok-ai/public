@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3212: Fixed the chem-demo Reactions notebook pointing at a table with no data, which broke opening the Chemical plugins Demo project
 * Docker: Moved the image onto Wolfi with the conda env copied from a micromamba builder (zero reported CVEs), raised pandas to 2.2 and pinned pyarrow below 26 so the worker imports with NumPy 1.x
 * [public#4746](https://github.com/datagrok-ai/public/issues/4746): Moved ScalogramPython to Python 3, made its removeDc input take effect, removed DatawigTest and Ulmo: their packages no longer install on Python 3
 * [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
