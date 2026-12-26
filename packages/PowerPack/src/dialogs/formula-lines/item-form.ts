@@ -38,7 +38,7 @@ export abstract class ItemForm<T extends EditorItem> {
 
   // the forms are created and dropped as items are picked, so their u2 inputs live on a tree of their own
   private readonly owner = Scope.root('formula lines form');
-  /** What a click on the formula of the item in the list goes to. */
+  // What a click on the formula of the item in the list goes to.
   protected formulaField?: FormulaInput | DG.InputBase;
   private readonly formulaErrors = new Map<FormulaInput, string>();
 
