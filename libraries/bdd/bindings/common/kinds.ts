@@ -37,7 +37,7 @@ const OVERRIDES: Record<string, U2Override> = {
   // a bare <input> outside any input host that names itself (aria-label) is a text input too: the
   // Save project dialog's Name; and so is a row's editor of a map input ("Pattern 1" of a conditional coloring)
   'text input': input('.ui-input-text, input[aria-label]:not([type="checkbox"]):not(.ui-input-root *), .ui-input-map input[aria-label], ' +
-    '.power-pack-color-rules [contenteditable][aria-label]',
+    '.power-pack-formula-input [contenteditable][aria-label]',
     ['text field', 'textbox'],
     {match: [...INPUT_MATCH, 'aria']}),
   'text area': input('.ui-input-textarea', ['textarea', 'multiline input']),

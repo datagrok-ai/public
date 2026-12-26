@@ -212,7 +212,7 @@ export async function openPropertyEditor(loc: Locator): Promise<void> {
   if (!await row.evaluate((e) => e.matches('tr.property-grid-item')).catch(() => false))
     return;
   // a row the grid redrew keeps its old editor detached from view: only a shown one counts
-  const editors = row.locator('input, select, textarea, .d4-column-selector').filter({visible: true});
+  const editors = row.locator('input, select, textarea, [contenteditable="true"], .d4-column-selector').filter({visible: true});
   if (await editors.count() > 0)
     return;
   await row.locator('.property-grid-item-value').click();
