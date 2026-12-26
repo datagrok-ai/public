@@ -172,7 +172,7 @@ Feature: The Formula Lines dialog and the look it writes
     And the "formula lines" reading of line chart viewer should be 0
     And no errors should have been logged
 
-  Scenario: A formula line, a band and the Filter of a viewer complete columns and show what is wrong
+  Scenario: A formula line and the Filter of a viewer complete columns and show what is wrong
     Given user adds a scatter plot viewer with:
       | xColumnName | WEIGHT |
       | yColumnName | HEIGHT |

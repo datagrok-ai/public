@@ -34,8 +34,8 @@ Feature: How-to · Annotations
     When user picks "Annotations > Add Region" from the context menu of the "x axis" area of histogram viewer
     Then "Formula Lines" dialog should be visible
     # caption: Type its bounds: AGE from 65 to 89
-    When user enters "${AGE} = 65" into "Formula 1" text area in "Formula Lines" dialog
-    And user enters "${AGE} = 89" into "Formula 2" text area in "Formula Lines" dialog
+    When user enters "${AGE} = 65" into "Formula 1" text input in "Formula Lines" dialog
+    And user enters "${AGE} = 89" into "Formula 2" text input in "Formula Lines" dialog
     And user enters "65 and over" into "Title" text input in "Formula Lines" dialog
     And user clicks on OK button in "Formula Lines" dialog
     Then histogram viewer should have a 'region "65 and over"' area

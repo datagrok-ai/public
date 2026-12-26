@@ -180,7 +180,7 @@ test.describe("The Formula Lines dialog and the look it writes", () => {
     await session.step(172, "And the \"formula lines\" reading of line chart viewer should be 0", () => readingIs(page, "formula lines", el("line chart viewer"), 0));
     await session.step(173, "And no errors should have been logged", () => noErrors(page));
   });
-  test("A formula line, a band and the Filter of a viewer complete columns and show what is wrong", {tag: ["@viewers", "@realizes:viewers.scatter-plot", "@realizes:viewers.line-chart", "@realizes:powerpack.dialogs.formula-lines"]}, async ({browser}) => {
+  test("A formula line and the Filter of a viewer complete columns and show what is wrong", {tag: ["@viewers", "@realizes:viewers.scatter-plot", "@realizes:viewers.line-chart", "@realizes:powerpack.dialogs.formula-lines"]}, async ({browser}) => {
     const page = await session.page(browser);
     await session.step(19, "Given user is logged in", () => loggedIn(page));
     await session.step(20, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));

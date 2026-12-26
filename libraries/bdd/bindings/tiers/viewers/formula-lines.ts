@@ -7,6 +7,8 @@ import * as v from '../../../src/runtime/viewers.js';
 
 const formulaDialog = (page: Page): Locator => page.locator('[name="dialog-Formula-Lines"]').filter({visible: true}).last();
 
+const lineEditor = (dialog: Locator): Locator => dialog.locator('[name="pane-Line"] .power-pack-formula-input [contenteditable]').first();
+
 /** The formulas the dialog's list holds on its current tab, read from the list's own grid. */
 async function listedFormulas(page: Page): Promise<string[]> {
   return formulaDialog(page).locator('[name="viewer-Grid"]').filter({visible: true}).first().evaluate((el) => {
@@ -26,7 +28,7 @@ export const addFormulaLine = When('user adds the formula line {string} in the F
   const before = await times();
   await dialog.locator('[name="button-Add-new"]').click();
   await v.pickMenuPath(page, 'Line');
-  const editor = dialog.locator('[name="pane-Line"] textarea').first();
+  const editor = lineEditor(dialog);
   await expect(editor, 'the formula editor of the new line').toBeVisible({timeout: pollMs(5000)});
   await editor.fill(formula);
   await editor.press('Tab');
@@ -69,11 +71,11 @@ export const editFormulaLine = When('user changes the formula line {string} in t
   await page.mouse.click(st.first.x, st.first.y);
   await expect.poll(async () => (await status()).current, {message: 'the current line of the list after the click'}).toBe(1);
   await expect.poll(() => hasFocus(grid), {message: 'the list holding the focus the Down arrow goes to'}).toBe(true);
-  const editor = dialog.locator('[name="pane-Line"] textarea').first();
+  const editor = lineEditor(dialog);
   const seen: string[] = [];
   for (let i = 0; i < st.rows; i++) {
     // a constant line ("${Y} = 100") is edited in a Constant line pane, not the Line pane
-    const text = await editor.isVisible() ? await editor.inputValue() : '(not a formula line)';
+    const text = await editor.isVisible() ? await editor.innerText() : '(not a formula line)';
     seen.push(text);
     if (text === from || i === st.rows - 1)
       break;
@@ -84,7 +86,7 @@ export const editFormulaLine = When('user changes the formula line {string} in t
     throw new Error(`the Formula Lines dialog has no line "${from}"; it walked: ${seen.join(' | ')}`);
   await editor.fill(to);
   await editor.press('Tab');
-  await expect.poll(() => editor.inputValue(), {message: 'the formula of the edited line'}).toBe(to);
+  await expect.poll(() => editor.innerText(), {message: 'the formula of the edited line'}).toBe(to);
 }, {tier: 'ui', description: 'the first line of the list clicked, the Down arrow pressed until the editor shows that formula, the new one typed into the Line pane'});
 
 export const drawsFormulaLines = Then('{widget} should draw {int} formula line(s)', async (page: Page, target: ElementRef, count: number) => {
