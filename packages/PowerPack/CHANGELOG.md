@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#392: Formula Lines and the Filter property of viewers: The formula fields complete columns, functions and the statistics of a band, and show an error under the formula
 * core#392: Conditional color coding: Added a rules editor that completes columns, functions and values, shows an error under its rule, and reorders rules
 
 ## 1.9.2 (2026-12-17)

@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {after, before, category, expect, test, waitUntil} from '@datagrok-libraries/test/src/test';
 import type {CompletionResult} from '@codemirror/autocomplete';
 import type {ConditionalColorsWidget} from '../widgets/conditional-colors';
+import type {FormulaInputWidget} from '../widgets/formula-input-widget';
 
 category('Conditional colors', () => {
   let df: DG.DataFrame;
@@ -108,6 +109,49 @@ category('Conditional colors', () => {
     expect((await labels('star')).length, 0);
     expect((await labels('${race} == "Star')).length, 0);
     expect(await pick('${age} > 5 && Star', 'StartsWith'), '${age} > 5 && StartsWith()');
+  });
+
+  test('completes the bounds of a band', async () => {
+    const {CompletionContext} = await import('@codemirror/autocomplete');
+    const {EditorState} = await import('@codemirror/state');
+    const {formulaCompletion} = await import('../widgets/formula-completion');
+    const text = '${age} in(q';
+    const result = await formulaCompletion(() => df, ['min', 'q1'])(
+      new CompletionContext(EditorState.create({doc: text}), text.length, false));
+    expect(result!.options.map((o) => o.label).join(), 'min,q1');
+    expect(result!.from, text.length - 1);
+  });
+
+  test('a formula field reports a formula on Enter and on leaving it, and Escape restores it', async () => {
+    const call = await DG.Func.find({package: 'PowerPack', name: 'formulaInput'})[0].prepare({table: df}).call();
+    const field = call.getOutputParamValue() as FormulaInputWidget;
+    document.body.append(field.root);
+    try {
+      const formulas: string[] = [];
+      field.onChanged = (formula) => formulas.push(formula);
+      field.validate = async (formula) => formula.includes('nope') ? 'No such column' : null;
+      field.setValue('${age} > 1');
+      const {EditorView} = await import('@codemirror/view');
+      const view = EditorView.findFromDOM(field.root.querySelector<HTMLElement>('.cm-editor')!)!;
+      const insert = (text: string) => view.dispatch({changes: {from: view.state.doc.length, insert: text}});
+      const press = (key: string) => view.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', {key, code: key, bubbles: true, cancelable: true}));
+      insert('0');
+      expect(formulas.length, 0);
+      press('Enter');
+      insert('0');
+      view.contentDOM.dispatchEvent(new FocusEvent('focusout', {bubbles: true}));
+      expect(formulas.join('; '), '${age} > 10; ${age} > 100');
+      insert('0');
+      press('Escape');
+      expect(view.state.doc.toString(), '${age} > 100');
+      expect(formulas.length, 2);
+      field.setValue('${nope} > 1');
+      await waitUntil(() => field.root.textContent!.includes('No such column'), 'the error is not shown', 3000);
+    } finally {
+      field.root.remove();
+      field.detach();
+    }
   });
 
   test('completes the values of a text column', async () => {

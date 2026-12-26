@@ -103,22 +103,25 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
       const parsed = tryGetMeta({type: ITEM_TYPE.LINE, formula}) != null;
       this.setFieldValidity(key, this.checkFormula(parsed, formula, ibFormula));
     };
-    const ibFormula = ui.input.textArea(key === 'formula1' ? 'Formula 1' : 'Formula 2', {
-      value: item[key] ? item[key] : '',
-      onValueChanged: (value) => {
+    const caption = key === 'formula1' ? 'Formula 1' : 'Formula 2';
+    const ibFormula = this.createFormulaInput({
+      name: caption,
+      inline: true,
+      value: item[key] ?? '',
+      onChanged: (value) => {
         item[key] = value;
         this.ctx.onItemChanged();
         check();
-      }});
-
-    const elFormula = ibFormula.input as HTMLInputElement;
-    elFormula.setAttribute('style', 'height: 40px; font-family: inherit; font-size: inherit;');
-
-    ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
+      },
+    });
     if (this.ctx.recheck)
       check();
 
-    return ibFormula.root;
+    // the caption is the platform's, so that the form lines it up with the other ones
+    const label = ui.element('label');
+    label.className = 'ui-label ui-input-label';
+    label.textContent = caption;
+    return ui.div([label, ibFormula.root], 'ui-input-root power-pack-formula-row');
   }
 
   // The alpha of the fill is the opacity. A color saved before the alpha is read the way

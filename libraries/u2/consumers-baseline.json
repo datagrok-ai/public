@@ -27,7 +27,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 5789,
+      "commentLines": 5791,
       "fileHeaders": 144,
       "privateDocs": 388,
       "classes": {
@@ -275,7 +275,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 2358,
+      "commentLines": 2368,
       "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
@@ -328,7 +328,7 @@
       }
     },
     "packages/ApiTests": {
-      "files": 241,
+      "files": 244,
       "u2Files": 2,
       "valueValue": 1,
       "valuePeek": 0,
@@ -353,7 +353,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1588,
+      "commentLines": 1589,
       "fileHeaders": 1,
       "privateDocs": 0,
       "classes": {
@@ -527,7 +527,7 @@
       "cssLines": 63,
       "cssInternalLines": 0,
       "cssImportant": 4,
-      "commentLines": 712,
+      "commentLines": 719,
       "fileHeaders": 2,
       "privateDocs": 2,
       "classes": {
@@ -588,7 +588,7 @@
       }
     },
     "packages/DiffStudio": {
-      "files": 35,
+      "files": 38,
       "u2Files": 1,
       "valueValue": 0,
       "valuePeek": 0,
@@ -613,7 +613,7 @@
       "cssLines": 312,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1099,
+      "commentLines": 1108,
       "fileHeaders": 3,
       "privateDocs": 112,
       "classes": {
@@ -803,7 +803,7 @@
       }
     },
     "packages/NCA": {
-      "files": 145,
+      "files": 147,
       "u2Files": 2,
       "valueValue": 0,
       "valuePeek": 0,
@@ -828,7 +828,7 @@
       "cssLines": 575,
       "cssInternalLines": 0,
       "cssImportant": 2,
-      "commentLines": 19042,
+      "commentLines": 19220,
       "fileHeaders": 1,
       "privateDocs": 24,
       "classes": {
@@ -846,8 +846,8 @@
       }
     },
     "packages/PowerPack": {
-      "files": 73,
-      "u2Files": 6,
+      "files": 75,
+      "u2Files": 9,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -868,16 +868,16 @@
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1870,
+      "cssLines": 1888,
       "cssInternalLines": 0,
       "cssImportant": 38,
-      "commentLines": 1094,
+      "commentLines": 1108,
       "fileHeaders": 15,
       "privateDocs": 27,
       "classes": {
         "subclassU2": [
-          "packages/PowerPack/src/widgets/conditional-colors.ts: PatternInput (line 23)",
-          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 92)"
+          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 14)",
+          "packages/PowerPack/src/widgets/formula-input.ts: FormulaInput (line 24)"
         ],
         "subclassEms": [],
         "classBuildsUi": []
@@ -960,7 +960,7 @@
       "cssLines": 84,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 3679,
+      "commentLines": 3685,
       "fileHeaders": 3,
       "privateDocs": 0,
       "classes": {
@@ -1378,6 +1378,13 @@
       "grown": [
         "packages/PowerPack subclassU2: 0 → 2",
         "packages/PowerPack cssLines: 1815 → 1870"
+      ]
+    },
+    {
+      "date": "2026-12-26",
+      "reason": "PowerPack's one-line formula field moved out of the conditional coloring rules into FormulaInput, now also used by the Formula Lines dialog and viewers' Filter property; the new lines size it for the two",
+      "grown": [
+        "packages/PowerPack cssLines: 1870 → 1888"
       ]
     }
   ]

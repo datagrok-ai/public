@@ -51,7 +51,10 @@ export class FormulaLinesDialog {
     this.preview = this.initPreview();
     this.editor = this.initEditor();
     this.tabs = this.initTabs();
-    this.dialog.sub(this.dialog.onClose.subscribe(() => this.dialog.detach()));
+    this.dialog.sub(this.dialog.onClose.subscribe(() => {
+      this.editor.dispose();
+      this.dialog.detach();
+    }));
 
     const width = Math.min(1000, Math.floor(document.body.clientWidth / 1.3));
     const height = Math.min(800, Math.floor(document.body.clientHeight / 1.5));

@@ -6,7 +6,7 @@ import * as DG from 'datagrok-api/dg';
 import {welcomeView} from './welcome-view';
 import {compareColumns} from './compare-columns';
 import {AddNewColumnDialog} from './dialogs/add-new-column';
-import {FormulaLinesDialog, DEFAULT_OPTIONS, EditorOptions} from './dialogs/formula-lines';
+import {DEFAULT_OPTIONS, EditorOptions} from './dialogs/formula-lines/types';
 import {RecentProjectsWidget} from './widgets/recent-projects-widget';
 import {CommunityWidget} from './widgets/community-widget';
 import {WebWidget} from './widgets/web-widget';
@@ -277,6 +277,18 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'formulaInput',
+    description: 'A one-line formula field with completion (u2)',
+    tags: ['formulaInput', 'ignorePanel'],
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static async formulaInput(
+    @grok.decorators.param({type: 'dataframe', options: {optional: true}}) table?: DG.DataFrame): Promise<DG.Widget> {
+    const {FormulaInputWidget} = await import('./widgets/formula-input-widget');
+    return new FormulaInputWidget(table ?? null);
+  }
+
+  @grok.decorators.func({
     name: 'spaceSaveRow',
     description: 'The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()',
     meta: {role: 'spaceSaveRow'},
@@ -443,18 +455,19 @@ export class PackageFunctions {
     name: 'formulaLinesEditor',
     outputs: [],
   })
-  static formulaLinesDialog(
+  static async formulaLinesDialog(
     @grok.decorators.param({type: 'dataframe', options: {optional: true}}) src: DG.DataFrame | DG.Viewer,
     @grok.decorators.param({type: 'int', options: {optional: true}}) currentIndexToSet?: number,
     @grok.decorators.param({type: 'bool', options: {optional: true}}) isDataFrameValue?: boolean,
     @grok.decorators.param({type: 'bool', options: {optional: true}}) isAnnotationArea?: boolean,
     @grok.decorators.param({type: 'string', options: {optional: true}}) newItem?: string,
-  ): void {
+  ): Promise<void> {
     const options = Object.keys(_properties)
       .filter((k) => k in DEFAULT_OPTIONS)
       .reduce((opts, k) => (opts[k] = _properties[k], opts), <EditorOptions>{});
     //TODO: use property's 'category' or 'tags' to distinguish relevant properties
 
+    const {FormulaLinesDialog} = await import('./dialogs/formula-lines');
     new FormulaLinesDialog(src, options, {
       index: currentIndexToSet,
       isDataFrame: isDataFrameValue,

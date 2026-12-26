@@ -118,6 +118,14 @@ export async function conditionalColorEditor(column: DG.Column) : Promise<any> {
   return await PackageFunctions.conditionalColorEditor(column);
 }
 
+//description: A one-line formula field with completion (u2)
+//tags: formulaInput, ignorePanel
+//input: dataframe table { optional: true }
+//output: widget result
+export async function formulaInput(table?: DG.DataFrame) : Promise<any> {
+  return await PackageFunctions.formulaInput(table);
+}
+
 //description: The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
 //input: string homeId { optional: true }
 //input: string name { optional: true }
@@ -172,8 +180,8 @@ export function powerPackSearchProvider() : any {
 //input: bool isDataFrameValue { optional: true }
 //input: bool isAnnotationArea { optional: true }
 //input: string newItem { optional: true }
-export function formulaLinesDialog(src: any, currentIndexToSet?: number, isDataFrameValue?: boolean, isAnnotationArea?: boolean, newItem?: string) : void {
-  PackageFunctions.formulaLinesDialog(src, currentIndexToSet, isDataFrameValue, isAnnotationArea, newItem);
+export async function formulaLinesDialog(src: any, currentIndexToSet?: number, isDataFrameValue?: boolean, isAnnotationArea?: boolean, newItem?: string) : Promise<void> {
+  await PackageFunctions.formulaLinesDialog(src, currentIndexToSet, isDataFrameValue, isAnnotationArea, newItem);
 }
 
 //meta.role: init

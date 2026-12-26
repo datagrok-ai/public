@@ -16,12 +16,14 @@ export class Editor {
   public applyingChange: boolean = false;
 
   private form: HTMLElement = ui.form([]);
-  private formulaLineForm?: FormulaLineForm;
+  private itemForm?: FormulaLineForm | AnnotationRegionForm;
 
   public get root(): HTMLElement {return this.form;}
 
   /** The "Column" input of the constant line being edited. */
-  public get columnInput(): DG.InputBase<DG.Column | null> | undefined {return this.formulaLineForm?.columnInput;}
+  public get columnInput(): DG.InputBase<DG.Column | null> | undefined {
+    return this.itemForm instanceof FormulaLineForm ? this.itemForm.columnInput : undefined;
+  }
 
   constructor(
     public items: ItemList,
@@ -35,19 +37,18 @@ export class Editor {
   /** Creates and fills editor for the item of the [rowIdx] row; [recheck] checks the item, as one edited in the list */
   public update(rowIdx: number, recheck: boolean = false) {
     const item = this.items.at(rowIdx);
-    this.formulaLineForm = undefined;
+    this.dispose();
+    this.itemForm = !item ? undefined : this.items.isFormulaLine(rowIdx) ?
+      new FormulaLineForm(item, this.formContext(rowIdx, item, recheck)) :
+      new AnnotationRegionForm(item, this.formContext(rowIdx, item, recheck));
 
-    let newForm: HTMLElement;
-    if (!item)
-      newForm = this.emptyForm();
-    else if (this.items.isFormulaLine(rowIdx)) {
-      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item, recheck));
-      newForm = this.formulaLineForm.root;
-    } else
-      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item, recheck)).root;
-
+    const newForm = this.itemForm?.root ?? this.emptyForm();
     this.form.replaceWith(newForm);
     this.form = newForm;
+  }
+
+  public dispose(): void {
+    this.itemForm?.dispose();
   }
 
   /** Runs [change] with {@link applyingChange} set. */

@@ -34,7 +34,7 @@ category('Dialogs', () => {
       onFormulaValidation: () => {}, recheck: false, applyChange: (change: () => void) => change()};
     const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
     expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
-    expect(form.root.querySelector('textarea')?.value, '${height}-2.9');
+    expect(form.root.querySelector('.power-pack-formula-input .cm-content')?.textContent, '${height}-2.9');
     expect(new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx).columnInput?.value?.name, 'height');
   });
 

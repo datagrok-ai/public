@@ -57,7 +57,7 @@ export function tryGetMeta(item: DG.FormulaLine): DG.FormulaLineMeta | undefined
 }
 
 /** The statistics a band bound may name: d4 replaces them with the values of the column. */
-const BAND_STATS: string[] = [...Object.values(DG.STATS), 'geomean'];
+export const BAND_STATS: string[] = [...Object.values(DG.STATS), 'geomean'];
 
 /** Returns what is wrong with the structure of a band formula, or an empty string. The viewers draw
  *  `${column} in(min, max)` and `${column} > value` (also `>=`, `<`, `<=`); a bound may be a statistic such as q1. */

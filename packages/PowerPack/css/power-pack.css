@@ -1825,37 +1825,55 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 }
 
 /* above the dialogs, whose z-index starts at 3000 and grows */
-.cm-tooltip.cm-tooltip-autocomplete.power-pack-color-rule-completion {
+.cm-tooltip.cm-tooltip-autocomplete.power-pack-formula-completion {
     z-index: 100000;
 }
 
 /* a one-line text field that grows when a long formula wraps */
-.power-pack-color-rules div.power-pack-color-rule-pattern {
+div.power-pack-formula-input.power-pack-formula-input {
     height: auto;
-}
-
-div.power-pack-color-rule-pattern {
     min-height: 22px;
     border-bottom: var(--dg-input-border);
 }
 
-.power-pack-color-rule-pattern .cm-editor {
+.power-pack-formula-input .cm-editor {
     height: auto;
     outline: none;
 }
 
-.power-pack-color-rule-pattern .cm-content {
+.power-pack-formula-input .cm-content {
     padding: 0;
 }
 
-.power-pack-color-rule-pattern .cm-line {
+.power-pack-formula-input .cm-line {
     padding: 0;
 }
 
-.power-pack-color-rule-pattern .cm-scroller {
+.power-pack-formula-input .cm-scroller {
     overflow: visible;
     font-family: inherit;
     line-height: 20px;
+}
+
+.power-pack-formula-row > div {
+    flex: 1;
+    min-width: 0;
+}
+
+/* the Filter row of the property grid: as tall as its text, with the message under it */
+.power-pack-formula-input-widget {
+    flex: 1;
+    min-width: 0;
+}
+
+.power-pack-formula-input-widget div.power-pack-formula-input {
+    min-height: 16px;
+    border-bottom: none;
+}
+
+.power-pack-formula-input-widget .cm-scroller {
+    font-size: 11px;
+    line-height: 16px;
 }
 
 button.power-pack-color-rule-swatch {

@@ -111,6 +111,13 @@ export namespace funcs {
   }
 
   /**
+   * A one-line formula field with completion (u2)
+   */
+  export async function formulaInput(table?: DG.DataFrame ): Promise<any> {
+    return await grok.functions.call('PowerPack:FormulaInput', { table });
+  }
+
+  /**
    * The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
    */
   export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string , placeholder?: string , tooltip?: string ): Promise<any> {

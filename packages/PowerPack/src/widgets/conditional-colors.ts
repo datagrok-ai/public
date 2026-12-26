@@ -1,98 +1,14 @@
 import * as DG from 'datagrok-api/dg';
-import {iconButton, Input, RecordsInput, Scope, signal} from '@datagrok-libraries/u2';
+import {iconButton, Input, RecordsInput, Scope} from '@datagrok-libraries/u2';
 import type {InputOptions} from '@datagrok-libraries/u2';
-import {autocompletion, completionStatus} from '@codemirror/autocomplete';
 import type {CompletionSource} from '@codemirror/autocomplete';
-import {EditorState} from '@codemirror/state';
-import {EditorView, keymap, placeholder, tooltips} from '@codemirror/view';
-import {minimalSetup} from 'codemirror';
 import {ruleCompletion} from './formula-completion';
-
-const VALIDATION_DELAY_MS = 300;
-
-const joinLines = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+import {FormulaInput} from './formula-input';
+import type {Validate} from './formula-input';
 
 type Rule = {pattern: string, color: string};
-type Validate = (pattern: string) => Promise<string | null>;
 type BindColorPicker =
   (swatch: HTMLElement, color: string, title: () => string, onColor: (color: string) => void) => void;
-
-interface PatternInputOptions extends InputOptions<string> {
-  completion: CompletionSource;
-  validate: Validate;
-}
-
-/** One line of CodeMirror holding a pattern of the column's values or a formula. */
-export class PatternInput extends Input<string, PatternInputOptions> {
-  // built by createEditor(), which the base constructor calls before subclass initializers would run
-  declare view: EditorView;
-
-  constructor(options: PatternInputOptions) {
-    super(options, '');
-  }
-
-  protected createEditor(): HTMLElement {
-    const root = document.createElement('div');
-    root.className = 'power-pack-color-rule-pattern';
-    const view = this.view = new EditorView({parent: root, state: EditorState.create({
-      doc: this.peek(),
-      extensions: [
-        autocompletion({override: [this.options.completion], icons: false,
-          tooltipClass: () => 'power-pack-color-rule-completion'}),
-        // before minimalSetup, whose keymap adds a line on these keys
-        keymap.of([{key: 'Enter', run: () => true, shift: () => true}, {key: 'Mod-Enter', run: () => true}]),
-        minimalSetup,
-        // a rule is one line: pasted ones are joined, and so is what gets in another way, such as a drop
-        EditorView.clipboardInputFilter.of(joinLines),
-        EditorState.transactionFilter.of((tr) => tr.newDoc.lines === 1 ? tr :
-          [{changes: {from: 0, to: tr.startState.doc.length, insert: joinLines(tr.newDoc.toString())}}]),
-        EditorView.lineWrapping,
-        placeholder('(no value)'),
-        tooltips({position: 'fixed', parent: document.body}),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged)
-            this.value = update.state.doc.toString();
-        }),
-      ],
-    })});
-    this.own(() => view.destroy());
-    this.effect(() => {
-      const value = this.value;
-      if (value !== view.state.doc.toString())
-        view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: value}});
-    });
-
-    // the keys that answer the completion list do not reach the dialog around the editor
-    let completing = false;
-    root.addEventListener('keydown', () => completing = completionStatus(view.state) !== null, {capture: true});
-    root.addEventListener('keydown', (e) => {
-      if (completing && (e.key === 'Enter' || e.key === 'Escape'))
-        e.stopPropagation();
-    });
-
-    this.wireValidation();
-    return root;
-  }
-
-  private wireValidation(): void {
-    const problem = signal<string | null>(null);
-    let cancel: (() => void) | undefined;
-    const check = async (pattern: string) => {
-      const error = await this.options.validate(pattern);
-      if (this.scope.isDisposed || pattern !== this.peek())
-        return;
-      problem.value = error;
-      if (error)
-        this.touch();
-    };
-    this.effect(() => {
-      const pattern = this.value;
-      cancel?.();
-      cancel = this.scope.setTimeout(() => void check(pattern), VALIDATION_DELAY_MS);
-    });
-    this.addValidator(() => problem.value);
-  }
-}
 
 /** A swatch that opens the platform's color picker. */
 class SwatchInput extends Input<string, InputOptions<string> & {bindPicker: (swatch: HTMLElement) => void}> {
@@ -171,8 +87,9 @@ export class ConditionalColorsWidget extends DG.Widget {
     this.input.reset(pairs.map(([pattern, color]) => ({pattern, color: color ?? ''})));
   }
 
-  private patternInput(completion: CompletionSource, value: string): PatternInput {
-    const input = new PatternInput({inline: true, value, completion, validate: (pattern) => this.validate(pattern)});
+  private patternInput(completion: CompletionSource, value: string): FormulaInput {
+    const input = new FormulaInput({inline: true, value, completion, placeholder: '(no value)',
+      validate: (pattern) => this.validate(pattern)});
     input.addOptions(iconButton('ellipsis-h', () => this.editFormula(input.peek(), (formula) => input.value = formula),
       {tooltip: 'Edit as a formula'}) as HTMLButtonElement, {edits: true});
     return input;
@@ -195,7 +112,7 @@ export class ConditionalColorsWidget extends DG.Widget {
   private numberRows(): void {
     const number = (selector: string, name: string) =>
       this.rows(selector).forEach((el, i) => el.setAttribute('aria-label', `${name} ${i + 1}`));
-    number('.power-pack-color-rule-pattern .cm-content', 'Pattern');
+    number('.power-pack-formula-input .cm-content', 'Pattern');
     number('.power-pack-color-rule-swatch', 'Color');
   }
 
