@@ -8,7 +8,7 @@ import {minimalSetup} from 'codemirror';
 
 const VALIDATION_DELAY_MS = 300;
 
-const joinLines = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+export const joinLines = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
 
 /** What is wrong with a formula, or null. */
 export type Validate = (formula: string) => Promise<string | null>;
@@ -36,7 +36,7 @@ export class FormulaInput extends Input<string, FormulaInputOptions> {
     const root = document.createElement('div');
     root.className = 'power-pack-formula-input';
     const view = this.view = new EditorView({parent: root, state: EditorState.create({
-      doc: this.peek(),
+      doc: joinLines(this.peek()),
       extensions: [
         autocompletion({override: [this.options.completion], icons: false,
           tooltipClass: () => 'power-pack-formula-completion'}),

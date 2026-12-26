@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {Scope} from '@datagrok-libraries/u2';
 import {formulaCompletion} from './formula-completion';
-import {FormulaInput} from './formula-input';
+import {FormulaInput, joinLines} from './formula-input';
 import type {Validate} from './formula-input';
 
 /** The {@link FormulaInput} the platform puts in its property panel. */
@@ -34,11 +34,11 @@ export class FormulaInputWidget extends DG.Widget {
   }
 
   setValue(formula: string): void {
+    formula = joinLines(formula);
     if (formula === this.entered)
       return;
     this.input.reset(formula);
-    // as the field shows it: lines are joined
-    this.entered = this.input.peek();
+    this.entered = formula;
   }
 
   check(): void {

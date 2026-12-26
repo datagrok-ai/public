@@ -154,6 +154,30 @@ category('Conditional colors', () => {
     }
   });
 
+  test('a formula of several lines is shown as one, and is not an edit', async () => {
+    const {EditorView} = await import('@codemirror/view');
+    const viewIn = (root: HTMLElement) => EditorView.findFromDOM(root.querySelector<HTMLElement>('.cm-editor')!)!;
+    const changes: string[] = [];
+    widget.onChanged = (rules) => changes.push(rules);
+    widget.setRules(JSON.stringify([['${age} > 1\n  && ${age} < 9', '#ff0000']]));
+    const rule = viewIn(widget.root);
+    expect(rule.state.doc.lines, 1);
+    rule.dispatch({selection: {anchor: 1}});
+    expect(changes.length, 0);
+
+    const {FormulaInputWidget} = await import('../widgets/formula-input-widget');
+    const field = new FormulaInputWidget(df);
+    try {
+      field.setValue('${age} > 1\n&& true');
+      const view = viewIn(field.root);
+      view.dispatch({changes: {from: view.state.doc.length, insert: ' '}});
+      field.setValue('${age} > 1\n&& true');
+      expect(view.state.doc.toString(), '${age} > 1 && true ');
+    } finally {
+      field.detach();
+    }
+  });
+
   test('completes the values of a text column', async () => {
     expect((await labels('IN')).join(), 'in progress');
     expect((await labels('', 'race', true)).length, 3);
