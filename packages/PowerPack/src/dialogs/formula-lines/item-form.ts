@@ -22,8 +22,7 @@ export interface FormContext {
   /** Shows the changed item in the table and on the preview; false if the preview failed to render it. */
   onItemChanged: () => boolean,
   onFormulaValidation: (isValid: boolean) => void,
-  /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts,
-   *  or its formula has just been edited in the list. */
+  /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts. */
   recheck: boolean,
   /** Runs [change] so that the axes it moves on the preview are not synced back to the item. */
   applyChange: (change: () => void) => void,
@@ -39,12 +38,27 @@ export abstract class ItemForm<T extends EditorItem> {
 
   // the forms are created and dropped as items are picked, so their u2 inputs live on a tree of their own
   private readonly owner = Scope.root('formula lines form');
+  /** What a click on the formula of the item in the list goes to. */
+  protected formulaField?: FormulaInput | DG.InputBase;
   private readonly formulaErrors = new Map<FormulaInput, string>();
 
   constructor(protected item: T, protected ctx: FormContext) {}
 
   public dispose(): void {
     this.owner.dispose();
+  }
+
+  public get isFormulaFocused(): boolean {
+    return this.formulaField?.root.contains(document.activeElement) ?? false;
+  }
+
+  public focusFormula(): void {
+    const field = this.formulaField;
+    if (field instanceof FormulaInput) {
+      field.view.dispatch({selection: {anchor: field.view.state.doc.length}});
+      field.view.focus();
+    } else
+      field?.input.focus();
   }
 
   // [words] are completed instead of functions

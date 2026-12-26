@@ -168,24 +168,6 @@ export function formatAreaFormula(item: DG.AnnotationRegion): string {
   return `${region.formula1}; ${region.formula2}`;
 }
 
-/** Writes a text in the {@link formatAreaFormula} format back to the region. */
-export function parseAreaFormula(item: DG.AnnotationRegion, text: string): void {
-  if (item.type === ITEM_TYPE.AREA_REGION_ANNOTATION) {
-    const region = item as DG.AreaAnnotationRegion;
-    const data = text.replace(`(${region.x}, ${region.y}): `, '');
-    try {
-      region.area = JSON.parse(data || '[]');
-    } catch {
-      region.area = [];
-    }
-  } else {
-    const region = item as DG.FormulaAnnotationRegion;
-    const data = text.split('; ');
-    region.formula1 = data[0] ?? '';
-    region.formula2 = data[1] ?? '';
-  }
-}
-
 /** The column on the [axis] of an area region: its `x` / `y` holds the name followed by the axis map. */
 export function getAreaColumn(region: DG.AreaAnnotationRegion, axis: 'x' | 'y'): string {
   const map = region[`${axis}Map`];

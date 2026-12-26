@@ -55,7 +55,7 @@ export const editFormulaLine = When('user changes the formula line {string} in t
   const status = () => grid.evaluate((el) => {
     const s = (window as any).__bdd.viewerOf(el).getWidgetStatus();
     const c = (s?.parts?.canvas ?? el.querySelector('canvas')).getBoundingClientRect();
-    const a = s?.hitAreas?.['cell 1 of formula'];
+    const a = s?.hitAreas?.['cell 1 of title']; // a click on a formula goes to the form
     return {rows: Number(s?.values?.['rows'] ?? 0), current: Number(s?.values?.['current row'] ?? 0),
       first: a ? {x: c.x + a.x + a.width / 2, y: c.y + a.y + a.height / 2} : null};
   });

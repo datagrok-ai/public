@@ -212,10 +212,11 @@ export class FormulaLinesDialog {
 
   private initTable(items: ItemList): Table {
     return new Table(items,
-      (rowIdx: number, edited?: boolean): void => {
-        this.editor.update(rowIdx, edited);
+      (rowIdx: number): void => {
+        this.editor.update(rowIdx);
         this.preview.update(rowIdx);
-      }, (item) => this.setItemValidity(item, true), this.preview.srcAxes, !this.showValueOnOpen);
+      }, (item) => this.setItemValidity(item, true), (rowIdx) => this.editor.focusFormula(rowIdx),
+      this.preview.srcAxes, !this.showValueOnOpen);
   }
 
   private onOKAction() {

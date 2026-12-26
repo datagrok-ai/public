@@ -87,7 +87,8 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
         this.setFieldValidity('area', this.markInput(textArea, error));
       }});
     textArea.input.setAttribute('style', 'height: 75px; font-family: inherit; font-size: inherit;');
-    // the saved area: a typed one that is invalid is not saved, but a cell of the items list writes any
+    this.formulaField = textArea;
+    // the saved area: a typed one that is invalid is not saved
     if (this.ctx.recheck)
       this.setFieldValidity('area', pointsError(item.area) === '');
 
@@ -114,6 +115,7 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
         check();
       },
     });
+    this.formulaField ??= ibFormula;
     if (this.ctx.recheck)
       check();
 

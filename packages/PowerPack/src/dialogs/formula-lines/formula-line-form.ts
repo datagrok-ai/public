@@ -82,6 +82,8 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
       },
     }, isBand ? BAND_STATS : undefined);
 
+    this.formulaField = ibFormula;
+
     // A band is checked as it is shown; a line only while it is held invalid, as a valid table line may
     // not suit this viewer's axes. The columns of a table band may not be in the table of the preview either.
     if (isBand || this.ctx.recheck)
@@ -115,6 +117,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     const ibValue = ui.input.string('Value', {value: value,
       onValueChanged: (value) => setFormula(ibColumn.value as DG.Column, value)});
     ibValue.nullable = false;
+    this.formulaField = ibValue;
     if (this.ctx.recheck)
       check();
 
