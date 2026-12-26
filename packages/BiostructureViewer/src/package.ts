@@ -168,8 +168,12 @@ export class PackageFunctions {
     description: 'Opens biostructure files supported with NGL',
     ext: 'mmtf, cns, top, prmtop, ply, obj, ccp4'
   })
-  static async importWithNgl(fileContent: string): Promise<DG.DataFrame[]> {
-    await viewNgl(fileContent);
+  static async importWithNgl(@grok.decorators.param({type: 'list'}) bytes: Uint8Array,
+    @grok.decorators.param({options: {optional: true}}) ext?: string,
+  ): Promise<DG.DataFrame[]> {
+    if (!ext)
+      throw new Error('Import Structure (NGL): the file extension is not passed, update the platform');
+    await viewNgl(bytes, ext);
     return [];
   }
 
