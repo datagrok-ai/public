@@ -139,11 +139,6 @@ export function previewMolstarUI(file: DG.FileInfo): { view: DG.View, loadingPro
     return fi.extension in molecule3dFileExtensions;
   }
 
-  if (!isSupportedFormat(file)) {
-    grok.shell.error(`Unsupported format: ${file.extension}`);
-    throw new Error(`Unsupported format: ${file.extension}`);
-  }
-
   const view = DG.View.create();
   view.name = file.name;
   let viewer: RcsbViewer;
@@ -155,12 +150,14 @@ export function previewMolstarUI(file: DG.FileInfo): { view: DG.View, loadingPro
   subs.push(grok.events.onViewRemoved.subscribe((evtView) => {
     if (evtView.id === view.id || evtView.root.contains(view.root)) {
       for (const sub of subs) sub.unsubscribe();
-      disposeRcsbViewer(viewer, view.root).then(() => { });
+      if (viewer) disposeRcsbViewer(viewer, view.root).then(() => { });
     }
   }));
 
   const loadingPromise = new Promise<void>(async (resolve, reject) => {
     try {
+      if (!isSupportedFormat(file))
+        throw new Error(`Unsupported format: ${file.extension}`);
       viewer = await createRcsbViewer(view.root, castProps(defaults), 'previewMolstarUI()');
       const {binary} = molecule3dFileExtensions[file.extension];
       const dataValue: string | Uint8Array = binary ? await file.readAsBytes() : await file.readAsString();

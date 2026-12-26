@@ -45,6 +45,14 @@ category('MolstarPreview', () => {
     });
   });
 
+  // a CCP4 density map saved as .map
+  test('open-.map', async () => {
+    const bytes = await grok.dapi.files.readAsBytes(`System:DemoFiles/${demoFilesPath}/1lee.ccp4`);
+    const {view, loadingPromise} = previewMolstarUI(DG.FileInfo.fromBytes('1lee.map', bytes));
+    grok.shell.newView('Molstar Preview', [view]);
+    await loadingPromise;
+  });
+
   // tests that opening csv through molstar causes exception. visually, error balloon should appear
   test('negative-openCsvFile', async () => {
     const logPrefix = `BsV: Tests.MolstarPreview.negative-openCsvFile()`;

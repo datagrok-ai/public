@@ -62,4 +62,6 @@ export const molecule3dFileExtensions: {
   'dcd': {binary: true},
   'xtc': {binary: true},
   'mrc': {binary: true},
+  'map': {binary: true},
+  'dxbin': {binary: true},
 };
