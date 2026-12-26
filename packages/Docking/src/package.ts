@@ -11,10 +11,10 @@ import {BiostructureData, BiostructureDataJson} from '@datagrok-libraries/bio/sr
 
 import {AutoDockApp, AutoDockDataType} from './apps/auto-dock-app';
 import {AutoDockService, ensureNoDockingError} from './utils/auto-dock-service';
-import {TARGET_PATH, BINDING_ENERGY_COL, POSE_COL, BINDING_ENERGY_COL_UNUSED, POSE_COL_UNUSED, ERROR_COL_NAME, ERROR_MESSAGE, AUTODOCK_PROPERTY_DESCRIPTIONS} from './utils/constants';
+import {TARGET_PATH, BINDING_ENERGY_COL, POSE_COL, BINDING_ENERGY_COL_UNUSED, POSE_COL_UNUSED, ERROR_COL_NAME, AUTODOCK_PROPERTY_DESCRIPTIONS} from './utils/constants';
 import { _demoDocking } from './demo/demo';
 import { DockingViewApp } from './demo/docking-app';
-import { addColorCoding, buildComparisonTable, formatColumns, getRemarksFromPdb, getRemarksFromPdbs, getReceptorData, processAutodockResults, prop } from './utils/utils';
+import { addColorCoding, buildComparisonTable, formatColumns, getRemarksFromPdb, getRemarksFromPdbs, getReceptorData, processAutodockResults, prop, styleDockingGrid } from './utils/utils';
 export * from './package.g';
 export const _package = new DG.Package();
 
@@ -118,8 +118,6 @@ export class PackageFunctions{
     @grok.decorators.param({options: {choices: 'Docking:getConfigFiles', description: '\'Folder with config and macromolecule\''}}) target: string,
     @grok.decorators.param({type: 'int', options: {initialValue: '10', description: '\'Number of output conformations for each small molecule\''}}) poses: number): Promise<void> {
 
-    const desirableHeight = 100;
-    const desirableWidth = 100;
     const pi = DG.TaskBarProgressIndicator.create('AutoDock load data ...');
     try {
       await grok.functions.call('Docking:getAutodockResults', { table, ligands, target, poses });
@@ -134,22 +132,7 @@ export class PackageFunctions{
 
       await grok.data.detectSemanticTypes(table);
 
-      grid.onCellRender.subscribe((args: any) => {
-        grid.setOptions({ 'rowHeight': desirableHeight });
-        grid.col(POSE_COL_UNUSED)!.width = desirableWidth;
-        grid.col(BINDING_ENERGY_COL_UNUSED)!.width = desirableWidth + 50;
-
-        const { cell, g, bounds } = args;
-        const value = cell.cell.value;
-        const isPoseCell = cell.isTableCell && cell.cell.column.name === POSE_COL_UNUSED;
-        const isErrorValue = typeof value === 'string' && value.toLowerCase().includes(ERROR_COL_NAME);
-
-        if (isPoseCell && isErrorValue) {
-          g.fillStyle = 'black';
-          g.fillText(ERROR_MESSAGE, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-          args.preventDefault();
-        }
-      });
+      styleDockingGrid(grid, POSE_COL_UNUSED, BINDING_ENERGY_COL_UNUSED);
     } finally {
       pi.close();
     }

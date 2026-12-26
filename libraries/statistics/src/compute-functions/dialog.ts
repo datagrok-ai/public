@@ -164,6 +164,9 @@ export async function chemFunctionsDialog(
   host.appendChild(tc.root);
   // add checkboxes/radios to each header
   let toggleInputs: DG.InputBase[] = [];
+  // set while onToggle clears the other radios: an unchecked radio reports '' as its value,
+  // which its handler would take for a check
+  let deselecting = false;
   function addCheckboxesToPaneHeaders() {
     toggleInputs = [];
     tc.panes.forEach((pane) => {
@@ -172,10 +175,15 @@ export async function chemFunctionsDialog(
       const onToggle = (value: boolean) => {
         // deselect other radios: clear both UI (.value) and state (calculatedFunctions)
         if (singleSelect && value) {
-          for (let i = 0; i < toggleInputs.length; i++) {
-            if (funcNamesMap[tc.panes[i].name] !== key)
-              toggleInputs[i].value = null;
-            calculatedFunctions[funcNamesMap[tc.panes[i].name]] = false;
+          deselecting = true;
+          try {
+            for (let i = 0; i < toggleInputs.length; i++) {
+              if (funcNamesMap[tc.panes[i].name] !== key)
+                toggleInputs[i].value = null;
+              calculatedFunctions[funcNamesMap[tc.panes[i].name]] = false;
+            }
+          } finally {
+            deselecting = false;
           }
         }
         calculatedFunctions[key] = value;
@@ -185,7 +193,10 @@ export async function chemFunctionsDialog(
           $(pane.content).find('input')?.removeAttr('disabled');
       };
       const toggle = singleSelect ?
-        ui.input.radio('', {items: [''], value: checked ? '' : undefined, onValueChanged: (v) => onToggle(v === '')}) :
+        ui.input.radio('', {items: [''], value: checked ? '' : undefined, onValueChanged: (v) => {
+          if (!deselecting)
+            onToggle(v === '');
+        }}) :
         ui.input.bool('', {value: checked, onValueChanged: (v) => onToggle(!!v)});
       toggle.setTooltip('Toggle calculation of this function');
       toggleInputs.push(toggle);

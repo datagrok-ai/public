@@ -1,5 +1,6 @@
 import re
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from typing import ClassVar, NamedTuple
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
@@ -84,6 +85,14 @@ class Provider(ABC):
             if not HEADER_VALUE.fullmatch(value):
                 raise ProviderError(f'The {name} Grokky credential contains characters a header cannot carry')
             self.headers[name[len(HEADER):]] = value
+
+    def api_format(self, credentials: Credentials, modes: Iterable[ApiMode]) -> ApiMode:
+        """The format the apiFormat credential names, one of `modes`."""
+        names = {FORMATS[mode].credential: mode for mode in modes}
+        name = credentials.get('apiFormat') or ''
+        if name not in names:
+            raise ProviderError(f'The apiFormat Grokky credential must be one of {", ".join(names)}')
+        return names[name]
 
     def mode(self) -> ApiMode:
         """The format of the model on a provider that serves several."""

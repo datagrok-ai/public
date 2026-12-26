@@ -117,7 +117,7 @@ export class PackageFunctions {
     },
     'name': 'Oligo Batch Calculator',
   })
-  static async OligoBatchCalculatorApp(): Promise<void> {
+  static async OligoBatchCalculatorApp(): Promise<DG.ViewBase> {
     const additionalWeightsObj: {[index: string]: number} = {};
     const extinctionCoeffsObj: {[index: string]: number} = {};
     const modifications: any[] = [];
@@ -303,7 +303,9 @@ export class PackageFunctions {
     $(clearIcon).css('margin-left', '5px');
     $(clearIcon).css('margin-top', '12px');
 
-    const view = grok.shell.newView('Oligo Batch Calculator', [
+    const view = DG.View.create();
+    view.name = 'Oligo Batch Calculator';
+    view.appendAll([
       ui.splitH([
         ui.splitV([
           ui.box(
@@ -336,6 +338,7 @@ export class PackageFunctions {
     ]]);
 
     editModification(additionalModsDf, additionaModifsGrid);
+    return view;
   }
 }
 

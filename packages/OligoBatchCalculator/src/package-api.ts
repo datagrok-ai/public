@@ -40,7 +40,7 @@ export namespace funcs {
     return await grok.functions.call('OligoBatchCalculator:MolecularWeight', { sequence, additionalWeightsObj });
   }
 
-  export async function oligoBatchCalculatorApp(): Promise<void> {
+  export async function oligoBatchCalculatorApp(): Promise<DG.View> {
     return await grok.functions.call('OligoBatchCalculator:OligoBatchCalculatorApp', {});
   }
 }

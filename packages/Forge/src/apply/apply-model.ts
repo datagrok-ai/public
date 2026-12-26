@@ -126,7 +126,12 @@ export async function applyAndRecord(request: ApplyRequest, source: ApplicationS
       {status: 'failed', error: errorMessage(e)})]);
     throw e;
   }
-  await record({status: 'completed', column_name: result.column.name, skipped_rows: result.skippedRows});
+  try {
+    await record({status: 'completed', column_name: result.column.name, skipped_rows: result.skippedRows});
+  } catch (e) {
+    if (!(e instanceof DG.DomainForbiddenError))
+      throw e;
+  }
   return result;
 }
 

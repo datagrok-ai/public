@@ -15,7 +15,8 @@ class BedrockProvider(Provider):
     such as global.anthropic.claude-sonnet-5-5: a global profile reaches the model from every commercial region at the
     vendor's own price, a geographic one costs 10% more
     (https://docs.aws.amazon.com/bedrock/latest/userguide/models-endpoint-availability.html).
-    `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths."""
+    `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths.
+    `apiFormat` overrides the choice by the model's name."""
 
     name = 'Bedrock'
     key_kind = 'an Amazon Bedrock API key'
@@ -29,11 +30,15 @@ class BedrockProvider(Provider):
             raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
                                 'key was created in, such as us-east-1')
         host = host or f'https://bedrock-runtime.{self.region}.amazonaws.com'
-        return {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
-                'codex_responses': Route(self.endpoint(host + '/openai/v1')),
-                'bedrock_converse': Route(self.endpoint(host))}
+        routes: dict[ApiMode, Route] = {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
+                                        'codex_responses': Route(self.endpoint(host + '/openai/v1')),
+                                        'bedrock_converse': Route(self.endpoint(host))}
+        self.api_mode = self.api_format(credentials, routes) if credentials.get('apiFormat') else None
+        return routes
 
     def mode(self) -> ApiMode:
+        if self.api_mode:
+            return self.api_mode
         if CLAUDE.search(self.base_model):
             return 'anthropic_messages'
         return 'codex_responses' if re.match(r'([a-z]+\.)?openai\.', self.base_model) else 'bedrock_converse'

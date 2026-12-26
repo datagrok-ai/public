@@ -275,6 +275,11 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
       this.currentStyler.fillColor = intToHtmlA(setAlpha(this.currentColor, TRANS_ALPHA));
       break;
 
+    case PROPS.mouseOverColor:
+      this.mouseOverStyler.strokeColor = intToHtmlA(setAlpha(this.mouseOverColor, TRANS_ALPHA));
+      this.mouseOverStyler.fillColor = intToHtmlA(setAlpha(this.mouseOverColor, TRANS_ALPHA));
+      break;
+
     case PROPS.selectionsColor:
       this.selectionsStyler.strokeColor = intToHtmlA(setAlpha(this.selectionsColor, TRANS_ALPHA));
       this.selectionsStyler.fillColor = intToHtmlA(setAlpha(this.selectionsColor, TRANS_ALPHA));

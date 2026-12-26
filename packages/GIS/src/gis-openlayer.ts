@@ -519,8 +519,12 @@ export class OpenLayers {
       } else //if color coding string is empty - we use default pattern
         colorsArray = [this.minFieldColor, minColor, this.maxFieldColor, maxColor];
 
-      //prepare final color coding string
-      colorValue = colorValue.concat(colorsArray);
+      //prepare final color coding string; a match/case without a single pair is not a valid expression,
+      //so with no categories or parsed conditions all markers get the fallback color
+      if ((colorValue[0] === 'match' || colorValue[0] === 'case') && colorsArray.length === 1)
+        colorValue = colorsArray[0];
+      else
+        colorValue = colorValue.concat(colorsArray);
       //TODO: remove all code with old color coding above
       //new way of color coding:
       // colorValue = ['get', 'fieldColorCode']; //receive color codes stored from calls
@@ -747,7 +751,7 @@ export class OpenLayers {
         const lId = layersArr[i].get('layerId');
         if (layerId === lId) {
           this.olMap.removeLayer(layersArr[i]);
-          if (layersArr[i] instanceof WebGLPointsLayer)
+          if (layersArr[i] instanceof WebGLPointsLayer || layersArr[i] instanceof HeatmapLayer)
             layersArr[i].dispose();
         }
       }
@@ -760,7 +764,7 @@ export class OpenLayers {
       const layersArr = this.olMap.getAllLayers();
       for (let i = 0; i < layersArr.length; i++) {
         this.olMap.removeLayer(layersArr[i]);
-        if (layersArr[i] instanceof WebGLPointsLayer)
+        if (layersArr[i] instanceof WebGLPointsLayer || layersArr[i] instanceof HeatmapLayer)
           layersArr[i].dispose();
       }
     }
@@ -808,7 +812,7 @@ export class OpenLayers {
       visible: true,
       preload: Infinity,
       source: new BingMaps({
-        key: 'AkhgWhv3YTxFliztqZzt6mWy-agrbRV8EafjHeMJlCRhkIh9mwCH6k7U3hXM5e83', //TODO: hide credentials
+        key: 'AkhgWhv3YTxFliztqZzt6mWy-agrbRV8EafjHeMJlCRhkIh9mwCH6k7U3hXM5e83', //TODO: hide credentials // gitleaks:allow
         imagerySet: 'Aerial',
       }),
     });

@@ -1404,11 +1404,11 @@ export interface IGridSettings {
 
   currentRowCellStyle: any;
 
-  columns: Array<any>;
-
   isHeatmap: boolean;
 
   maxHeatmapColumns: number;
+
+  columns: Array<any>;
 
   /** Determines the rows shown on the plot. */
   rowSource: keyof typeof RowSet;
@@ -2401,7 +2401,7 @@ export interface INetworkDiagramSettings {
 
   /** Column whose value is shown on each edge, such as the type of a transformation.
    * An edge whose filtered rows differ in the value lists up to four values; with more,
-   * it adds a warning sign, and its tooltip lists the values. */
+   * it adds their number in a circle, and its tooltip lists the values. */
   edgeLabel: string;
   edgeLabelColumnName: string;
 
