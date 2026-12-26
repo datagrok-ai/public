@@ -31,7 +31,7 @@ Feature: How-to · Annotations
     And user clicks on "Add new" button in "Formula Lines" dialog
     And user picks "Line" from the open menu
     # caption: Here: the weight at a BMI of 25
-    And user enters "${WEIGHT} = 25 * (${HEIGHT} / 100) ^ 2" into text area in "Line" section
+    And user enters "${WEIGHT} = 25 * (${HEIGHT} / 100) ^ 2" into "Formula" text input in "Formula Lines" dialog
     # caption: The title is written on the line
     And user enters "BMI 25" into "Title" text input in "Formula Lines" dialog
     # caption: Format: the line's color, style and width

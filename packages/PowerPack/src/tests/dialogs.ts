@@ -34,7 +34,7 @@ category('Dialogs', () => {
       onFormulaValidation: () => {}, recheck: false, applyChange: (change: () => void) => change()};
     const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
     expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
-    expect(form.root.querySelector('textarea')?.value, '${height}-2.9');
+    expect(form.root.querySelector('.power-pack-formula-input .cm-content')?.textContent, '${height}-2.9');
     expect(new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx).columnInput?.value?.name, 'height');
   });
 
@@ -71,7 +71,7 @@ category('Dialogs', () => {
     expect(regionBoundary('${height} = if(${weight} > 100, 160, 150)'), '${height} = if(${weight} > 100, 160, 150)');
   });
 
-  // An item the dialog holds invalid is checked again when its form opens: a fix made in the grid counts
+  // An item the dialog holds invalid is checked again when its form opens: a fix made elsewhere counts
   test('FormulaLines: a held-invalid line that is fixed is reported valid when its form opens', async () => {
     const reports: boolean[] = [];
     const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,

@@ -1,8 +1,8 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {getRightSide, getTitleFromFormula, isAxisToken, tryGetMeta, validateFormulaNames, validateLineFormula,
-  wrapCol} from './formulas';
+import {BAND_STATS, getRightSide, getTitleFromFormula, isAxisToken, tryGetMeta, validateFormulaNames,
+  validateLineFormula, wrapCol} from './formulas';
 import {FormContext, ItemForm, savedColor} from './item-form';
 import {ITEM_CAPTION, ITEM_TYPE} from './types';
 
@@ -69,20 +69,20 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     const item = this.item;
     const isBand = item.type === ITEM_TYPE.BAND;
 
-    const ibFormula = ui.input.textArea('', {value: item.formula ?? '',
-      onValueChanged: (value) => {
+    const ibFormula = this.createFormulaInput({
+      name: 'Formula',
+      inline: true,
+      value: item.formula ?? '',
+      onChanged: (value) => {
         const oldFormula = item.formula!;
         item.formula = value;
         const resultOk = this.ctx.onItemChanged();
         this.ctx.onFormulaValidation(this.checkFormula(resultOk, value, ibFormula, isBand));
         this.setTitleIfEmpty(oldFormula, item.formula);
-      }});
+      },
+    }, isBand ? BAND_STATS : undefined);
 
-    const elFormula = ibFormula.input as HTMLInputElement;
-    elFormula.placeholder = 'Formula';
-    elFormula.setAttribute('style', 'height: 60px;');
-
-    ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
+    this.formulaField = ibFormula;
 
     // A band is checked as it is shown; a line only while it is held invalid, as a valid table line may
     // not suit this viewer's axes. The columns of a table band may not be in the table of the preview either.
@@ -117,6 +117,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     const ibValue = ui.input.string('Value', {value: value,
       onValueChanged: (value) => setFormula(ibColumn.value as DG.Column, value)});
     ibValue.nullable = false;
+    this.formulaField = ibValue;
     if (this.ctx.recheck)
       check();
 

@@ -30,8 +30,6 @@ element('column type input', {selector: '[name="input-Add-New-Column---Type"]',
   description: 'the Type choice of the Add New Column dialog: auto (with the type the preview computed), a type, or plain text'});
 element('functions sort icon', {selector: '.add-new-column-dialog-root [name="icon-sort-alt"]',
   description: 'the two arrows over the functions list: By name or By relevance'});
-element('completion list', {selector: '.cm-tooltip-autocomplete',
-  description: 'the autocomplete popup of the formula editor'});
 element('signature tooltip', {selector: '.cm-tooltip-hover',
   description: 'what the formula editor shows over a function name under the pointer'});
 element('resize corner of Add New Column dialog', {selector: '.add-new-column-dialog-root .d4-host-bottom-right-resizer',
@@ -253,13 +251,3 @@ export const highlightStandsOut = Then('every column reference of {element} shou
   });
   expect(report, 'column references drawn like the plain text around them').toEqual([]);
 }, {description: 'each highlighted span against the color its line gives unhighlighted text'});
-
-const COMPLETION_INTERACTION_DELAY_MS = 75;
-
-export const acceptCompletion = When('user accepts the highlighted completion with {key}', async (page: Page, key: string) => {
-  const list = page.locator('.cm-tooltip-autocomplete').filter({visible: true});
-  await expect(list, 'the autocomplete popup').toHaveCount(1);
-  // CodeMirror's `interactionDelay` (@codemirror/autocomplete): keys pressed sooner do not go to the popup.
-  await page.waitForTimeout(COMPLETION_INTERACTION_DELAY_MS);
-  await (await locate(page, {phrase: 'formula editor'})).filter({visible: true}).first().press(key);
-}, {tier: 'ui', description: 'the key pressed in the formula editor once the popup is shown and past its 75 ms interaction delay, as a person would; pressed once'});

@@ -16,12 +16,17 @@ export class Editor {
   public applyingChange: boolean = false;
 
   private form: HTMLElement = ui.form([]);
-  private formulaLineForm?: FormulaLineForm;
+  private itemForm?: FormulaLineForm | AnnotationRegionForm;
+  // The item of the form, and the one whose form takes the focus once it is shown
+  private shownItem?: EditorItem | null;
+  private itemToFocus?: EditorItem | null;
 
   public get root(): HTMLElement {return this.form;}
 
   /** The "Column" input of the constant line being edited. */
-  public get columnInput(): DG.InputBase<DG.Column | null> | undefined {return this.formulaLineForm?.columnInput;}
+  public get columnInput(): DG.InputBase<DG.Column | null> | undefined {
+    return this.itemForm instanceof FormulaLineForm ? this.itemForm.columnInput : undefined;
+  }
 
   constructor(
     public items: ItemList,
@@ -32,22 +37,37 @@ export class Editor {
     private host: Host,
   ) {}
 
-  /** Creates and fills editor for the item of the [rowIdx] row; [recheck] checks the item, as one edited in the list */
-  public update(rowIdx: number, recheck: boolean = false) {
+  /** Creates and fills editor for the item of the [rowIdx] row */
+  public update(rowIdx: number) {
     const item = this.items.at(rowIdx);
-    this.formulaLineForm = undefined;
+    // the form of an item is also built anew when the axes of the preview change it
+    const focusFormula = item === this.itemToFocus ||
+      item === this.shownItem && this.itemForm?.isFormulaFocused;
+    this.dispose();
+    this.itemForm = !item ? undefined : this.items.isFormulaLine(rowIdx) ?
+      new FormulaLineForm(item, this.formContext(rowIdx, item)) :
+      new AnnotationRegionForm(item, this.formContext(rowIdx, item));
 
-    let newForm: HTMLElement;
-    if (!item)
-      newForm = this.emptyForm();
-    else if (this.items.isFormulaLine(rowIdx)) {
-      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item, recheck));
-      newForm = this.formulaLineForm.root;
-    } else
-      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item, recheck)).root;
-
+    const newForm = this.itemForm?.root ?? this.emptyForm();
     this.form.replaceWith(newForm);
     this.form = newForm;
+    this.shownItem = item;
+    if (focusFormula)
+      this.itemForm?.focusFormula();
+    this.itemToFocus = undefined;
+  }
+
+  /** Puts the cursor in the formula of the item of the [rowIdx] row. */
+  public focusFormula(rowIdx: number): void {
+    const item = this.items.at(rowIdx);
+    if (item === this.shownItem)
+      this.itemForm?.focusFormula();
+    else // a click on a row comes before the change of the current row, which shows the item
+      this.itemToFocus = item;
+  }
+
+  public dispose(): void {
+    this.itemForm?.dispose();
   }
 
   /** Runs [change] with {@link applyingChange} set. */
@@ -60,7 +80,7 @@ export class Editor {
     }
   }
 
-  private formContext(rowIdx: number, item: EditorItem, recheck: boolean): FormContext {
+  private formContext(rowIdx: number, item: EditorItem): FormContext {
     const tableItems = this.items === this.host.dframeItems;
     return {
       dataFrame: this.dataFrame,
@@ -70,7 +90,7 @@ export class Editor {
       defaultItemZIndex: this.host.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
       onFormulaValidation: (isValid) => this.onFormulaValidation(item, isValid),
-      recheck: recheck || this.isInvalid(item),
+      recheck: this.isInvalid(item),
       applyChange: (change) => this.applyChange(change),
     };
   }

@@ -55,7 +55,7 @@ Feature: Scatter plot: color by a gradient or by bins, size by a column, and pic
     And user enters ">60" into "Pattern 3" text input in "Color-coding: AGE" dialog
     And user clicks on "Color 3" button in "Color-coding: AGE" dialog
     And user picks the color "#9467BD" in the color picker dialog
-    And user clicks on OK button in "65.33 - 89" dialog
+    And user clicks on OK button in ">60" dialog
     And user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then the legend of scatter plot viewer should list 3 items
     And the ">60" item in the legend of scatter plot viewer should be colored "#9467BD"

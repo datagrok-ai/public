@@ -1813,3 +1813,76 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 .power-pack-widgets-panel.power-pack-preview-focus .power-pack-widget-host:not(:has(.power-pack-activity-widget-content)) {
     display: none;
 }
+
+.power-pack-color-rules {
+    width: 100%;
+    max-width: 480px;
+}
+
+/* a dialog is as wide as its content, and would resize with every typed character */
+.d4-dialog .power-pack-color-rules {
+    width: 360px;
+}
+
+/* above the dialogs, whose z-index starts at 3000 and grows */
+.cm-tooltip.cm-tooltip-autocomplete.power-pack-formula-completion {
+    z-index: 100000;
+}
+
+/* a one-line text field that grows when a long formula wraps */
+div.power-pack-formula-input.power-pack-formula-input {
+    height: auto;
+    min-height: 22px;
+    border-bottom: var(--dg-input-border);
+}
+
+.power-pack-formula-input .cm-editor {
+    height: auto;
+    outline: none;
+}
+
+.power-pack-formula-input .cm-content {
+    padding: 0;
+}
+
+.power-pack-formula-input .cm-line {
+    padding: 0;
+}
+
+.power-pack-formula-input .cm-scroller {
+    overflow: visible;
+    font-family: inherit;
+    line-height: 20px;
+}
+
+.power-pack-formula-row > div {
+    flex: 1;
+    min-width: 0;
+}
+
+/* the Filter row of the property grid: as tall as its text, with the message under it */
+.power-pack-formula-input-widget {
+    flex: 1;
+    min-width: 0;
+}
+
+.power-pack-formula-input-widget div.power-pack-formula-input {
+    min-height: 16px;
+    border-bottom: none;
+}
+
+.power-pack-formula-input-widget .cm-scroller {
+    font-size: 11px;
+    line-height: 16px;
+}
+
+button.power-pack-color-rule-swatch {
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--grey-2);
+    cursor: pointer;
+}
+
+button.power-pack-color-rule-swatch:focus-visible {
+    outline: var(--dg-focus-ring);
+}

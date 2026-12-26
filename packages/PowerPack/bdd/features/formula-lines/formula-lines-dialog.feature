@@ -171,3 +171,33 @@ Feature: The Formula Lines dialog and the look it writes
     Then the "formula lines" reading of scatter plot viewer should be 0
     And the "formula lines" reading of line chart viewer should be 0
     And no errors should have been logged
+
+  Scenario: A formula line and the Filter of a viewer complete columns and show what is wrong
+    Given user adds a scatter plot viewer with:
+      | xColumnName | WEIGHT |
+      | yColumnName | HEIGHT |
+    And user resizes scatter plot viewer to 800 by 500
+    When user picks "Tools > Formula Lines..." from the context menu of scatter plot viewer
+    And user clicks on "ADD NEW" button in "Formula Lines" dialog
+    And user picks "Line" from the open menu
+    And user types "$HEI" into "Formula" input in "Formula Lines" dialog
+    Then completion list should be visible
+    When user accepts the highlighted completion with Enter
+    And user types " = ${WEIGTH}" at the caret
+    Then "Formula" input in "Formula Lines" dialog should hold the code "${HEIGHT} = ${WEIGTH}"
+    And "Formula Lines" dialog should contain text "Column \"WEIGTH\" is missing"
+    And OK button in "Formula Lines" dialog should be disabled
+    When user clicks on CANCEL button in "Formula Lines" dialog
+    Then the "Formula Lines" dialog should close
+    When user hovers over scatter plot viewer
+    And user clicks on settings icon of scatter plot viewer
+    Then the context panel should show "Scatter plot"
+    When user types "$AG" into "Filter" property in context panel
+    Then completion list should be visible
+    When user accepts the highlighted completion with Enter
+    And user types " > 44" at the caret
+    And user presses Enter
+    Then scatter plot viewer should show 466 rows
+    When user enters "${AGEE} > 44" into "Filter" property in context panel
+    Then "Filter" property in context panel should contain text "Column \"AGEE\" not found"
+    And no errors should have been logged

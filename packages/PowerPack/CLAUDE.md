@@ -11,6 +11,9 @@ src/
   package.g.ts           # AUTO-GENERATED (do not edit)
   widgets/               # Dashboard widgets and custom inputs
     spotlight-widget.ts, kpi-widget.ts, web-widget.ts, html-widget.ts, ...
+    formula-input.ts      # FormulaInput: the one-line formula field (u2 + CodeMirror) of the color rules, the
+                          # Formula Lines dialog and, through formula-input-widget.ts, viewers' Filter property
+    formula-completion.ts # What it completes: columns, functions, band statistics, column values
     cron-input.ts         # CronInput (JsInputBase<string>) - cron schedule editor
     cron-utils.ts         # Pure cron parsing/validation/description utilities
   dialogs/               # Dialog UIs (formula-lines, add-new-column)

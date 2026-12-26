@@ -50,8 +50,8 @@ test.describe("How-to · Annotations", () => {
     await session.step(32, "Then histogram viewer should have a 'region \"Middle half\"' area", () => hasArea(page, el("histogram viewer"), "region \"Middle half\""));
     await session.step(34, "When user picks \"Annotations > Add Region\" from the context menu of the \"x axis\" area of histogram viewer", () => pickFromAreaContextMenu(page, "Annotations > Add Region", "x axis", el("histogram viewer")), undefined, "Add another region the same way");
     await session.step(35, "Then \"Formula Lines\" dialog should be visible", () => shouldBe(page, el("\"Formula Lines\" dialog"), "visible"));
-    await session.step(37, "When user enters \"${AGE} = 65\" into \"Formula 1\" text area in \"Formula Lines\" dialog", () => enterInto(page, "${AGE} = 65", el("\"Formula 1\" text area in \"Formula Lines\" dialog")), undefined, "Type its bounds: AGE from 65 to 89");
-    await session.step(38, "And user enters \"${AGE} = 89\" into \"Formula 2\" text area in \"Formula Lines\" dialog", () => enterInto(page, "${AGE} = 89", el("\"Formula 2\" text area in \"Formula Lines\" dialog")));
+    await session.step(37, "When user enters \"${AGE} = 65\" into \"Formula 1\" text input in \"Formula Lines\" dialog", () => enterInto(page, "${AGE} = 65", el("\"Formula 1\" text input in \"Formula Lines\" dialog")), undefined, "Type its bounds: AGE from 65 to 89");
+    await session.step(38, "And user enters \"${AGE} = 89\" into \"Formula 2\" text input in \"Formula Lines\" dialog", () => enterInto(page, "${AGE} = 89", el("\"Formula 2\" text input in \"Formula Lines\" dialog")));
     await session.step(39, "And user enters \"65 and over\" into \"Title\" text input in \"Formula Lines\" dialog", () => enterInto(page, "65 and over", el("\"Title\" text input in \"Formula Lines\" dialog")));
     await session.step(40, "And user clicks on OK button in \"Formula Lines\" dialog", () => clickOn(page, el("OK button in \"Formula Lines\" dialog")));
     await session.step(41, "Then histogram viewer should have a 'region \"65 and over\"' area", () => hasArea(page, el("histogram viewer"), "region \"65 and over\""));

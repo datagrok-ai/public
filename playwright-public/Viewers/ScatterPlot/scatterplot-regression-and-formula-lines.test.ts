@@ -74,9 +74,10 @@ const formulaLines = (page: Page) => page.evaluate(() => {
 
 const FORMULA_DIALOG = '[name="dialog-Formula-Lines"]';
 
-const formulaEditorValues = (page: Page) => page.evaluate((dlg: string) =>
-  ([...document.querySelectorAll(`${dlg} textarea`)] as HTMLTextAreaElement[])
-    .map((a) => a.value).join('|'), FORMULA_DIALOG);
+const FORMULA_EDITOR = `${FORMULA_DIALOG} .power-pack-formula-input .cm-content`;
+
+const formulaEditorValues = (page: Page) => page.evaluate((sel: string) =>
+  [...document.querySelectorAll(sel)].map((a) => a.textContent).join('|'), FORMULA_EDITOR);
 
 async function openFormulaLinesDialog(page: Page): Promise<void> {
   await sp.openPlotContextMenu(page);
@@ -106,28 +107,17 @@ async function addNewAnnotation(page: Page, leaf: string): Promise<void> {
   await v.pollValue(() => formulaEditorValues(page), (cur) => cur !== before, 4000, 50);
 }
 
-const formulaEditorIndex = (page: Page) => page.evaluate((dlg: string) => {
-  const areas = [...document.querySelectorAll(`${dlg} textarea`)] as HTMLTextAreaElement[];
-  return areas.findIndex((a) => /\$\{/.test(a.value));
-}, FORMULA_DIALOG);
-
-const formulaEditorState = (page: Page) => page.evaluate((dlg: string) => {
-  const areas = [...document.querySelectorAll(`${dlg} textarea`)] as HTMLTextAreaElement[];
-  const a = areas.find((t) => /\$\{/.test(t.value));
-  if (!a) return {found: false, value: '', invalid: false};
-  return {found: true, value: a.value, invalid: a.classList.contains('d4-forced-invalid')};
-}, FORMULA_DIALOG);
+const formulaEditorState = (page: Page) => page.evaluate((sel: string) => {
+  const editor = document.querySelector(sel);
+  return {found: editor !== null, value: editor?.textContent ?? '',
+    invalid: editor?.getAttribute('aria-invalid') === 'true'};
+}, FORMULA_EDITOR);
 
 async function setFormula(page: Page, formula: string, settleInvalid: boolean): Promise<void> {
-  const idx = await formulaEditorIndex(page);
-  expect(idx).toBeGreaterThanOrEqual(0);
-  const editor = page.locator(`${FORMULA_DIALOG} textarea`).nth(idx);
-  const wanted = formula.replace(/\s+/g, '');
-  await editor.fill(formula);
+  await page.locator(FORMULA_EDITOR).first().fill(formula);
   await v.pollValue(() => formulaEditorState(page),
-    (s) => s.value.replace(/\s+/g, '') === wanted && s.invalid === settleInvalid, 3000, 50);
-  const state = await formulaEditorState(page);
-  expect(state.value.replace(/\s+/g, '')).toBe(wanted);
+    (s) => s.value === formula && s.invalid === settleInvalid, 3000, 50);
+  expect((await formulaEditorState(page)).value).toBe(formula);
 }
 
 const okEnabled = (page: Page) => page.evaluate((dlg: string) =>
