@@ -90,7 +90,7 @@ export async function importPdbqt(fileContent: string, test: boolean) : Promise<
 //input: file file 
 //output: view result
 //meta.role: fileViewer
-//meta.fileViewer: mmtf,cns,top,prmtop,parm7,pqr
+//meta.fileViewer: mmtf,cns,top,prmtop,pqr
 export function previewNglStructure(file: any) : any {
   return PackageFunctions.previewNglStructure(file);
 }

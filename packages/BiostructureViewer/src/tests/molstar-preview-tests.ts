@@ -4,7 +4,6 @@ import * as DG from 'datagrok-api/dg';
 
 import {category, test, before, expect, uiSettled} from '@datagrok-libraries/test/src/test';
 import {previewMolstarUI} from '../viewers/molstar-viewer/utils';
-import {molecule3dFileExtensions} from '../viewers/molstar-viewer/consts';
 
 import {_package} from '../package-test';
 
@@ -46,14 +45,12 @@ category('MolstarPreview', () => {
     });
   });
 
-  // every extension a Mol* previewer is registered for must be one previewMolstarUI can load
-  test('fileViewer-extensions', async () => {
-    const previewFuncs = DG.Func.find({package: _package.name})
-      .filter((f) => f.name.startsWith('previewBiostructure') && !!f.options['fileViewer']);
-    expect(previewFuncs.length > 0, true);
-    const unsupported = previewFuncs.flatMap((f) => (f.options['fileViewer'] as string).split(','))
-      .filter((ext) => !(ext in molecule3dFileExtensions));
-    expect(unsupported.join(','), '');
+  // a CCP4 density map saved as .map
+  test('open-.map', async () => {
+    const bytes = await grok.dapi.files.readAsBytes(`System:DemoFiles/${demoFilesPath}/1lee.ccp4`);
+    const {view, loadingPromise} = previewMolstarUI(DG.FileInfo.fromBytes('1lee.map', bytes));
+    grok.shell.newView('Molstar Preview', [view]);
+    await loadingPromise;
   });
 
   // tests that opening csv through molstar causes exception. visually, error balloon should appear

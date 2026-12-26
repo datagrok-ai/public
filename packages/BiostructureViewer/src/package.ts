@@ -190,7 +190,7 @@ export class PackageFunctions {
    * //TODO Support preview .mol2 with Molstar (hangs on sp-after.mol2)
    * //TODO Fix preview .pqr
    */
-  @grok.decorators.fileViewer({fileViewer: 'mmtf,cns,top,prmtop,parm7,pqr'})
+  @grok.decorators.fileViewer({fileViewer: 'mmtf,cns,top,prmtop,pqr'})
   static previewNglStructure( @grok.decorators.param({type: 'file'}) file: any): DG.View {
     return previewNgl(file);
   }
