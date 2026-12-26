@@ -171,7 +171,7 @@ export class PackageFunctions {
   static async importWithNgl(@grok.decorators.param({type: 'list'}) bytes: Uint8Array,
     @grok.decorators.param({options: {optional: true}}) ext?: string,
   ): Promise<DG.DataFrame[]> {
-    if (!ext) // older platforms do not pass it
+    if (!ext)
       throw new Error('Import Structure (NGL): the file extension is not passed, update the platform');
     await viewNgl(bytes, ext);
     return [];

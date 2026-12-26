@@ -111,7 +111,6 @@ export const INCLUDED_FUNC_NQNAMES: ReadonlySet<string> = new Set<string>([
   'BiostructureViewer:fetchSequencesFromPdb',
   'BiostructureViewer:importPdb',
   'BiostructureViewer:importPdbqt',
-  'BiostructureViewer:importWithNgl',
   'BiostructureViewer:importXYZ',
   'BiostructureViewer:ProteinLigandInteractionDiagram',
   // Chem

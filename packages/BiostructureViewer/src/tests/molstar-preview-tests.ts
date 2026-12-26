@@ -111,7 +111,12 @@ category('NglImport', () => {
     }
     for (const fn of ['1blu.mmtf', '1crn.obj', '1lee.ccp4']) {
       await grok.data.files.openTables(`System:DemoFiles/${demoFilesPath}/${fn}`);
-      expect(grok.shell.v?.name, 'NGL', `${fn} view`);
+      const view = grok.shell.v;
+      try {
+        expect(view?.name, 'NGL', `${fn} view`);
+      } finally {
+        view?.close();
+      }
     }
   }, {timeout: 60000});
 });
