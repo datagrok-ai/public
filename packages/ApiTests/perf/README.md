@@ -26,7 +26,9 @@ op({
 
 - `run` is timed. It throws when the answer is wrong: a fast wrong answer is a failure, not a good time.
 - `setup` (once per user, not timed) makes what `run` needs, such as a project to open. `cleanup` removes it.
-- What `run` creates it removes through the function it returns: that runs after the timing.
+- What `run` creates it removes through the function it returns: that runs after the timing (in a journey, before
+  the user's next step, as a real user would wait). A failed removal makes the run invalid.
+- A DataFrame keeps its id: uploading one again updates the table it made. Set `df.id` anew for a new table.
 - Every user runs in its own context: never use `grok.shell.user` or keep one user's entities for another.
   Name what you create with `ctx.uid(prefix)`; use `ctx.random()` for anything random, so a seed repeats a run.
 - `needs: ['DBTests']` for operations that read another package; `perf` publishes ApiTests and DBTests.

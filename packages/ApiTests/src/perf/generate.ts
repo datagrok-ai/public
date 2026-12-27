@@ -104,8 +104,11 @@ export async function generate(o: Options): Promise<void> {
     const result: _DG.Group[] = [];
     for (let g = 0; g < spec.groups; g++)
       result.push(await grok.dapi.groups.createNew(`perf_group_${g}`));
-    await pool(memberships.flatMap((gs, u) => gs.map((g) => [g, u])), 8, async ([g, u]) => {
-      await grok.dapi.groups.addMember(result[g], await grok.dapi.groups.find(userGroups[u]));
+    // addMember reads the group and writes all its members back: two at once on one group lose one of them.
+    await pool(result.map((_, g) => g), 8, async (g) => {
+      for (let u = 0; u < memberships.length; u++)
+        if (memberships[u].includes(g))
+          await grok.dapi.groups.addMember(result[g], await grok.dapi.groups.find(userGroups[u]));
     });
     return result;
   });
@@ -157,7 +160,7 @@ export async function generate(o: Options): Promise<void> {
   const own = entities.filter((e) => e.owner === 0).reduce((sum, e) => sum + e.rows.length, 0);
   if (visible < own)
     problems.push(`user 0 sees ${visible} tables, fewer than the ${own} they own`);
-  emit({type: 'generated', what: 'entities', users: spec.users, groups: spec.groups, tables, projects,
+  emit({type: 'generated', what: 'entities', users: spec.users, groups: spec.groups, memberships: memberships.flat().length, tables, projects,
     shared: entities.filter((e) => e.share.groups.length || e.share.allUsers || e.share.users.length).length,
     userZeroSees: visible, ms: Date.now() - started, problems});
   if (problems.length)

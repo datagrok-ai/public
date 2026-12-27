@@ -1,6 +1,7 @@
 // The catalog of server operations that `grok-core perf bench` times one at a time and `perf stress` mixes
 // into journeys (perf/journeys). Every operation runs as the user of its context, so it must not rely on
 // anything a process keeps for one user (grok.shell.user, cached entities of another user).
+import {randomUUID} from 'crypto';
 import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
@@ -122,6 +123,7 @@ op<{df: _DG.DataFrame}>({name: 'tables.upload', description: 'Upload a table of 
   async setup(ctx) { return {df: makeTable(ctx.random, 'perf_upload', 100_000)}; },
   async run(ctx, s) {
     s.df.name = ctx.uid('perf_upload');
+    s.df.id = randomUUID();
     const info = await uploadTable(s.df);
     check(!!info?.id, 'the table was not saved');
     return () => grok.dapi.tables.delete(info);
@@ -136,6 +138,7 @@ op<{df: _DG.DataFrame}>({name: 'projects.save', description: 'Save a project wit
   async setup(ctx) { return {df: makeTable(ctx.random, 'perf_project_table', 100_000)}; },
   async run(ctx, s) {
     s.df.name = ctx.uid('perf_project_table');
+    s.df.id = randomUUID();
     const p = await saveProject(ctx, s.df);
     check(!!p?.id, 'the project was not saved');
     return async () => {

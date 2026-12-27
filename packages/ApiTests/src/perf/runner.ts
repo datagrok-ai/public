@@ -172,15 +172,23 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         const s = u.states.get(op.name);
         const started = Date.now(), t0 = performance.now();
         let error: string | undefined;
+        let leftover: Leftover = undefined, ms = 0;
         try {
-          const leftover = await runAs(u, () => op.run(u.ctx, s));
-          await runAs(u, async () => { await leftover?.(); });
+          leftover = await runAs(u, () => op.run(u.ctx, s));
         }
         catch (e) {
           error = errorText(e);
         }
+        ms = performance.now() - t0;
         emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
-          ms: performance.now() - t0, ok: !error, ...(error ? {error} : {})});
+          ms, ok: !error, ...(error ? {error} : {})});
+        // Removing what the step made is not part of it, but it keeps the user's next step waiting, as a real user's would.
+        try {
+          await runAs(u, async () => { await leftover?.(); });
+        }
+        catch (e) {
+          emit({type: 'cleanup_failed', user: u.index, op: op.name, error: errorText(e)});
+        }
       }
     }
   }
