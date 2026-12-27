@@ -1,7 +1,6 @@
 // The catalog of server operations that `grok-core perf bench` times one at a time and `perf stress` mixes
 // into journeys (perf/journeys). Every operation runs as the user of its context, so it must not rely on
 // anything a process keeps for one user (grok.shell.user, cached entities of another user).
-import {randomUUID} from 'crypto';
 import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
@@ -25,6 +24,10 @@ export interface Operation<S = any> {
   description: string;
   /** Packages the operation reads (published by `perf stress` and `perf bench`). */
   needs?: string[];
+  /** Runs as the stack's admin whoever the user is: an ordinary user may not do it (create a group). */
+  admin?: boolean;
+  /** Too slow for every test run: `grok test` runs it in benchmark mode only. */
+  heavy?: boolean;
   /** Once per user before the first run; not timed. */
   setup?(ctx: PerfContext): Promise<S>;
   /** Timed. Throws when the server's answer is wrong, and leaves nothing behind but what it returns. */
@@ -117,13 +120,16 @@ op({name: 'connections.list', description: 'A page of 50 connections',
 op({name: 'files.list', description: 'The files of a package folder',
   async run() { check((await grok.dapi.files.list('System:AppData/ApiTests/datasets', false)).length > 0, 'no files'); }});
 
+op({name: 'files.readCsv', description: 'Read a CSV of 5,850 rows from a package folder into a table',
+  async run() { check((await grok.dapi.files.readCsv('System:AppData/ApiTests/datasets/demog.csv')).rowCount === 5850, 'wrong row count'); }});
+
 // ---------- tables and projects ----------
 
 op<{df: _DG.DataFrame}>({name: 'tables.upload', description: 'Upload a table of 100,000 rows and 5 columns',
   async setup(ctx) { return {df: makeTable(ctx.random, 'perf_upload', 100_000)}; },
   async run(ctx, s) {
     s.df.name = ctx.uid('perf_upload');
-    s.df.id = randomUUID();
+    s.df.id = crypto.randomUUID();
     const info = await uploadTable(s.df);
     check(!!info?.id, 'the table was not saved');
     return () => grok.dapi.tables.delete(info);
@@ -138,7 +144,7 @@ op<{df: _DG.DataFrame}>({name: 'projects.save', description: 'Save a project wit
   async setup(ctx) { return {df: makeTable(ctx.random, 'perf_project_table', 100_000)}; },
   async run(ctx, s) {
     s.df.name = ctx.uid('perf_project_table');
-    s.df.id = randomUUID();
+    s.df.id = crypto.randomUUID();
     const p = await saveProject(ctx, s.df);
     check(!!p?.id, 'the project was not saved');
     return async () => {
@@ -211,7 +217,54 @@ op<{name: string}>({name: 'settings.write', description: 'Store a value in the u
 
 // ---------- queries ----------
 
+// The DBTests queries the Benchmarks job times (DBTests: Performance, Sequential and Parallel select 1).
+const query = (fn: string, rows: number) => async (): Promise<void> => {
+  const df: _DG.DataFrame = await grok.functions.call(`DbTests:${fn}`);
+  check(df.rowCount === rows, `${df.rowCount} rows, not ${rows}`);
+};
+
+op({name: 'query.select1', description: 'SELECT 1 through grok_connect: the cost of a query call itself', needs: ['DBTests'],
+  run: query('SimpleSelect', 1)});
+
+op({name: 'query.normal', description: 'A table of 71,000 rows and 10 columns through grok_connect', needs: ['DBTests'],
+  run: query('PostgresqlTableNormal', 71_000)});
+
+op({name: 'query.wide', description: 'A table of 1,000 rows and 11 columns through grok_connect', needs: ['DBTests'],
+  run: query('PostgresqlTableWide', 1_000)});
+
+op({name: 'query.long', description: 'A table of 10,000,000 rows and one column through grok_connect', needs: ['DBTests'], heavy: true,
+  run: query('PostgresqlTableLong', 10_000_000)});
+
+op<{connection: _DG.DataConnection}>({name: 'query.builder', description: 'A built query: join, aggregate, group and sort northwind products',
+  needs: ['DBTests'],
+  async setup() { return {connection: await grok.functions.eval('DbTests:PostgresTest')}; },
+  async run(_, s) {
+    const df = await s.connection.buildQuery('products').leftJoin('categories', ['categoryid'], ['categoryid'])
+      .max('unitprice', 'max price').groupBy(['categoryname', 'unitprice']).sortBy('unitprice', false).build().executeTable();
+    check(df.rowCount === 73, `${df.rowCount} rows, not 73`);
+  }});
+
 op<{connection: _DG.DataConnection}>({name: 'query.table', description: 'Read 77 rows of northwind products through grok_connect',
   needs: ['DBTests'],
   async setup() { return {connection: await grok.functions.eval('DbTests:PostgresTest')}; },
   async run(_, s) { check((await s.connection.buildQuery('products').build().executeTable()).rowCount === 77, 'wrong row count'); }});
+
+// ---------- functions ----------
+
+op({name: 'funccalls.save', description: 'Run a function on the client and save the call with its inputs',
+  async run() {
+    const call = await (await grok.functions.eval('Sin') as _DG.Func).prepare({x: 0.5}).call();
+    call.newId();
+    const saved = await grok.dapi.functions.calls.save(call);
+    check(saved.inputs['x'] === 0.5, 'the input was not saved');
+    return () => grok.dapi.functions.calls.delete(saved);
+  }});
+
+// ---------- administration ----------
+
+op({name: 'groups.create', description: 'Create a group, then delete it', admin: true,
+  async run(ctx) {
+    const group = await grok.dapi.groups.createNew(ctx.uid('perf_group'));
+    check(!!group?.id, 'the group was not created');
+    return () => grok.dapi.groups.delete(group);
+  }});

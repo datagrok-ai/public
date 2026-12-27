@@ -34,6 +34,8 @@ const testsExclude = [
 // UI-independent test folders that run under Node; grid/, widgets/, ai/, packages/
 // and utils/ stay browser-only (Dart client / DOM dependencies).
 const nodeTestDirs = ['dapi', 'dataframe', 'functions', 'bitset', 'valuematcher', 'property', 'stats', 'shell'];
+// Single files of folders that hold more than tests: perf/ holds the runner behind `grok-core perf`.
+const nodeTestFiles = ['perf/operations-tests.ts'];
 
 // Sibling packages whose tests join this suite, so the sweep covers more than
 // the platform API — DBTests contributes read-only Postgres queries through grok_connect.
@@ -278,6 +280,15 @@ async function getToken(url: string, key: string) {
 
 const loadFailures: string[] = [];
 
+async function loadTestFile(srcDir: string, file: string): Promise<void> {
+    try {
+        await import(pathToFileURL(join(srcDir, file)).href);
+    } catch (e: any) {
+        loadFailures.push(file);
+        console.error(`❌ Failed to load ${file} (its tests will not run): ${e?.message ?? e}`);
+    }
+}
+
 async function loadTestFiles(): Promise<void> {
     const srcDir = dirname(fileURLToPath(import.meta.url));
     for (const dir of nodeTestDirs) {
@@ -289,16 +300,12 @@ async function loadTestFiles(): Promise<void> {
                 console.log(`Skipping tests in ${dir}/${baseName} because test file marked as unsupported.`);
                 continue;
             }
-            if (baseName.endsWith('.ts')) {
-                try {
-                    await import(pathToFileURL(join(testDir, file)).href);
-                } catch (e: any) {
-                    loadFailures.push(`${dir}/${baseName}`);
-                    console.error(`❌ Failed to load ${dir}/${baseName} (its tests will not run): ${e?.message ?? e}`);
-                }
-            }
+            if (baseName.endsWith('.ts'))
+                await loadTestFile(srcDir, `${dir}/${baseName}`);
         }
     }
+    for (const file of nodeTestFiles)
+        await loadTestFile(srcDir, file);
     const {tests} = await import('@datagrok-libraries/test/src/test');
     for (const pkg of extraTestPackages) {
         try {

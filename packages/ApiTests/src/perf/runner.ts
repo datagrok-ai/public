@@ -18,7 +18,8 @@ export const PERF_DIR = join(here, '..', '..', 'perf');
 const args = yargs(hideBin(process.argv))
   .option('mode', {choices: ['catalog', 'bench', 'load', 'generate'] as const, demandOption: true})
   .option('apiUrl', {type: 'string'})
-  .option('token', {type: 'string', describe: 'The admin session token'})
+  .option('token', {type: 'string', default: process.env.PERF_ADMIN_TOKEN,
+    describe: 'The admin session token (default $PERF_ADMIN_TOKEN): the user of a bench without --tokensFile, and of the admin operations'})
   .option('tokensFile', {type: 'string', describe: 'One session token per line, one per virtual user'})
   .option('users', {type: 'string', describe: 'The users of the tokens file this process plays: <from>-<to>, from 0'})
   .option('ops', {type: 'string', describe: 'bench: comma-separated operations'})
@@ -81,10 +82,17 @@ function tokens(): string[] {
 
 const errorText = (e: unknown): string => String((e as any)?.message ?? e).slice(0, 300);
 
+let admin: User | undefined;
+
+/** Who makes the calls of [op] for [u]: [u], or for an admin operation the admin with [u]'s names and state. */
+const actor = (u: User, op: Operation): User => !op.admin ? u
+  : admin ? {...u, token: admin.token, ctx: {...u.ctx, api: admin.ctx.api}} : fail(`${op.name} runs as admin: the runner needs --token`);
+
 async function state(u: User, op: Operation): Promise<unknown> {
   if (!u.states.has(op.name)) {
     const start = Date.now();
-    u.states.set(op.name, op.setup ? await op.setup(u.ctx) : undefined);
+    const a = actor(u, op);
+    u.states.set(op.name, op.setup ? await runAs(a, () => op.setup!(a.ctx)) : undefined);
     emit({type: 'setup', user: u.index, op: op.name, ms: Date.now() - start});
   }
   return u.states.get(op.name);
@@ -94,7 +102,8 @@ async function cleanupAll(u: User): Promise<void> {
   for (const [name, s] of u.states) {
     const op = operations.find((o) => o.name === name)!;
     try {
-      await op.cleanup?.(u.ctx, s);
+      const a = actor(u, op);
+      await runAs(a, async () => { await op.cleanup?.(a.ctx, s); });
     }
     catch (e) {
       emit({type: 'cleanup_failed', user: u.index, op: name, error: errorText(e)});
@@ -115,11 +124,11 @@ function fail(message: string): never {
 
 async function bench(u: User): Promise<void> {
   for (const op of findOps(args.ops ?? fail('--ops is required'))) {
-    await runAs(u, async () => {
+    await runAs(actor(u, op), async () => {
       const s = await state(u, op);
       for (let i = 0; i < args.warmup; i++) {
         try {
-          const leftover = await op.run(u.ctx, s);
+          const leftover = await op.run(actor(u, op).ctx, s);
           await leftover?.();
         }
         catch (e) {
@@ -132,7 +141,7 @@ async function bench(u: User): Promise<void> {
       for (let i = 0; i < args.iterations; i++) {
         const start = performance.now(), at = Date.now();
         try {
-          leftovers.push(await op.run(u.ctx, s));
+          leftovers.push(await op.run(actor(u, op).ctx, s));
           emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: true});
         }
         catch (e) {
@@ -174,7 +183,7 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         let error: string | undefined;
         let leftover: Leftover = undefined, ms = 0;
         try {
-          leftover = await runAs(u, () => op.run(u.ctx, s));
+          leftover = await runAs(actor(u, op), () => op.run(actor(u, op).ctx, s));
         }
         catch (e) {
           error = errorText(e);
@@ -184,7 +193,7 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
           ms, ok: !error, ...(error ? {error} : {})});
         // Removing what the step made is not part of it, but it keeps the user's next step waiting, as a real user's would.
         try {
-          await runAs(u, async () => { await leftover?.(); });
+          await runAs(actor(u, op), async () => { await leftover?.(); });
         }
         catch (e) {
           emit({type: 'cleanup_failed', user: u.index, op: op.name, error: errorText(e)});
@@ -202,7 +211,7 @@ async function load(users: User[]): Promise<void> {
   await Promise.all(users.map(async (u) => {
     try {
       for (const op of needed)
-        await runAs(u, () => state(u, op));
+        await state(u, op);
       ready.push(u);
     }
     catch (e) {
@@ -226,7 +235,8 @@ async function main(): Promise<void> {
   if (args.mode === 'catalog') {
     const journeys = loadJourneys(join(PERF_DIR, 'journeys'), 'all', operations);
     process.stdout.write(JSON.stringify({
-      operations: operations.map((o) => ({name: o.name, description: o.description, needs: o.needs ?? [], source: o.source})),
+      operations: operations.map((o) => ({name: o.name, description: o.description, needs: o.needs ?? [], admin: !!o.admin, heavy: !!o.heavy,
+        source: o.source})),
       journeys: journeys.map((j) => ({name: j.name, description: j.description, weight: j.weight, think: j.think, file: j.file,
         steps: j.steps.map((s) => s.op)})),
     }, null, 2) + '\n');
@@ -245,6 +255,7 @@ async function main(): Promise<void> {
       users: await Promise.all(tokens().map((t, i) => makeUser(i, t))), runAs: (u, f) => runAs(u as User, f)});
   }
   else {
+    admin = args.token ? await makeUser(-1, args.token) : undefined;
     const all = args.tokensFile ? tokens() : [args.token!];
     const users = await Promise.all(all.map((t, i) => makeUser(Number(args.users?.split('-')[0] ?? 0) + i, t)));
     emit({type: 'start', mode: args.mode, pid: process.pid, users: users.length});

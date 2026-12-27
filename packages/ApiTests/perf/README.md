@@ -32,6 +32,28 @@ op({
 - Every user runs in its own context: never use `grok.shell.user` or keep one user's entities for another.
   Name what you create with `ctx.uid(prefix)`; use `ctx.random()` for anything random, so a seed repeats a run.
 - `needs: ['DBTests']` for operations that read another package; `perf` publishes ApiTests and DBTests.
+- `admin: true` for what an ordinary user may not do (create a group): it runs as the stack's
+  admin, with the user's names and random numbers.
+- `heavy: true` for what takes seconds a call (10 million rows): `perf bench --ops=all` and `grok test` leave it
+  out unless named, or in benchmark mode.
+
+### Each operation is also a test
+
+`src/perf/operations-tests.ts` turns the catalog into the `Perf: operations` category of `grok test`: each
+operation once, setup, run with its checks, cleanup, as the user running the tests. The tests are marked
+`benchmark`, so the Benchmarks job times them too. One list, two uses:
+
+```shell
+grok test --category="Perf: operations"            # does each operation still work (a server with the web client)
+node --import tsx --import ./node-test-loader/register.mjs src/package-test-node.ts \
+  --apiUrl=<url> --devKey=<key> --mode=functional -c "Perf: operations"   # the same, no browser
+grok-core perf bench --ops=all                     # what each one costs: client, server, requests, SQL
+grok-core perf coverage                            # the server routes they reach, and the ones they don't
+```
+
+The `perf` stack serves no web client, so against it use the Node runner (`src/package-test-node.ts` loads this
+file too). Operations are for what the server does. Tests of what the client computes (calculated columns, the grid) stay
+ordinary tests, `benchmark` when timed.
 
 ## A journey
 
