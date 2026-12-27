@@ -1,0 +1,17 @@
+# Someone who opens the platform to look around: lists, searches, opens a project now and then.
+description: Opens the platform, browses tables and projects, sometimes opens a project
+weight: 6        # relative share of the users who play this journey
+think: 8         # seconds between steps, on average
+steps:
+  - startup
+  - users.current
+  - packages.list
+  - op: tables.list
+    repeat: 2
+  - projects.list
+  - tables.search
+  - op: projects.open
+    chance: 0.5
+  - files.list
+  - op: permissions.get
+    chance: 0.3

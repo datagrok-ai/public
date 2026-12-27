@@ -1,0 +1,70 @@
+# Server performance: operations, journeys, specs
+
+`grok-core perf` (in core, `tools/grok-core`) runs what is defined here against a local Datlas on a database
+recreated for every run. This folder and `src/perf` hold what is measured; core holds how.
+
+| What | Where | Used by |
+|---|---|---|
+| Operations: one server action each, as a user | `src/perf/operations.ts` | `perf bench --op=...`, journeys |
+| Journeys: what a kind of user does in a session | `perf/journeys/<name>.yaml` | `perf stress --journeys=...` |
+| Specs: a database to generate | `perf/specs/<name>.yaml` | `--spec=<name>` on any command |
+| The runner | `src/perf/runner.ts` | started by grok-core, never by hand |
+
+`grok-core perf catalog` lists all three, with where each is defined (`--json` for tools).
+
+## An operation
+
+```ts
+op({
+  name: 'tables.list',
+  description: 'A page of 50 tables the user can see',
+  async run() {
+    check((await grok.dapi.tables.by(50).list()).length > 0, 'no tables');
+  },
+});
+```
+
+- `run` is timed. It throws when the answer is wrong: a fast wrong answer is a failure, not a good time.
+- `setup` (once per user, not timed) makes what `run` needs, such as a project to open. `cleanup` removes it.
+- What `run` creates it removes through the function it returns: that runs after the timing.
+- Every user runs in its own context: never use `grok.shell.user` or keep one user's entities for another.
+  Name what you create with `ctx.uid(prefix)`; use `ctx.random()` for anything random, so a seed repeats a run.
+- `needs: ['DBTests']` for operations that read another package; `perf` publishes ApiTests and DBTests.
+
+## A journey
+
+```yaml
+# perf/journeys/analyst.yaml
+description: Opens a project, queries a database, uploads and saves data, shares a table
+weight: 3          # how many of the users play it, relative to the other journeys
+think: 15          # seconds between steps, on average (exponential, capped at 4x)
+steps:
+  - startup
+  - projects.list
+  - op: query.table
+    repeat: 2      # twice in a row
+  - op: share
+    chance: 0.2    # in one session out of five
+    think: 30      # this step's own think time
+```
+
+Each virtual user plays sessions: a journey picked by weight, its steps on a schedule. A step that starts later
+than planned shows up as lateness (`late_p95`). When lateness grows, the server cannot keep up with that many users.
+
+## A spec
+
+```yaml
+# perf/specs/small.yaml
+users: 20
+groups: 4
+memberships: [1, 2]      # groups per user, from-to
+tables: [5, 15]          # tables per user
+rows: [10, 10000]        # rows per table, on a log scale
+projects: [1, 3]
+projectTables: [1, 2]
+sharing: {group: 0.4, allUsers: 0.05, user: 0.1}
+```
+
+`--spec=small --seed=1` generates the same database every time (`src/perf/generate.ts`). grok-core keeps the result
+as a template, reused until the spec, the seed, the generator or the database schema changes. The generated users
+are `perf_user_0`, `perf_user_1`, ...; benches on a spec run as `perf_user_0` unless `--as=admin` is given.

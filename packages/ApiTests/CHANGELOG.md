@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2851: Performance: Added the operations, journeys (`perf/journeys/*.yaml`) and database specs (`perf/specs/*.yaml`) that `grok-core perf bench` and `perf stress --journeys` run, with the runner and the generator in `src/perf` (see `perf/README.md`)
 * core#2851: Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
 * core#2629: Grid: Added a test that the string renderer draws a value cell outside a grid
 * Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`

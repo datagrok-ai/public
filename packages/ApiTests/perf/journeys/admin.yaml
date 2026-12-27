@@ -1,0 +1,12 @@
+# Someone who manages the platform: users, groups, connections, files.
+description: Looks through users, groups and connections, checks permissions, moves files
+weight: 1
+think: 10
+steps:
+  - startup
+  - users.list
+  - groups.list
+  - connections.list
+  - permissions.check
+  - files.write
+  - files.read

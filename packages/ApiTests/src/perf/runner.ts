@@ -1,0 +1,256 @@
+// The runner behind `grok-core perf`: lists the catalog, times operations one at a time (bench), plays journeys
+// as many users at once (load), and fills a database from a spec (generate). It writes one JSON line per event.
+//   node --import tsx --import ./node-test-loader/register.mjs src/perf/runner.ts --mode=<mode> ...
+import {readFileSync} from 'fs';
+import {createInterface} from 'readline';
+import {dirname, join} from 'path';
+import {fileURLToPath, pathToFileURL} from 'url';
+import yargs from 'yargs';
+import {hideBin} from 'yargs/helpers';
+
+import {Leftover, Operation, PerfContext, operations} from './operations';
+import {Journey, loadJourneys, pick, thinkMs} from './journeys';
+import {closeEvents, emit, openEvents, seeded} from './events';
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const PERF_DIR = join(here, '..', '..', 'perf');
+
+const args = yargs(hideBin(process.argv))
+  .option('mode', {choices: ['catalog', 'bench', 'load', 'generate'] as const, demandOption: true})
+  .option('apiUrl', {type: 'string'})
+  .option('token', {type: 'string', describe: 'The admin session token'})
+  .option('tokensFile', {type: 'string', describe: 'One session token per line, one per virtual user'})
+  .option('users', {type: 'string', describe: 'The users of the tokens file this process plays: <from>-<to>, from 0'})
+  .option('ops', {type: 'string', describe: 'bench: comma-separated operations'})
+  .option('iterations', {type: 'number', default: 20})
+  .option('warmup', {type: 'number', default: 3})
+  .option('journeys', {type: 'string', default: 'all', describe: 'load: comma-separated journeys, or all'})
+  .option('duration', {type: 'number', default: 60, describe: 'load: seconds'})
+  .option('seed', {type: 'number', default: 1})
+  .option('spec', {type: 'string', describe: 'generate: the spec file'})
+  .option('out', {type: 'string', describe: 'The events file (JSON lines); stdout when not given'})
+  .option('sync', {type: 'boolean', default: false, describe: 'bench: wait for a line on stdin at the start and end of every measured window'})
+  .strict()
+  .parseSync();
+
+/** The control lines `grok-core` reads on stdout, whatever the events file. */
+function control(event: object): void {
+  process.stdout.write(`PERF ${JSON.stringify({time: Date.now(), ...event})}\n`);
+}
+
+const stdinLines = createInterface({input: process.stdin})[Symbol.asyncIterator]();
+
+async function handshake(event: object): Promise<void> {
+  emit(event);
+  if (!args.sync)
+    return;
+  control(event);
+  await stdinLines.next();
+}
+
+interface User { index: number; token: string; ctx: PerfContext; states: Map<string, unknown>; }
+
+let als: {run<R>(store: unknown, f: () => R): R};
+const runAs = <R>(u: User, f: () => Promise<R>): Promise<R> => als.run({token: u.token}, f);
+
+let calls = 0;
+
+async function makeUser(index: number, token: string): Promise<User> {
+  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+    // The JS API has no method for some of the routes the client calls (startup_data), so the request is made here.
+    const r = await fetch(`${args.apiUrl}${path}`, {method, headers: {'Authorization': token, 'Content-Type': 'application/json'},
+      body: body === undefined ? undefined : JSON.stringify(body)});
+    if (!r.ok)
+      throw new Error(`${method} ${path}: HTTP ${r.status}`);
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
+  };
+  const random = seeded(args.seed * 100_003 + index);
+  const ctx: PerfContext = {user: index, random, api,
+    uid: (prefix) => `${prefix}_${index}_${process.pid}_${++calls}_${Math.floor(random() * 1e9).toString(36)}`};
+  return {index, token, ctx, states: new Map()};
+}
+
+function tokens(): string[] {
+  const all = args.tokensFile ? readFileSync(args.tokensFile, 'utf8').split('\n').map((t) => t.trim()).filter(Boolean) : [args.token!];
+  if (!args.users)
+    return all;
+  const [from, to] = args.users.split('-').map(Number);
+  return all.slice(from, to + 1);
+}
+
+const errorText = (e: unknown): string => String((e as any)?.message ?? e).slice(0, 300);
+
+async function state(u: User, op: Operation): Promise<unknown> {
+  if (!u.states.has(op.name)) {
+    const start = Date.now();
+    u.states.set(op.name, op.setup ? await op.setup(u.ctx) : undefined);
+    emit({type: 'setup', user: u.index, op: op.name, ms: Date.now() - start});
+  }
+  return u.states.get(op.name);
+}
+
+async function cleanupAll(u: User): Promise<void> {
+  for (const [name, s] of u.states) {
+    const op = operations.find((o) => o.name === name)!;
+    try {
+      await op.cleanup?.(u.ctx, s);
+    }
+    catch (e) {
+      emit({type: 'cleanup_failed', user: u.index, op: name, error: errorText(e)});
+    }
+  }
+}
+
+function findOps(names: string): Operation[] {
+  return names.split(',').map((n) => operations.find((o) => o.name === n.trim()) ??
+    fail(`no operation ${n}; grok-core perf catalog lists them`));
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+// ---------- bench ----------
+
+async function bench(u: User): Promise<void> {
+  for (const op of findOps(args.ops ?? fail('--ops is required'))) {
+    await runAs(u, async () => {
+      const s = await state(u, op);
+      for (let i = 0; i < args.warmup; i++) {
+        try {
+          const leftover = await op.run(u.ctx, s);
+          await leftover?.();
+        }
+        catch (e) {
+          emit({type: 'warmup_failed', op: op.name, i, error: errorText(e)});
+        }
+      }
+      // Nothing but the timed calls reaches the server between the two: the leftovers go after the window.
+      const leftovers: Leftover[] = [];
+      await handshake({type: 'window', phase: 'start', op: op.name});
+      for (let i = 0; i < args.iterations; i++) {
+        const start = performance.now(), at = Date.now();
+        try {
+          leftovers.push(await op.run(u.ctx, s));
+          emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: true});
+        }
+        catch (e) {
+          emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: false, error: errorText(e)});
+        }
+      }
+      await handshake({type: 'window', phase: 'end', op: op.name});
+      for (const leftover of leftovers)
+        await leftover?.();
+    });
+  }
+  await runAs(u, () => cleanupAll(u));
+}
+
+// ---------- load ----------
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+
+/** One virtual user: sessions of journeys picked by weight, each step at its time after the one before. */
+async function play(u: User, journeys: Journey[], until: number): Promise<void> {
+  const random = seeded(args.seed * 7919 + u.index);
+  // Users start at different moments of the first think time, not all at once.
+  let due = Date.now() + random() * thinkMs(journeys[0].think, random);
+  let session = 0;
+  while (due < until) {
+    const journey = pick(journeys, random);
+    session++;
+    for (const step of journey.steps) {
+      if (step.chance < 1 && random() >= step.chance)
+        continue;
+      const op = operations.find((o) => o.name === step.op)!;
+      for (let r = 0; r < step.repeat; r++) {
+        due += thinkMs(step.think ?? journey.think, random);
+        if (due >= until)
+          return;
+        await sleep(due - Date.now());
+        const s = u.states.get(op.name);
+        const started = Date.now(), t0 = performance.now();
+        let error: string | undefined;
+        try {
+          const leftover = await runAs(u, () => op.run(u.ctx, s));
+          await runAs(u, async () => { await leftover?.(); });
+        }
+        catch (e) {
+          error = errorText(e);
+        }
+        emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
+          ms: performance.now() - t0, ok: !error, ...(error ? {error} : {})});
+      }
+    }
+  }
+}
+
+async function load(users: User[]): Promise<void> {
+  const journeys = loadJourneys(join(PERF_DIR, 'journeys'), args.journeys, operations);
+  // What a step needs exists before the window: a setup inside it would make the step late and its requests count.
+  const needed = [...new Set(journeys.flatMap((j) => j.steps.map((s) => s.op)))].map((n) => operations.find((o) => o.name === n)!);
+  const ready: User[] = [];
+  await Promise.all(users.map(async (u) => {
+    try {
+      for (const op of needed)
+        await runAs(u, () => state(u, op));
+      ready.push(u);
+    }
+    catch (e) {
+      emit({type: 'user_failed', user: u.index, error: `setup: ${errorText(e)}`});
+    }
+  }));
+  await handshake({type: 'window', phase: 'start'});
+  const until = Date.now() + args.duration * 1000;
+  emit({type: 'load', phase: 'start', users: ready.map((u) => u.index), journeys: journeys.map((j) => j.name), until});
+  await Promise.all(ready.map((u) => play(u, journeys, until).catch((e) => emit({type: 'user_failed', user: u.index, error: errorText(e)}))));
+  emit({type: 'load', phase: 'end'});
+  await handshake({type: 'window', phase: 'end'});
+  await Promise.all(users.map((u) => runAs(u, () => cleanupAll(u))));
+}
+
+// ---------- main ----------
+
+async function main(): Promise<void> {
+  if (args.out)
+    openEvents(args.out);
+  if (args.mode === 'catalog') {
+    const journeys = loadJourneys(join(PERF_DIR, 'journeys'), 'all', operations);
+    process.stdout.write(JSON.stringify({
+      operations: operations.map((o) => ({name: o.name, description: o.description, needs: o.needs ?? [], source: o.source})),
+      journeys: journeys.map((j) => ({name: j.name, description: j.description, weight: j.weight, think: j.think, file: j.file,
+        steps: j.steps.map((s) => s.op)})),
+    }, null, 2) + '\n');
+    return;
+  }
+  const {startDatagrok, datagrokAsyncLocalStorage} = await import('datagrok-api/datagrok');
+  als = datagrokAsyncLocalStorage as any;
+  // No process-wide token: it would win over each user's, and every request would go as that one user. Detached
+  // keeps no state of one user (startup data) for the others.
+  await als.run({token: args.token ?? tokens()[0]}, () => startDatagrok({apiUrl: args.apiUrl!, detached: true}));
+  const loader = await import(pathToFileURL(join(here, '..', '..', 'node-test-loader', 'register.mjs')).href);
+  loader.bindRuntimeGlobals();
+  if (args.mode === 'generate') {
+    const {generate} = await import('./generate');
+    await generate({spec: args.spec ?? fail('--spec is required'), seed: args.seed, admin: await makeUser(-1, args.token!),
+      users: await Promise.all(tokens().map((t, i) => makeUser(i, t))), runAs: (u, f) => runAs(u as User, f)});
+  }
+  else {
+    const all = args.tokensFile ? tokens() : [args.token!];
+    const users = await Promise.all(all.map((t, i) => makeUser(Number(args.users?.split('-')[0] ?? 0) + i, t)));
+    emit({type: 'start', mode: args.mode, pid: process.pid, users: users.length});
+    if (args.mode === 'bench')
+      await bench(users[0]);
+    else
+      await load(users);
+  }
+  emit({type: 'end'});
+}
+
+main().then(() => closeEvents().then(() => process.exit(0)), (e) => {
+  emit({type: 'fatal', error: errorText(e)});
+  console.error(e);
+  closeEvents().then(() => process.exit(2));
+});
+

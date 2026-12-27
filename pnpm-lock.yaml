@@ -900,12 +900,18 @@ importers:
         specifier: 'catalog:'
         version: 2.1.0
     devDependencies:
+      '@types/js-yaml':
+        specifier: ^4.0.9
+        version: 4.0.9
       '@types/wu':
         specifier: 'catalog:'
         version: 2.1.44
       '@types/yargs':
         specifier: ^17.0.34
         version: 17.0.35
+      js-yaml:
+        specifier: ^4.1.0
+        version: 4.3.2
       root-require:
         specifier: ^0.3.1
         version: 0.3.1

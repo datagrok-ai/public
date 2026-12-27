@@ -1,0 +1,13 @@
+# A team: a few dozen people in a few groups, a couple of hundred tables. Builds in about a minute.
+description: 20 users in 4 groups, about 200 tables and 40 projects
+users: 20
+groups: 4
+memberships: [1, 2]      # groups per user
+tables: [5, 15]          # tables per user
+rows: [10, 10000]        # rows per table, spread evenly on a log scale
+projects: [1, 3]         # projects per user
+projectTables: [1, 2]    # tables per project
+sharing:                 # the chance an entity is shared with...
+  group: 0.4             # one of its owner's groups
+  allUsers: 0.05         # everybody
+  user: 0.1              # one other user

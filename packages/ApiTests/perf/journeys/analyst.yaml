@@ -1,0 +1,19 @@
+# Someone who works with data: opens projects, queries a database, saves and shares results.
+description: Opens a project, queries a database, uploads and saves data, shares a table
+weight: 3
+think: 15
+steps:
+  - startup
+  - projects.list
+  - projects.open
+  - op: query.table
+    repeat: 2
+  - op: tables.download
+    chance: 0.5
+  - op: tables.upload
+    chance: 0.3
+  - op: projects.save
+    chance: 0.2
+  - op: share
+    chance: 0.2
+  - settings.write

@@ -23,8 +23,10 @@
     "wu": "catalog:"
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/wu": "catalog:",
     "@types/yargs": "^17.0.34",
+    "js-yaml": "^4.1.0",
     "root-require": "^0.3.1",
     "tsconfig-paths": "^4.2.0",
     "tsconfig-paths-webpack-plugin": "^4.2.0",

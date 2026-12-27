@@ -1,0 +1,69 @@
+// Journeys: what one kind of user does in a session, a YAML file each in perf/journeys.
+import {readdirSync, readFileSync} from 'fs';
+import {basename, join} from 'path';
+import {load} from 'js-yaml';
+import type {Operation} from './operations';
+
+export interface Step {
+  op: string;
+  /** Times in a row. */
+  repeat: number;
+  /** The chance the step happens in a session, from 0 to 1. */
+  chance: number;
+  /** Seconds before the step, on average; the journey's when not given. */
+  think?: number;
+}
+
+export interface Journey {
+  name: string;
+  description: string;
+  /** How many users play this journey, relative to the other journeys' weights. */
+  weight: number;
+  /** Seconds between steps, on average. */
+  think: number;
+  steps: Step[];
+  file: string;
+}
+
+export function loadJourneys(dir: string, names: string, ops: Operation[]): Journey[] {
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yaml')).sort();
+  const all = files.map((f) => parse(join(dir, f), ops));
+  if (names === 'all')
+    return all;
+  return names.split(',').map((n) => all.find((j) => j.name === n.trim()) ??
+    fail(`no journey ${n} in ${dir}; there are ${all.map((j) => j.name).join(', ')}`));
+}
+
+function parse(file: string, ops: Operation[]): Journey {
+  const y = load(readFileSync(file, 'utf8')) as any;
+  const name = basename(file, '.yaml');
+  const where = `journey ${name} (${file})`;
+  if (!Array.isArray(y?.steps) || !y.steps.length)
+    fail(`${where} has no steps`);
+  const steps: Step[] = y.steps.map((s: any) => {
+    const step = typeof s === 'string' ? {op: s} : s;
+    if (!ops.some((o) => o.name === step.op))
+      fail(`${where}: no operation ${step.op}; grok-core perf catalog lists them`);
+    return {op: step.op, repeat: step.repeat ?? 1, chance: step.chance ?? 1, think: step.think};
+  });
+  return {name, description: y.description ?? '', weight: y.weight ?? 1, think: y.think ?? 5, steps, file};
+}
+
+function fail(message: string): never {
+  throw new Error(message);
+}
+
+/** A journey, with the chance of its weight. */
+export function pick(journeys: Journey[], random: () => number): Journey {
+  const total = journeys.reduce((sum, j) => sum + j.weight, 0);
+  let r = random() * total;
+  for (const j of journeys)
+    if ((r -= j.weight) < 0)
+      return j;
+  return journeys[journeys.length - 1];
+}
+
+/** Exponential, so pauses vary as people's do, with [seconds] on average; capped at 4 times that. */
+export function thinkMs(seconds: number, random: () => number): number {
+  return Math.min(4 * seconds, -Math.log(1 - random()) * seconds) * 1000;
+}
