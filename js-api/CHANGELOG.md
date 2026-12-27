@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2883: Node: Fixed concurrent users of one process (a queue worker with `DATAGROK_MAX_CONCURRENT_TASKS` above 1, an app with `tokenContextMiddleware` or `withTokenContext`) sometimes getting each other's token in file reads, function calls and table uploads
 * core#2621: Dates: An invalid dayjs (such as `dayjs(null)`) passed to the platform, for example as `ui.input.date` value, becomes null; it used to make a broken date that crashed the date input's calendar with "Invalid argument: NaN"
 * core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
 * core#2796: ML: `ml.cluster` leaves rows with a missing value in any feature out of clustering and gives them an empty cluster; they used to be clustered as zeros
