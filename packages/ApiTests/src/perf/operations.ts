@@ -288,16 +288,18 @@ op<{group: _DG.Group}, _DG.TableInfo>({name: 'share.first',
 
 // ---------- files and settings ----------
 
+const perfFolder = 'System:AppData/ApiTests/perf/';
+
 op({name: 'files.write', description: 'Write a text file of 10 KB',
   async run(ctx) {
-    const path = `System:AppData/ApiTests/perf/${ctx.uid('file')}.txt`;
+    const path = `${perfFolder}${ctx.uid('file')}.txt`;
     await grok.dapi.files.writeAsText(path, 'x'.repeat(10_000));
     return () => grok.dapi.files.delete(path);
   }});
 
 op<{path: string}>({name: 'files.read', description: 'Read a text file of 10 KB',
   async setup(ctx) {
-    const path = `System:AppData/ApiTests/perf/${ctx.uid('read')}.txt`;
+    const path = `${perfFolder}${ctx.uid('read')}.txt`;
     await grok.dapi.files.writeAsText(path, 'x'.repeat(10_000));
     return {path};
   },
@@ -307,6 +309,25 @@ op<{path: string}>({name: 'files.read', description: 'Read a text file of 10 KB'
   },
   async cleanup(_, s) { await grok.dapi.files.delete(s.path); }});
 
+op<undefined, string>({name: 'files.manage',
+  description: 'Find a file by its path and by its name in a folder, delete it, and find it gone',
+  // A file of its own each call, written before the timing, among the other users' files: the search finds it by name.
+  async before(ctx) {
+    const name = `${ctx.uid('manage')}.txt`;
+    await grok.dapi.files.writeAsText(perfFolder + name, 'perf');
+    return name;
+  },
+  async run(_, __, name) {
+    const path = perfFolder + name;
+    await orUndo(async () => {
+      check(await grok.dapi.files.exists(path), 'the file is not there');
+      const found = await grok.dapi.files.list(perfFolder, false, name);
+      check(found.length === 1 && found[0].name === name, `found ${found.map((x) => x.name).join(', ') || 'nothing'}`);
+      await grok.dapi.files.delete(path);
+      check(!await grok.dapi.files.exists(path), 'the file is still there');
+    }, () => grok.dapi.files.delete(path));
+  }});
+
 op<{name: string}>({name: 'settings.write', description: 'Store a value in the user\'s settings and read it back',
   async setup(ctx) { return {name: ctx.uid('perf_settings')}; },
   async run(ctx, s) {
@@ -315,6 +336,111 @@ op<{name: string}>({name: 'settings.write', description: 'Store a value in the u
     check(await grok.dapi.userDataStorage.getValue(s.name, 'key') === value, 'wrong value');
   },
   async cleanup(_, s) { await grok.dapi.userDataStorage.remove(s.name, 'key'); }});
+
+// ---------- connections, sticky meta, the proxy ----------
+
+/** Removes what [f] made when [f] fails: a failed call leaves nothing either. */
+async function orUndo<R>(f: () => Promise<R>, undo: () => Promise<unknown>): Promise<R> {
+  try {
+    return await f();
+  } catch (e) {
+    await undo().catch(() => {});
+    throw e;
+  }
+}
+
+op<{group: _DG.Group}>({name: 'connections.save',
+  description: 'Create a database connection, change its login twice, share it with All users, and delete it',
+  async setup() {
+    return {group: await allUsers()};
+  },
+  // Nothing connects to the database: saving a connection stores it and its credentials, no more. The connection is
+  // created as the client sends it: DG.DataConnection.create needs the data sources of the startup data, which the
+  // Node runtime does not load.
+  async run(ctx, s) {
+    const name = ctx.uid('perf_connection');
+    const id = crypto.randomUUID();
+    let credentialsId: string | undefined;
+    await orUndo(async () => {
+      await ctx.api('POST', '/connectors/connections', {'#type': 'DataConnection', 'id': id, 'name': name,
+        'friendlyName': name, 'dataSource': 'PostgresDart',
+        'parameters': {server: 'perf-connection.invalid', port: 5432, db: 'perf'},
+        'credentials': {'#type': 'Credentials', 'parameters': {login: 'perf', password: 'perf'}}});
+      let dc = await grok.dapi.connections.find(id);
+      check(dc?.friendlyName === name && (dc.parameters as any)['db'] === 'perf', 'the connection was not saved');
+      dc.credentials.parameters['login'] = 'perf_changed';
+      dc = await grok.dapi.connections.save(dc);
+      check(dc.credentials.openParameters['login'] === 'perf_changed', 'the login did not change');
+      let credentials = await grok.dapi.credentials.forEntity(dc);
+      credentials.parameters['login'] = 'perf';
+      credentials = await grok.dapi.credentials.save(credentials);
+      check(credentials.openParameters['login'] === 'perf', 'the credentials were not saved');
+      credentialsId = credentials.id;
+      await grok.dapi.permissions.grant(dc, s.group, false);
+      await grok.dapi.connections.delete(dc);
+      check(await grok.dapi.connections.find(id) == undefined, 'the connection is still there');
+    }, () => ctx.api('DELETE', `/connectors/connections/${id}`));
+    // The server leaves a deleted connection's credentials to its garbage collector (they are bound to the
+    // connection's bind id): removed here, so a long run does not pile them up.
+    return () => ctx.api('DELETE', `/credentials/${credentialsId}`);
+  }});
+
+interface StickyState { schema: _DG.Schema; typeId: string; entityId: string; handle: string; property: string; }
+
+const idOf = (x: {dart: any}): string => new DG.Entity(x.dart).id;
+
+// What grok.dapi.stickyMeta.setAllValues asks the server for a key whose entity exists, as REST calls: under Node the
+// JS API has no setAllValues. What the client works out itself (the entity type from the column's semantic type, the
+// key's handle) is not the server's work and is left out.
+op<StickyState>({name: 'stickyMeta.save',
+  description: 'Save a sticky meta value of an entity, as grok.dapi.stickyMeta.setAllValues does, and read it back',
+  async setup(ctx) {
+    const name = ctx.uid('perf-sm');
+    const type = `${name}-type`;
+    const property = 'perfValue';
+    await grok.dapi.stickyMeta.createSchema(name, [{name: type, matchBy: `semtype=${name}-semtype`}],
+      [{name: property, type: 'string'}]);
+    const schema = (await grok.dapi.stickyMeta.getSchemas()).find((x) => x.name === name);
+    check(!!schema, 'the schema was not saved');
+    const entityType = (await grok.dapi.entityTypes.list()).find((t) => t.name === type);
+    check(!!entityType, 'the entity type was not saved');
+    const typeId = idOf(entityType!);
+    // The entity of the key, as the first value saved for it makes it (SaveEntitiesImpl).
+    const entityId = crypto.randomUUID();
+    const handle = ctx.uid('perf_key');
+    await ctx.api('POST', '/entities', {'#type': 'EntityRecord', 'id': entityId, 'handle': handle,
+      'entityType': {'#type': 'EntityType', 'id': typeId}});
+    return {schema: schema!, typeId, entityId, handle, property};
+  },
+  async run(ctx, s) {
+    const found = await ctx.api('POST', '/entities/records', {typeIds: [s.typeId], handles: [s.handle]});
+    check(found?.[0]?.id === s.entityId, `the key's entity was not found: ${JSON.stringify(found).slice(0, 200)}`);
+    const value = String(ctx.random());
+    const property = `${s.schema.name}:${s.property}`;
+    await ctx.api('POST', '/entities/properties', [{entityId: s.entityId, property, value}]);
+    const read = await ctx.api('GET', `/entities/${s.entityId}/properties`);
+    check(JSON.stringify(read).includes(value), `read ${JSON.stringify(read).slice(0, 200)}, not ${value}`);
+  },
+  async cleanup(ctx, s) {
+    await ctx.api('DELETE', `/entities/${s.entityId}`);
+    await grok.dapi.stickyMeta.deleteSchema(idOf(s.schema));
+    for (const t of (await grok.dapi.entityTypes.list()).filter((t) => idOf(t) === s.typeId))
+      await grok.dapi.entityTypes.delete(t);
+  }});
+
+op<{url: string}>({name: 'fetch.proxy',
+  description: 'Fetch a URL through the server, as grok.dapi.fetchProxy does: the server\'s own /info/server, ' +
+    'so what is timed is the proxy, not another host',
+  async setup() {
+    return {url: `${grok.dapi.root}/info/server`};
+  },
+  // The route grok.dapi.fetchProxy calls, as the user: its fetch carries the session in a browser (the cookie), not
+  // under Node.
+  async run(ctx, s) {
+    const info = await ctx.api('GET', `/connectors/proxy?url=${encodeURI(s.url)}`);
+    check(!!info && typeof info === 'object' && Object.keys(info).length > 0,
+      `not the server's info: ${String(info).slice(0, 200)}`);
+  }});
 
 // ---------- queries ----------
 

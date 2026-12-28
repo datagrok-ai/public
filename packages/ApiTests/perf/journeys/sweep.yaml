@@ -9,10 +9,14 @@ steps:
   - users.list
   - groups.list
   - connections.list
+  - connections.save
   - files.list
   - files.write
   - files.read
   - files.readCsv
+  - files.manage
+  - fetch.proxy
+  - stickyMeta.save
   - settings.write
   - tables.upload
   - funccalls.save
