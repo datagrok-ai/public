@@ -162,7 +162,8 @@ jobs:
               fi
 
               name="$(jq -r .name "${DIR}/package.json")"
-              npm_version="$(curl --retry 3 -s "https://registry.npmjs.org/${name}/${current_version}" | jq -r '.? | select( has("version") == true ).version')"
+              # npm answers a version that isn't published with a plain JSON string, not an object
+              npm_version="$(curl --retry 3 -s "https://registry.npmjs.org/${name}/${current_version}" | jq -r 'objects | select( has("version") == true ).version')"
 
               MATRIX_PUBLISH_JSON+=", \"unpublished_deps\": \"$unpublished_deps\""
               if [[ "${{ github.event_name }}" != "pull_request" ]]; then
