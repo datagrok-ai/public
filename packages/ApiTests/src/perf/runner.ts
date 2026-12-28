@@ -5,6 +5,7 @@ import {readFileSync, readdirSync} from 'fs';
 import {createInterface} from 'readline';
 import {dirname, join} from 'path';
 import {fileURLToPath, pathToFileURL} from 'url';
+import {monitorEventLoopDelay} from 'perf_hooks';
 import NodeSocket from 'ws';
 import yargs from 'yargs';
 import {hideBin} from 'yargs/helpers';
@@ -235,6 +236,13 @@ async function bench(u: User): Promise<void> {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
+/** How long after the window a call may still run before the run gives up on it. */
+const STUCK_MS = 120_000;
+/** The call each user is in: what a run that gives up records as failed. */
+const inflight = new Map<number, {journey: string; session: number; op: string; due: number; at: number; t0: number}>();
+/** Set when the run gave up: a call that returns after it is not recorded again. */
+let stopped = false;
+
 /** One virtual user: sessions of journeys picked by weight, each step at its time after the one before. */
 async function play(u: User, journeys: Journey[], until: number): Promise<void> {
   const random = seeded(args.seed * 7919 + u.index);
@@ -254,7 +262,8 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
       for (let r = 0; r < step.repeat; r++) {
         const think = thinkMs(step.think ?? journey.think, random);
         due += think;
-        if (due >= until)
+        // Closed loop (no think time): the step would start now, which may be past the window.
+        if ((think ? due : Math.max(due, Date.now())) >= until)
           return;
         const s = u.states.get(op.name);
         let fresh: unknown, failed: {error: string; detail?: string} | undefined;
@@ -270,6 +279,7 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         await sleep(due - Date.now());
         const started = Date.now(), t0 = performance.now();
         let leftover: Leftover = undefined, ms = 0;
+        inflight.set(u.index, {journey: journey.name, session, op: op.name, due, at: started, t0});
         if (!failed)
           try {
             leftover = await runAs(actor(u, op), () => op.run(actor(u, op).ctx, s, fresh));
@@ -277,6 +287,9 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
           catch (e) {
             failed = failure(e);
           }
+        inflight.delete(u.index);
+        if (stopped)
+          return;
         ms = performance.now() - t0;
         // at and end: the wall clock when the call started and ended, to match the server's log to the step.
         emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
@@ -315,12 +328,48 @@ async function load(users: User[]): Promise<void> {
   }));
   await handshake({type: 'window', phase: 'start'});
   const until = Date.now() + args.duration * 1000;
+  // The runner's own load: a busy event loop delays every step it plays, and the delay counts as the server's.
+  const lag = monitorEventLoopDelay({resolution: 10});
+  lag.enable();
+  const cpu = process.cpuUsage();
+  const wall = performance.now();
   emit({type: 'load', phase: 'start', users: ready.map((u) => u.index), journeys: journeys.map((j) => j.name), until});
-  await Promise.all(ready.map((u) => play(u, journeys, until)
+  const played = Promise.all(ready.map((u) => play(u, journeys, until)
     .catch((e) => emit({type: 'user_failed', user: u.index, ...failure(e)}))));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const gaveUp = new Promise<boolean>((r) => {
+    timer = setTimeout(() => r(true), until + STUCK_MS - Date.now());
+  });
+  if (await Promise.race([played.then(() => false), gaveUp]))
+    giveUp();
+  clearTimeout(timer);
+  lag.disable();
+  const used = process.cpuUsage(cpu);
+  const mem = process.memoryUsage();
+  emit({type: 'runner', pid: process.pid, users: ready.length,
+    cpu_pct: Math.round(100 * (used.user + used.system) / 1000 / (performance.now() - wall)),
+    lag_p99_ms: Math.round(lag.percentile(99) / 1e6), lag_max_ms: Math.round(lag.max / 1e6),
+    heap_mib: Math.round(mem.heapUsed / 2 ** 20), rss_mib: Math.round(mem.rss / 2 ** 20)});
   emit({type: 'load', phase: 'end'});
   await handshake({type: 'window', phase: 'end'});
-  await Promise.all(users.map((u) => runAs(u, () => cleanupAll(u))));
+  // A user whose call never returned may never clean up either.
+  const cleaned = Promise.all(users.map((u) => runAs(u, () => cleanupAll(u))));
+  if (!stopped)
+    await cleaned;
+  else
+    await Promise.race([cleaned, sleep(30_000)]);
+}
+
+/** The calls still running long after the window: each is a failed step, and the run ends without them. */
+function giveUp(): void {
+  stopped = true;
+  const now = Date.now();
+  for (const [user, c] of inflight) {
+    emit({type: 'step', user, journey: c.journey, session: c.session, op: c.op, due: c.due, late: c.at - c.due,
+      at: c.at, end: now, ms: performance.now() - c.t0, ok: false, stuck: true,
+      error: `no answer in ${Math.round((now - c.at) / 1000)} s: still running ${STUCK_MS / 1000} s after the window`});
+  }
+  emit({type: 'stuck', users: [...inflight.keys()], ops: [...new Set([...inflight.values()].map((c) => c.op))]});
 }
 
 // ---------- main ----------
