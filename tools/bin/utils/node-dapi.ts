@@ -251,6 +251,11 @@ export class NodeApiClient {
   }
 }
 
+/** The server's generic message; the reason is then in `innerMessage` (`ApiError.userMessage` in core). */
+const GENERIC_ERROR = 'Operation caused an exception';
+const errorMessage = (body: any): string | undefined =>
+  body?.message === GENERIC_ERROR && body.innerMessage ? body.innerMessage : body?.message;
+
 // Read as text first to avoid "Body has already been read" when JSON.parse fails
 async function throwHttpError(res: Response): Promise<never> {
   const rawText = await res.text();
@@ -260,7 +265,7 @@ async function throwHttpError(res: Response): Promise<never> {
   try { errBody = JSON.parse(rawText); }
   catch { errBody = {error: markup || !rawText ? `HTTP ${res.status} ${res.statusText}`.trim() : rawText}; }
   const err: NodeApiError = {
-    error: errBody?.message ?? errBody?.error ?? `HTTP ${res.status}`,
+    error: errorMessage(errBody) ?? errBody?.error ?? `HTTP ${res.status}`,
     source: errBody?.source ?? 'Server',
     errorCode: errBody?.errorCode ?? res.status,
     stackTrace: errBody?.stackTrace,
@@ -279,7 +284,7 @@ export function throwIfApiError<T>(payload: T, headers?: Headers): T {
   const parsed: any = typeof payload === 'string' ? tryParseJson(payload) : payload;
   if (parsed?.['#type'] === 'ApiError') {
     const code = headers?.get('api-error-code');
-    const err: NodeApiError = {error: parsed.message ?? 'Request failed', source: 'Server',
+    const err: NodeApiError = {error: errorMessage(parsed) ?? 'Request failed', source: 'Server',
       errorCode: parsed.errorCode ?? (code ? Number(code) : undefined), stackTrace: parsed.stackTrace, body: parsed};
     throw Object.assign(new Error(err.error), {apiError: err});
   }

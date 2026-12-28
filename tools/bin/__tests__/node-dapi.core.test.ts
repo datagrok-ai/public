@@ -37,6 +37,13 @@ describe('throwIfApiError', () => {
     expect.assertions(1);
   });
 
+  it('shows the reason behind the generic message', () => {
+    const generic = {'#type': 'ApiError', message: 'Operation caused an exception'};
+    expect(() => throwIfApiError({...generic, innerMessage: 'limit: Expected a number'})).toThrow('limit: Expected a number');
+    expect(() => throwIfApiError(generic)).toThrow('Operation caused an exception');
+    expect(() => throwIfApiError({'#type': 'ApiError', message: 'Not Found', innerMessage: 'detail'})).toThrow('Not Found');
+  });
+
   it('throws on an ApiError serialized as a JSON string', () => {
     expect(() => throwIfApiError('{"#type":"ApiError","message":"Login already exists"}'))
       .toThrow('Login already exists');
