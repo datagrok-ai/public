@@ -1,0 +1,78 @@
+{
+  "synthetic": true,
+  "seed": 20261228,
+  "units": {
+    "ka": "1/(M*s)",
+    "kd": "1/s",
+    "KD": "nM",
+    "Rmax": "RU",
+    "time": "s"
+  },
+  "noise_RU": 0.12,
+  "runs": {
+    "FC2-1_MCK.csv": {
+      "layout": "MCK_layout.xlsx",
+      "injections": [
+        [
+          330,
+          510
+        ]
+      ],
+      "regeneration": 1040
+    },
+    "FC2-1_SCK.csv": {
+      "layout": "SCK_layout.xlsx",
+      "injections": [
+        [
+          400,
+          580
+        ],
+        [
+          760,
+          940
+        ],
+        [
+          1120,
+          1300
+        ],
+        [
+          1480,
+          1660
+        ],
+        [
+          1840,
+          2020
+        ]
+      ],
+      "regeneration": 3100
+    }
+  },
+  "ligands": {
+    "Apt-101": {
+      "ka": 1500000.0,
+      "kd": 0.015,
+      "KD": 10.0,
+      "Rmax": 34
+    },
+    "Apt-101.2": {
+      "ka": 1500000.0,
+      "kd": 0.015,
+      "KD": 10.0,
+      "Rmax": 33
+    },
+    "Ctrl-01": "no binding",
+    "Apt-201": {
+      "ka": 40000.0,
+      "kd": 0.008,
+      "KD": 200.0,
+      "Rmax": 36
+    },
+    "Apt-202": {
+      "ka": 20000.0,
+      "kd": 0.006,
+      "KD": 300.0,
+      "Rmax": 30
+    },
+    "Ctrl-02": "no binding"
+  }
+}

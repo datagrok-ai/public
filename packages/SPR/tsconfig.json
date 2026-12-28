@@ -1,0 +1,12 @@
+{
+  "extends": "@datagrok/build-config/tsconfig.base.json",
+  "include": [
+    "src"
+  ],
+  "compilerOptions": {
+    "strictPropertyInitialization": false
+  },
+  "exclude": [
+    "bdd"
+  ]
+}
