@@ -16,6 +16,8 @@ import {
 /** Marker attribute used to locate SPR ribbon panels for in-place refresh. */
 const RIBBON_ATTR = 'data-spr-layout-ribbon';
 
+const XLSX_ACCEPT = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 /** Marks an X100 long DF (and its paired wide DF) so post-import surfaces can find context.
  *  Writes:
  *    - long DF tags: `spr.format`, `spr.cycleNumbers`
@@ -91,47 +93,6 @@ export function isSprSensorgramColumn(col: DG.Column): boolean {
   return col?.getTag?.(COL_TAG_NAMES.SPR_ROLE) === SPR_COL_ROLES.SENSORGRAM_META;
 }
 
-/** Reads a local OS file via a hidden <input type="file">, resolved as bytes + filename.
- *  Used for the prompt-on-missing dialog so the layout flow works even when the CSV came from
- *  Alt-O on a local file (where there's no `fullPath` to discover siblings against). */
-function pickLocalXlsx(): Promise<{bytes: Uint8Array; fileName: string} | null> {
-  return new Promise((resolve) => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    input.style.display = 'none';
-    document.body.appendChild(input);
-
-    let settled = false;
-    const cleanup = () => {
-      if (input.parentNode) input.parentNode.removeChild(input);
-    };
-
-    input.addEventListener('change', async () => {
-      if (settled) return;
-      settled = true;
-      const file = input.files?.[0];
-      cleanup();
-      if (!file) {
-        resolve(null);
-        return;
-      }
-      const buf = await file.arrayBuffer();
-      resolve({bytes: new Uint8Array(buf), fileName: file.name});
-    });
-    // 'cancel' is supported in modern browsers; older ones fall back to never resolving,
-    // which is fine -- the dialog can be re-opened.
-    input.addEventListener('cancel', () => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      resolve(null);
-    });
-
-    input.click();
-  });
-}
-
 /** Core apply path: parse XLSX bytes, merge into the long+wide DFs, refresh any open SPR ribbons.
  *  Reused by import-time auto-discovery, the prompt-on-missing dialog, and the context-panel action. */
 export async function applyLayoutToDataFrame(
@@ -163,18 +124,18 @@ export async function applyLayoutToDataFrame(
   onConcentrationsChanged(longDf);
 }
 
-/** Opens the "Attach Layout" dialog and applies the result. Idempotent + cancel-safe. */
-export async function openAttachLayoutDialog(longDf: DG.DataFrame): Promise<void> {
-  const picked = await pickLocalXlsx();
-  if (!picked) return;
-  try {
-    await applyLayoutToDataFrame(longDf, picked.bytes, picked.fileName);
-    grok.shell.info(`SPR: Layout "${picked.fileName}" applied.`);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error('SPR: Failed to apply layout:', e);
-    grok.shell.error(`SPR: Failed to apply layout: ${msg}`);
-  }
+/** Asks for a layout workbook on the user's disk and applies it. Idempotent + cancel-safe. */
+export function openAttachLayoutDialog(longDf: DG.DataFrame): void {
+  DG.Utils.openFile({accept: XLSX_ACCEPT, open: async (file) => {
+    try {
+      await applyLayoutToDataFrame(longDf, new Uint8Array(await file.arrayBuffer()), file.name);
+      grok.shell.info(`SPR: Layout "${file.name}" applied.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error('SPR: Failed to apply layout:', e);
+      grok.shell.error(`SPR: Failed to apply layout: ${msg}`);
+    }
+  }});
 }
 
 /** Builds the ribbon panel DOM: status text + "Attach layout..." button. */

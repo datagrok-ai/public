@@ -302,6 +302,23 @@ category('SPR: Kinetics', () => {
       const later = givenWindow(mck, detected.start!, detected.dataEnd! + 20);
       expect(later.dataEnd! > detected.dataEnd! + 20 && later.dataEnd! < 1045, true);
 
+      // one time alone counts too: the other is the detected one
+      const startOnly = givenWindow(mck, detected.start! + 5, null);
+      expect(startOnly.start, detected.start! + 5);
+      expect(startOnly.end, detected.end);
+      const endOnly = givenWindow(mck, undefined, detected.end! - 5);
+      expect(endOnly.start, detected.start);
+      expect(endOnly.end, detected.end! - 5);
+      // through the registered function, where a lone end before the detected start is refused, not ignored
+      let refused = '';
+      try {
+        await grok.functions.call('SPR:fitKinetics',
+          {sensorgram: mck, model: 'one_to_one', injectionEnd: detected.start! - 10});
+      } catch (e) {
+        refused = e instanceof Error ? e.message : String(e);
+      }
+      expect(/must end after it starts/.test(refused), true, `refused with "${refused}"`);
+
       let error = '';
       try {
         givenWindow(await sckWithLayout(), 400, 580);

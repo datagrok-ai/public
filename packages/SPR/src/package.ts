@@ -174,7 +174,7 @@ export class SPRPackage {
     return view;
   }
 
-  // fileHandler: drag-and-drop for T200 TXT (no CSV fileHandler -- conflicts with built-in CSV handler, see IMPORT-01).
+  // fileHandler: drag-and-drop for T200 TXT (no CSV fileHandler -- conflicts with built-in CSV handler).
   // Opens views directly and returns [] so the platform's default post-processing doesn't double-open them.
   @grok.decorators.fileHandler({ext: 'txt', fileViewerCheck: 'SPR:checkIsBiacoreT200'})
   static async importBiacoreT200(fileContent: string): Promise<DG.DataFrame[]> {
@@ -208,7 +208,7 @@ export class SPRPackage {
   ): Promise<DG.DataFrame> {
     const options = kineticsOptions(sensorgram);
     options.model = (model || 'one_to_one') as KineticModel;
-    if (injectionStart != null && injectionEnd != null)
+    if (injectionStart != null || injectionEnd != null)
       options.window = givenWindow(sensorgram, injectionStart, injectionEnd);
     const run = await runKinetics(sensorgram, options);
     return buildKineticsDf(run.result, run.units, `${sensorgram.name} Kinetics`);
