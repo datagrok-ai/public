@@ -5,7 +5,10 @@ import {load} from 'js-yaml';
 import type {Operation} from './operations';
 
 export interface Step {
+  /** The operation; with [oneOf], the first of them. */
   op: string;
+  /** Instead of one operation, one of these each session, by weight: how a tab opens, say. */
+  oneOf?: {op: string; weight: number}[];
   /** Times in a row. */
   repeat: number;
   /** The chance the step happens in a session, from 0 to 1. */
@@ -40,17 +43,34 @@ function parse(file: string, ops: Operation[]): Journey {
   const where = `journey ${name} (${file})`;
   if (!Array.isArray(y?.steps) || !y.steps.length)
     fail(`${where} has no steps`);
+  const known = (op: string): string => ops.some((o) => o.name === op) ? op : fail(`${where}: no operation ${op}; grok-core perf catalog lists them`);
   const steps: Step[] = y.steps.map((s: any) => {
     const step = typeof s === 'string' ? {op: s} : s;
-    if (!ops.some((o) => o.name === step.op))
-      fail(`${where}: no operation ${step.op}; grok-core perf catalog lists them`);
-    return {op: step.op, repeat: step.repeat ?? 1, chance: step.chance ?? 1, think: step.think};
+    const oneOf = Array.isArray(step.oneOf) ? step.oneOf.map((o: any) => typeof o === 'string' ? {op: known(o), weight: 1} :
+      {op: known(o.op), weight: o.weight ?? 1}) : undefined;
+    if (oneOf && !oneOf.length)
+      fail(`${where}: oneOf is empty`);
+    return {op: oneOf ? oneOf[0].op : known(step.op), ...(oneOf ? {oneOf} : {}), repeat: step.repeat ?? 1, chance: step.chance ?? 1, think: step.think};
   });
   return {name, description: y.description ?? '', weight: y.weight ?? 1, think: y.think ?? 5, steps, file};
 }
 
 function fail(message: string): never {
   throw new Error(message);
+}
+
+/** Every operation a step may run. */
+export const stepOps = (step: Step): string[] => step.oneOf ? step.oneOf.map((o) => o.op) : [step.op];
+
+/** The operation a step runs this time: with oneOf, one by weight. */
+export function stepOp(step: Step, random: () => number): string {
+  if (!step.oneOf)
+    return step.op;
+  let r = random() * step.oneOf.reduce((sum, o) => sum + o.weight, 0);
+  for (const o of step.oneOf)
+    if ((r -= o.weight) < 0)
+      return o.op;
+  return step.oneOf[step.oneOf.length - 1].op;
 }
 
 /** A journey, with the chance of its weight. */

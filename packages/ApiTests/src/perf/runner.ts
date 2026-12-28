@@ -10,7 +10,7 @@ import yargs from 'yargs';
 import {hideBin} from 'yargs/helpers';
 
 import {Leftover, Operation, PerfContext, operations} from './operations';
-import {Journey, loadJourneys, pick, thinkMs} from './journeys';
+import {Journey, loadJourneys, pick, stepOp, stepOps, thinkMs} from './journeys';
 import {closeEvents, emit, openEvents, seeded} from './events';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -188,7 +188,8 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
     for (const step of journey.steps) {
       if (step.chance < 1 && random() >= step.chance)
         continue;
-      const op = operations.find((o) => o.name === step.op)!;
+      const name = stepOp(step, random);
+      const op = operations.find((o) => o.name === name)!;
       for (let r = 0; r < step.repeat; r++) {
         due += thinkMs(step.think ?? journey.think, random);
         if (due >= until)
@@ -229,7 +230,7 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
 async function load(users: User[]): Promise<void> {
   const journeys = loadJourneys(join(PERF_DIR, 'journeys'), args.journeys, operations);
   // What a step needs exists before the window: a setup inside it would make the step late and its requests count.
-  const needed = [...new Set(journeys.flatMap((j) => j.steps.map((s) => s.op)))].map((n) => operations.find((o) => o.name === n)!);
+  const needed = [...new Set(journeys.flatMap((j) => j.steps.flatMap(stepOps)))].map((n) => operations.find((o) => o.name === n)!);
   const ready: User[] = [];
   await Promise.all(users.map(async (u) => {
     try {
@@ -261,7 +262,7 @@ async function main(): Promise<void> {
       operations: operations.map((o) => ({name: o.name, description: o.description, needs: o.needs ?? [], admin: !!o.admin, heavy: !!o.heavy,
         source: o.source})),
       journeys: journeys.map((j) => ({name: j.name, description: j.description, weight: j.weight, think: j.think, file: j.file,
-        steps: j.steps.map((s) => s.op)})),
+        steps: j.steps.map((s) => stepOps(s).join('|'))})),
     }, null, 2) + '\n');
     return;
   }

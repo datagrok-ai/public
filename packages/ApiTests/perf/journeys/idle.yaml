@@ -4,7 +4,15 @@ description: Keeps a tab open and idle, reconnecting its event socket every minu
 weight: 4
 think: 60
 steps:
-  - startup
+  - op: login.password      # some sessions start at the login page; the rest have a session already
+    chance: 0.3
+  - oneOf:                   # how the tab opens
+      - op: startup.tab.returning   # a returning tab: functions changed since, a new token, files cached
+        weight: 8
+      - op: startup.tab             # nothing cached: a first visit, a new browser, the day after a release
+        weight: 2
+  - op: startup.restore      # Browse groups left open last time load as the tab starts
+    chance: 0.5
   - op: events.connect
     repeat: 20
   - session.refresh

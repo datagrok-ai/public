@@ -1,5 +1,5 @@
 # A company: a thousand people in sixty groups, about 25,000 tables. Builds in about half an hour.
-description: 1,000 users in 60 groups, about 25,000 tables and 4,500 projects
+description: 1,000 users in 60 groups, about 25,000 tables and 4,500 projects, 120 plugins
 users: 1000
 groups: 60
 memberships: [1, 4]
@@ -11,3 +11,9 @@ sharing:
   group: 0.4
   allUsers: 0.03
   user: 0.1
+packages:                # installed plugins, shared with All users: what every startup carries
+  count: 120
+  functions: [5, 100]      # per package
+  autostart: 0.2         # the share with an autostart function: every tab downloads their code (public: 18 of ~100)
+  detectors: 0.55        # the share with semantic type detectors, in the detectors bundle (public: 57)
+  kb: [20, 3000]         # code per package, on a log scale

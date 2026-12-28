@@ -3,9 +3,15 @@ description: Opens the platform, browses tables and projects, sometimes opens a 
 weight: 6        # relative share of the users who play this journey
 think: 8         # seconds between steps, on average
 steps:
-  - startup
-  - users.current
-  - packages.list
+  - op: login.password      # some sessions start at the login page; the rest have a session already
+    chance: 0.3
+  - oneOf:                   # how the tab opens
+      - op: startup.tab.returning   # a returning tab: functions changed since, a new token, files cached
+        weight: 8
+      - op: startup.tab             # nothing cached: a first visit, a new browser, the day after a release
+        weight: 2
+  - op: startup.restore      # Browse groups left open last time load as the tab starts
+    chance: 0.5
   - op: tables.list
     repeat: 2
   - projects.list

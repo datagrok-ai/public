@@ -67,7 +67,13 @@ description: Opens a project, queries a database, uploads and saves data, shares
 weight: 3          # how many of the users play it, relative to the other journeys
 think: 15          # seconds between steps, on average (exponential, capped at 4x)
 steps:
-  - startup
+  - op: login.password
+    chance: 0.3    # some sessions start at the login page
+  - oneOf:         # one of these each session, by weight
+      - op: startup.tab.returning
+        weight: 8
+      - op: startup.tab
+        weight: 2
   - projects.list
   - op: query.table
     repeat: 2      # twice in a row
@@ -78,6 +84,27 @@ steps:
 
 Each virtual user plays sessions: a journey picked by weight, its steps on a schedule. A step that starts later
 than planned shows up as lateness (`late_p95`). When lateness grows, the server cannot keep up with that many users.
+
+Every journey opens like a tab. Sometimes there's a password login first, then one of two kinds of tab start:
+
+- `startup.tab.returning` (most): the functions changed since the last visit, a new token, no package files,
+  because the browser cached them.
+- `startup.tab`: nothing cached, as on a first visit, in a new browser, or the day after a release.
+
+After that, `startup.restore` loads the Browse groups the user left open. `arrive` is a journey of logins alone:
+many of those at once is the morning, or everybody after a release.
+
+The `startup.*` operations (`src/perf/startup.ts`) are what a browser tab asks the server for, in the client's order and
+with its parallelism:
+- the two `startup_data` requests of the login page
+- the three sockets a tab holds (connectors preflight, the log, events)
+- the detectors bundle in chunks of 50 packages, and the code of each package with an autostart
+- the home view: notifications, the user's group, favorites
+- the Browse tree: file connections, groups, favorites; the groups left open: Recent, Spaces, My stuff, Plugins
+
+What the browser then runs (a package's `init` and autostart) isn't there; only the requests are. The two queries of
+PowerPack's home view aren't there either: PowerPack isn't installed on the perf stack. `startup` is one request with
+both halves, kept for its history.
 
 The `idle` journey is a tab left open: its event socket, which the server closes every minute and the tab opens
 again, and a session refresh now and then. Its steps take little time; they are there for what holding many open
@@ -95,7 +122,18 @@ rows: [10, 10000]        # rows per table, on a log scale
 projects: [1, 3]
 projectTables: [1, 2]
 sharing: {group: 0.4, allUsers: 0.05, user: 0.1}
+packages:                # installed plugins, shared with All users
+  count: 40
+  functions: [5, 60]     # per package
+  autostart: 0.2         # the share with an autostart: every tab without a cache downloads their code
+  detectors: 0.55        # the share with semantic type detectors
+  kb: [20, 3000]         # code per package, on a log scale
 ```
+
+The plugins are synthetic (`perfplugin0`, ...): real function headers, which the server registers on publish, and code
+of the given size. What grows with them is what a real install's plugins grow: the functions in the startup data, the
+detectors bundle, the package files. A spec can be a file anywhere (`--spec=/path/plugins300.yaml`), so one spec at a
+few package counts shows how startup scales with them. Every generated user's password is their login.
 
 `--spec=small --seed=1` generates the same database every time (`src/perf/generate.ts`). grok-core keeps the result
 as a template, reused until the spec, the seed, the generator or the database schema changes. The generated users

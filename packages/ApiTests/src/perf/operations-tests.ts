@@ -34,7 +34,7 @@ function context(): PerfContext {
         return text;
       }
     },
-    // The browser sends the session's cookie itself. Under Node, events.connect skips (see the test below).
+    // The browser sends the session's cookie itself. Under Node, operations with sockets skip (see the test below).
     socket: (path) => new WebSocket(`${grok.dapi.root.replace(/^http/, 'ws')}/${path}`)};
 }
 
@@ -61,7 +61,7 @@ category('Perf: operations', () => {
       get skipReason() {
         if (op.heavy && !DG.Test.isInBenchmark)
           return 'heavy: runs in benchmark mode only';
-        if (op.name === 'events.connect' && typeof process !== 'undefined' && process.versions?.node)
+        if (op.socket && typeof process !== 'undefined' && process.versions?.node)
           return 'the Node runtime has no WebSocket that sends the session cookie: grok-core perf bench runs it';
         return undefined;
       }});

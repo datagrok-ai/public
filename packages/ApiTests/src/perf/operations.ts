@@ -6,6 +6,7 @@ import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
 import {zip} from './zip';
+import {startupOperations} from './startup';
 
 export interface PerfContext {
   /** The number of the virtual user, from 0. */
@@ -32,6 +33,8 @@ export interface Operation<S = any, B = any> {
   admin?: boolean;
   /** Too slow for every test run: `grok test` runs it in benchmark mode only. */
   heavy?: boolean;
+  /** Opens WebSockets (ctx.socket): the Node test runtime has none that sends the session cookie. */
+  socket?: boolean;
   /** Once per user before the first run; not timed. */
   setup?(ctx: PerfContext): Promise<S>;
   /** Before every call, not timed: what one call uses up, such as a table shared for the first time. A bench makes
@@ -92,7 +95,8 @@ const allUsers = async (): Promise<_DG.Group> => await grok.dapi.groups.filter('
 
 // ---------- startup and the session ----------
 
-op({name: 'startup', description: 'The data the client asks for when it starts: settings, permissions, the user',
+// Kept for the history it has: one request with both halves. The tab's real sequence is startup.tab (startup.ts).
+op({name: 'startup', description: 'The startup data in one request, both halves: settings, functions, permissions, the user',
   async run(ctx) {
     const data = await ctx.api('GET', '/admin/startup_data');
     check(!!data && typeof data === 'object', 'no startup data');
@@ -136,7 +140,7 @@ op<{token: string}>({name: 'session.refresh', description: 'Refresh a session\'s
   },
   async cleanup(ctx, s) { await logout(ctx, s.token); }});
 
-op<{socket?: WebSocket}>({name: 'events.connect',
+op<{socket?: WebSocket}>({name: 'events.connect', socket: true,
   description: 'An open tab connects its event socket again: the server closes it after 60 s, and the tab reconnects',
   async setup() { return {}; },
   async run(ctx, s) {
@@ -161,7 +165,7 @@ op<{socket?: WebSocket}>({name: 'events.connect',
   },
   async cleanup(_, s) { s.socket?.close(); }});
 
-op({name: 'packages.list', description: 'The installed packages, as the client lists them at startup',
+op({name: 'packages.list', description: 'The installed packages, as Browse > Platform > Plugins lists them',
   async run() { check((await grok.dapi.packages.list()).length > 0, 'no packages'); }});
 
 // ---------- browsing ----------
@@ -366,3 +370,6 @@ op({name: 'packages.publish', description: 'Publish a package of one small scrip
     };
   }});
 
+// ---------- a tab starting: startup.ts ----------
+
+startupOperations(op, check);

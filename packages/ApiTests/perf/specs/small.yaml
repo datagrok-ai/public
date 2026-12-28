@@ -1,5 +1,5 @@
 # A team: a few dozen people in a few groups, a couple of hundred tables. Builds in about a minute.
-description: 20 users in 4 groups, about 200 tables and 40 projects
+description: 20 users in 4 groups, about 200 tables and 40 projects, 40 plugins
 users: 20
 groups: 4
 memberships: [1, 2]      # groups per user
@@ -11,3 +11,9 @@ sharing:                 # the chance an entity is shared with...
   group: 0.4             # one of its owner's groups
   allUsers: 0.05         # everybody
   user: 0.1              # one other user
+packages:                # installed plugins, shared with All users: what every startup carries
+  count: 40
+  functions: [5, 60]      # per package
+  autostart: 0.2         # the share with an autostart function: every tab downloads their code (public: 18 of ~100)
+  detectors: 0.55        # the share with semantic type detectors, in the detectors bundle (public: 57)
+  kb: [20, 3000]         # code per package, on a log scale

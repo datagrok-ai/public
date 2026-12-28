@@ -1,5 +1,5 @@
 # A department: a couple of hundred people, a few thousand tables, most of them shared somewhere.
-description: 200 users in 20 groups, about 5,000 tables and 900 projects
+description: 200 users in 20 groups, about 5,000 tables and 900 projects, 80 plugins
 users: 200
 groups: 20
 memberships: [1, 3]
@@ -11,3 +11,9 @@ sharing:
   group: 0.4
   allUsers: 0.05
   user: 0.1
+packages:                # installed plugins, shared with All users: what every startup carries
+  count: 80
+  functions: [5, 80]      # per package
+  autostart: 0.2         # the share with an autostart function: every tab downloads their code (public: 18 of ~100)
+  detectors: 0.55        # the share with semantic type detectors, in the detectors bundle (public: 57)
+  kb: [20, 3000]         # code per package, on a log scale

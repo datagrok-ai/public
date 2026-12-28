@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2851: Performance: a tab's real startup as operations (`login.password`, `startup.tab`, `startup.tab.returning`, the sockets, package files, home view, Browse tree), journeys that open like tabs (`oneOf` steps) and an `arrive` journey; specs install synthetic plugins (`packages:`)
 * core#2851: Performance: Added the operations `login`, `session.refresh`, `events.connect` (an open tab's event socket), `share.first`, `packages.publish` and `projects.save.large`, the `idle` journey, and `before` for what one call uses up
 * core#2851: Performance: Added the server benchmarks (DBTests queries, the query builder, function-call save, groups, CSV read) as operations, and the `Perf: operations` test category that runs each operation once
 * core#2851: Performance: Added the operations, journeys (`perf/journeys/*.yaml`) and database specs (`perf/specs/*.yaml`) that `grok-core perf bench` and `perf stress --journeys` run, with the runner and the generator in `src/perf` (see `perf/README.md`)
