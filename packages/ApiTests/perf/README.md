@@ -106,6 +106,14 @@ What the browser then runs (a package's `init` and autostart) isn't there; only 
 PowerPack's home view aren't there either: PowerPack isn't installed on the perf stack. `startup` is one request with
 both halves, kept for its history.
 
+The `dashboard` and `author` journeys work with a dynamic dashboard (`src/perf/dashboard.ts`): a table whose creation
+script runs a Northwind query (`DbTests:PostgresByStringChoices`), reads a CSV of customers from `System:DemoFiles` and
+joins them, saved with data sync, so opening it runs the query and reads the file again. `author` explores the database
+(`db.schema`, `query.adhoc`), opens files, saves a dashboard and shares it, changes the query's parameter and saves it
+again; `dashboard` finds one in Browse (`browse.dashboards`), opens it and changes the parameter. The join and the
+viewers are the browser's work and cost the server nothing; the calls are the browser's
+(core/docs/DYNAMIC_DASHBOARDS_FLOW.md).
+
 The `idle` journey is a tab left open: its event socket, which the server closes every minute and the tab opens
 again, and a session refresh now and then. Its steps take little time; they are there for what holding many open
 tabs costs the server (sockets, memory, the reconnects).

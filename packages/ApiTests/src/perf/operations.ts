@@ -7,6 +7,7 @@ declare let grok: typeof _grok, DG: typeof _DG;
 
 import {zip} from './zip';
 import {startupOperations} from './startup';
+import {dashboardOperations} from './dashboard';
 
 export interface PerfContext {
   /** The number of the virtual user, from 0. */
@@ -15,7 +16,8 @@ export interface PerfContext {
   uid(prefix: string): string;
   /** Seeded: the same seed gives the same sequence. */
   random(): number;
-  /** A route the JS API has no method for, as this user: JSON, or bytes as they are; [auth] instead of the user's session. */
+  /** A route the JS API has no method for, as this user: JSON, bytes (an octet-stream answer), or the text; [auth] instead of
+   * the user's session. */
   api(method: string, path: string, body?: unknown, auth?: string): Promise<any>;
   /** A WebSocket to the server's [path] (`admin/events/stream`), as this user. */
   socket(path: string): WebSocket;
@@ -370,6 +372,33 @@ op({name: 'packages.publish', description: 'Publish a package of one small scrip
     };
   }});
 
+/** A plugin of [funcs] annotated functions and [kb] KB of code, as `grok publish` uploads it. */
+function pluginZip(name: string, funcs: number, kb: number): Uint8Array {
+  const lines: string[] = [];
+  for (let f = 0; f < funcs; f++)
+    lines.push(`//name: ${name}F${f}`, '//input: string x', '//output: string result', `export function ${name}F${f}(x) { return x; }`, '');
+  return zip({
+    'package.json': JSON.stringify({name: `@datagrok/${name}`, friendlyName: name, version: '1.0.0', description: 'grok-core perf'}),
+    'src/package.js': lines.join('\n'),
+    'dist/package.js': `var ${name} = {};\n` + `// ${'x'.repeat(1000)}\n`.repeat(kb),
+  });
+}
+
+op({name: 'packages.publish.release',
+  description: 'Publish a new plugin of 50 functions and 100 KB of code as a release, as grok publish --release does, then delete it',
+  admin: true,
+  async run(ctx) {
+    const name = ctx.uid('perfrel').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=false&rebuild=false`, pluginZip(name, 50, 100));
+    check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
+    return async () => {
+      for (const p of await grok.dapi.packages.filter(name).list())
+        if (p.name.toLowerCase() === name)
+          await grok.dapi.packages.delete(p);
+    };
+  }});
+
 // ---------- a tab starting: startup.ts ----------
 
 startupOperations(op, check);
+dashboardOperations(op, check);

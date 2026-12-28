@@ -66,12 +66,13 @@ async function makeUser(index: number, token: string): Promise<User> {
       body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
     if (!r.ok)
       throw new Error(`${method} ${path}: HTTP ${r.status}`);
-    const text = await r.text();
+    // The server sends JSON as octet-stream too (startup_data): what parses is JSON, the rest of octet-stream bytes (d42).
+    const buf = new Uint8Array(await r.arrayBuffer()), text = new TextDecoder().decode(buf);
     try {
       return text ? JSON.parse(text) : null;
     }
     catch (_) {
-      return text;
+      return /octet-stream/.test(r.headers.get('content-type') ?? '') ? buf : text;
     }
   };
   // The server reads a socket's session from the auth cookie only. Node's own WebSocket fails here: the JS API's runtime
