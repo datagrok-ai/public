@@ -130,12 +130,12 @@ tabs costs the server (sockets, memory, the reconnects).
 
 ```yaml
 # perf/specs/small.yaml
-users: 20
-groups: 4
+users: 100
+groups: 8
 memberships: [1, 2]      # groups per user, from-to
-tables: [5, 15]          # tables per user
+tables: [1, 3]           # tables per user
 rows: [10, 10000]        # rows per table, on a log scale
-projects: [1, 3]
+projects: [0, 1]
 projectTables: [1, 2]
 sharing: {group: 0.4, allUsers: 0.05, user: 0.1}
 packages:                # installed plugins, shared with All users
