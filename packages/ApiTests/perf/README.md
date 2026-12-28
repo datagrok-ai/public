@@ -10,7 +10,8 @@ recreated for every run. This folder and `src/perf` hold what is measured; core 
 | Specs: a database to generate | `perf/specs/<name>.yaml` | `--spec=<name>` on any command |
 | The runner | `src/perf/runner.ts` | started by grok-core, never by hand |
 
-`grok-core perf catalog` lists all three, with where each is defined (`--json` for tools).
+`grok-core perf catalog` lists all three, with where each is defined (`--json` for tools). The goals they serve
+and the run for each: core, `docs/features/ops/performance-testing/README.md#goals`.
 
 ## An operation
 
