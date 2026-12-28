@@ -3,7 +3,7 @@
 ## 0.0.1 (WIP)
 
 ### Added
-- Kinetic fitting on Crux: opening an aligned Biacore export (T200) fits every analyte's concentration series globally in a browser worker and opens a Kinetics view with ka, kd, KD and its 95% interval, Rmax, the QC status and why, and a per-cycle table. The fit is pyKinGenie's (1:1, mass transport, induced fit, bivalent, heterogeneous ligand), ported to Rust in crux-core and bundled as a 3 MB wasm module.
+- Kinetic fitting on Crux: opening an aligned Biacore export (T200) fits every analyte's concentration series globally in a browser worker and opens a Kinetics view with ka, kd, KD and its 95% interval, Rmax, the QC status and why, and a per-cycle table. The fit is pyKinGenie's (1:1, mass transport, induced fit, heterogeneous ligand), ported to Rust in crux-core and bundled as a 3 MB wasm module.
 - Fit Kinetics dialog (u2) on the sensorgram ribbon: model, fitted phases, shared Rmax, 95% intervals, the injection window and the cycles in the fit. Runs whose injection cannot be read off the data (single-cycle kinetics) ask for the window here.
 - Attaching a layout re-fits at once when the Kinetics view is open, and otherwise marks the fit stale with a Re-fit button.
 - X100 multi-cycle runs fit on import: the analyte injection is read off how the cycles differ (the capture, drift and regeneration around it are common to all cycles), and the regeneration is cut off.
@@ -11,7 +11,15 @@
 - Fixed: an SCK layout mapped each concentration to its own cycle, one cycle off; each layout row is now one cycle with its injection concentrations.
 - Double referencing: each cycle has a buffer blank of its analyte subtracted before the fit (Subtract blanks in the Fit Kinetics dialog; the Cycles table shows which blank).
 - The fit stops where each analyte's strongest cycle has lost its bound analyte (5 % of its injection-end response) instead of at the regeneration: on X100 capture runs the surface settles below the baseline after that, which no binding model follows. Cycles with no response above the baseline after the injection stay out of the fit, and a KD over 10× the highest concentration reads as no binding. So does a fitted Rmax under 3× the fit's residual RMS: a ligand that shows only bulk shifts (a control aptamer in a single-cycle run) no longer gets a sub-nanomolar KD.
-- The other binding models report their own parameters in the Kinetics table, in its units: the two sites' KD, ka and kd and site 1's share (heterogeneous ligand), the bridged Rmax (bivalent analyte), kc and krev with the overall KD (induced fit), ktr (mass transport).
+- The other binding models report their own parameters in the Kinetics table, in its units: the two sites' KD, ka and kd and site 1's share (heterogeneous ligand), kc and krev with the overall KD (induced fit), ktr (mass transport).
+- Removed the `two_to_one` model, which the dialog offered as "Bivalent analyte". It is pyKinGenie's two-site
+  model — one divalent *ligand* with two equivalent independent sites, not a bivalent analyte bridging two
+  ligands — and with the physical response ratio it is mathematically identical to 1:1 Langmuir: the shipped
+  wasm's `binding.simulate` returns the same curve for both to within 4e-16 of signal. Its only freedom beyond
+  1:1 is an Rmax ratio with no physical reading for two identical sites, and the cooperativity term that would
+  give the model content was never exposed. On simulated true bivalent-analyte data it fits no better than 1:1
+  (residual RMSE 1.85 vs 0.28 for the real model) while reporting an apparent KD 11x off. A genuine bivalent
+  analyte model (pyKinGenie 1.2.1 `bivalent_analyte`) is a separate port, not yet done.
 - Sensorgram cells (Curves) in the Kinetics and Cycles tables: each analyte's cycles, or each cycle, measured and fitted.
 - Sensorgrams are colored from light to dark blue: on the default blue-white-red scale a mid-range concentration was drawn white on white.
 - Fixed: after a re-fit, the Cycles table's Sensorgram cells kept showing the previous fit.

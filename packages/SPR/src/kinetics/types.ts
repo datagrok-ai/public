@@ -37,7 +37,6 @@ export const KINETIC_MODELS = {
   'one_to_one': '1:1 Langmuir',
   'one_to_one_mtl': '1:1 with mass transport',
   'one_to_one_if': 'Induced fit',
-  'two_to_one': 'Bivalent analyte',
   'heterogeneous_ligand': 'Heterogeneous ligand',
 } as const;
 export type KineticModel = keyof typeof KINETIC_MODELS;

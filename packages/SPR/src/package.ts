@@ -198,7 +198,7 @@ export class SPRPackage {
       description: 'A sensorgram long table (Time, Response, Cycle, Concentration, Analyte)'}})
       sensorgram: DG.DataFrame,
     @grok.decorators.param({type: 'string', options: {initialValue: 'one_to_one',
-      choices: ['one_to_one', 'one_to_one_mtl', 'one_to_one_if', 'two_to_one', 'heterogeneous_ligand']}}) model: string,
+      choices: ['one_to_one', 'one_to_one_mtl', 'one_to_one_if', 'heterogeneous_ligand']}}) model: string,
     @grok.decorators.param({type: 'double', options: {optional: true,
       description: 'Injection start, s (detected if empty)'}})
       injectionStart?: number,
