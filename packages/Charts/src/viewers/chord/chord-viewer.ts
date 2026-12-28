@@ -489,7 +489,8 @@ export class ChordViewer extends DG.JsViewer {
       this._cropLabels(labels);
     }
 
+    // no CSS transform on this box: html2canvas, which draws the exported picture, clips it where it was before one
     (this.root.firstChild! as HTMLElement).setAttribute('style',
-      'position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);');
+      'position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;');
   }
 }
