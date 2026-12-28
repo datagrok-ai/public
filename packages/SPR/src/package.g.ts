@@ -58,15 +58,17 @@ export async function importBiacoreT200(fileContent: string) : Promise<any> {
   return await SPRPackage.importBiacoreT200(fileContent);
 }
 
+//description: Global kinetic fit of a sensorgram: ka, kd, KD with its 95% interval, Rmax and QC per analyte
 //input: dataframe sensorgram { description: A sensorgram long table (Time, Response, Cycle, Concentration, Analyte) }
 //input: string model = 'one_to_one' { choices: ["one_to_one","one_to_one_mtl","one_to_one_if","two_to_one","heterogeneous_ligand"] }
-//input: double injectionStart { optional: true; description: Injection start, s }
-//input: double injectionEnd { optional: true; description: Injection end, s }
+//input: double injectionStart { optional: true; description: Injection start, s (detected if empty) }
+//input: double injectionEnd { optional: true; description: Injection end, s (detected if empty) }
 //output: dataframe result
 export async function fitKinetics(sensorgram: DG.DataFrame, model: string, injectionStart?: number, injectionEnd?: number) : Promise<any> {
   return await SPRPackage.fitKinetics(sensorgram, model, injectionStart, injectionEnd);
 }
 
+//description: Re-runs the last kinetic fit of the current sensorgram, or of the one a Kinetics table is from
 export async function refitKinetics() : Promise<void> {
   await SPRPackage.refitKinetics();
 }

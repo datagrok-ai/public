@@ -13,7 +13,7 @@ import {
   markX100SensorgramDf,
 } from './layout-attach';
 import {setBindingPackage} from './crux/binding-service';
-import {attachKinetics, fitAndShow, givenWindow, kineticsOptions} from './kinetics/attach-kinetics';
+import {attachKinetics, fitAndShow, givenWindow, kineticsOptions, sensorgramOf} from './kinetics/attach-kinetics';
 import {buildKineticsDf} from './kinetics/kinetics-df';
 import {runKinetics} from './kinetics/run-kinetics';
 import {KineticModel} from './kinetics/types';
@@ -191,9 +191,8 @@ export class SPRPackage {
 
   @grok.decorators.func({
     name: 'fitKinetics',
-    description: 'Global kinetic fit (Crux binding.fit_kinetics, a port of pyKinGenie) of an SPR sensorgram ' +
-      'long table: one row per analyte with ka, kd, KD and its 95% interval, Rmax and the QC status. ' +
-      'Without injection times, they are detected from an aligned export.',
+    // one literal: the wrapper generator drops a description joined with +
+    description: 'Global kinetic fit of a sensorgram: ka, kd, KD with its 95% interval, Rmax and QC per analyte',
   })
   static async fitKinetics(
     @grok.decorators.param({options: {
@@ -201,9 +200,11 @@ export class SPRPackage {
       sensorgram: DG.DataFrame,
     @grok.decorators.param({type: 'string', options: {initialValue: 'one_to_one',
       choices: ['one_to_one', 'one_to_one_mtl', 'one_to_one_if', 'two_to_one', 'heterogeneous_ligand']}}) model: string,
-    @grok.decorators.param({type: 'double', options: {optional: true, description: 'Injection start, s'}})
+    @grok.decorators.param({type: 'double', options: {optional: true,
+      description: 'Injection start, s (detected if empty)'}})
       injectionStart?: number,
-    @grok.decorators.param({type: 'double', options: {optional: true, description: 'Injection end, s'}})
+    @grok.decorators.param({type: 'double', options: {optional: true,
+      description: 'Injection end, s (detected if empty)'}})
       injectionEnd?: number,
   ): Promise<DG.DataFrame> {
     const options = kineticsOptions(sensorgram);
@@ -216,12 +217,13 @@ export class SPRPackage {
 
   @grok.decorators.func({
     name: 'refitKinetics',
-    description: 'Re-runs the kinetic fit of the current sensorgram with its last options and replaces its ' +
-      'Kinetics view',
+    description: 'Re-runs the last kinetic fit of the current sensorgram, or of the one a Kinetics table is from',
   })
   static async refitKinetics(): Promise<void> {
-    const df = grok.shell.t;
+    const df = sensorgramOf(grok.shell.t);
     if (df)
       await fitAndShow(df);
+    else
+      grok.shell.warning('SPR: open a sensorgram, or the Kinetics table of an open one, to re-fit it');
   }
 }

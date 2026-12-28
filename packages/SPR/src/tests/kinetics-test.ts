@@ -242,6 +242,52 @@ category('SPR: Kinetics', () => {
     }
   });
 
+  test('Re-fit: refitKinetics re-fits the sensorgram behind the current table, and warns on any other', async () => {
+    const df = longDf(langmuirCycles({ka: 2e5, kd: 2e-3, rmax: 80, conc: [5e-9, 20e-9, 80e-9], tAssoc: 180,
+      tDiss: 600, noise: 0.1}), 'M');
+    df.setTag(KINETICS_STATE_TAGS.OPTIONS,
+      JSON.stringify(options({start: 0, end: 180, dataEnd: null, source: 'user'})));
+    const views = () => [...grok.shell.tableViews].filter((v) => v.name === 'refit — Kinetics');
+    const refit = () => grok.functions.call('SPR:refitKinetics');
+    const warned = () => [...document.querySelectorAll('.d4-balloon')]
+      .filter((b) => /open a sensorgram/.test(b.textContent ?? '')).length;
+    const other = DG.DataFrame.fromColumns([DG.Column.fromList('int', 'x', [1, 2])]);
+    try {
+      const tv = grok.shell.addTableView(df);
+      attachKinetics(tv, 'refit');
+      await awaitCheck(() => views().length === 1, 'the first fit did not end', 30000);
+
+      const first = views()[0].dataFrame;
+      grok.shell.v = tv;
+      await refit();
+      expect(views().length, 1);
+      const second = views()[0].dataFrame;
+      expect(second.id === first.id, false);
+      expect(grok.shell.t.id, df.id);
+
+      // from the Kinetics table: its sensorgram is re-fitted, and the new Kinetics view is the current one
+      grok.shell.v = views()[0];
+      await refit();
+      expect(views().length, 1);
+      const third = views()[0].dataFrame;
+      expect(third.id === second.id, false);
+      expect(grok.shell.t.id, third.id);
+      expect(df.getTag(KINETICS_STATE_TAGS.STATE), 'done');
+
+      // any other table: a warning, and no kinetics state on it
+      const before = warned();
+      grok.shell.addTableView(other);
+      await refit();
+      await awaitCheck(() => warned() > before, 'no warning on a table that is not a sensorgram', 3000);
+      expect(other.getTag(KINETICS_STATE_TAGS.STATE) ?? null, null);
+      expect(views()[0].dataFrame.id, third.id);
+    } finally {
+      for (const v of [...grok.shell.tableViews].filter((v) =>
+        v.name === 'refit — Kinetics' || v.dataFrame === df || v.dataFrame === other))
+        v.close();
+    }
+  });
+
   test('Injection window: given times find the data end again, and one pair cannot stand for a single-cycle run',
     async () => {
       const {longDf: mck, wideDf, cycleNumbers} = parseX100Content(await _package.files.readAsText(X100_MCK));

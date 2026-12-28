@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import {button, computed, divH, signal, statusLine} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
 
+import {COLUMN_NAMES} from '../parsers/constants';
 import {showFitDialog} from './fit-dialog';
 import {decayedEnd} from './fit-input';
 import {detectInjectionWindow, windowProblem} from './injection-window';
@@ -98,6 +99,17 @@ function kineticsId(df: DG.DataFrame): string {
   return id;
 }
 
+/** The sensorgram long table that `df` stands for: `df` itself, or the open one that `df`, a Kinetics or
+ * Cycles table, was fitted from. Null for any other table. */
+export function sensorgramOf(df: DG.DataFrame | null | undefined): DG.DataFrame | null {
+  if (!df)
+    return null;
+  const source = df.getTag(KINETICS_TAGS.SOURCE);
+  if (source)
+    return grok.shell.tables.find((t) => t.getTag(KINETICS_TAGS.ID) === source) ?? null;
+  return [COLUMN_NAMES.TIME, COLUMN_NAMES.RESPONSE, COLUMN_NAMES.CYCLE].every((n) => df.col(n)) ? df : null;
+}
+
 /** The open views of `df`'s kinetics tables. */
 function kineticsViews(df: DG.DataFrame): DG.TableView[] {
   const id = df.getTag(KINETICS_TAGS.ID);
@@ -169,9 +181,10 @@ export async function fitAndShow(df: DG.DataFrame, options?: KineticsOptions): P
 
 /** Replaces `df`'s kinetics view: the per-analyte table above the per-cycle one, each row with its sensorgram. */
 function showKineticsView(df: DG.DataFrame, r: KineticsResult, units: string): DG.TableView {
+  const id = kineticsId(df);
+  const onKinetics = grok.shell.t?.getTag(KINETICS_TAGS.SOURCE) === id;
   for (const v of kineticsViews(df))
     v.close();
-  const id = kineticsId(df);
   const stem = df.getTag('spr.stem') || df.name;
   const kinetics = buildKineticsDf(r, units, `${stem} Kinetics`);
   const cycles = buildCyclesDf(r, units, `${stem} Kinetics Cycles`);
@@ -188,8 +201,9 @@ function showKineticsView(df: DG.DataFrame, r: KineticsResult, units: string): D
     grid.props.rowHeight = SENSORGRAM_ROW_HEIGHT;
     grid.col('Sensorgram')!.width = SENSORGRAM_COLUMN_WIDTH;
   }
-  // the fit lands while the user looks at the sensorgram, so leave them there
-  if (sensorgram && sensorgram !== tv)
+  // the fit lands while the user looks at the sensorgram, so leave them there; from the last Kinetics
+  // view, which it replaces, they go to the new one
+  if (!onKinetics && sensorgram && sensorgram !== tv)
     grok.shell.v = sensorgram;
   return tv;
 }
