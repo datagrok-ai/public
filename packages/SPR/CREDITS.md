@@ -56,5 +56,18 @@ Example files of the *TitrationAnalysis* tool, Duke University.
   analysis for multiple label-free platforms. Gates Open Res 2023, 7:107.
   https://doi.org/10.12688/gatesopenres.14743.2
 
+### Biacore T200 Control result file: `files/demo-data/biacore-blr/`
+
+One SPR run of Vummidi et al., a Biacore T200 `.blr` result file.
+
+- Source: https://doi.org/10.5281/zenodo.5011513, file
+  "SPR sensograms with Streptavidin_2.blr"
+- License: **CC BY 4.0**, https://creativecommons.org/licenses/by/4.0/
+- Changes: the file is renamed to `Streptavidin_Dsuprabodies.blr`. Its bytes are unchanged.
+- Cite: Vummidi, B. R., Farrera-Soler, L., Daguer, J.-P., Dockerill, M., Barluenga, S., &
+  Winssinger, N. (2021). *A mating mechanism to generate diversity for the Darwinian selection
+  of DNA-encoded synthetic molecules* [Data set]. Zenodo.
+  https://doi.org/10.5281/zenodo.5011513
+
 The other folders of `files/demo-data/` hold synthetic data made for this
 package.

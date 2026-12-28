@@ -16,6 +16,7 @@
     "@datagrok-libraries/statistics": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/u2": "workspace:^",
+    "cfb": "^1.2.2",
     "datagrok-api": "workspace:^"
   },
   "devDependencies": {
