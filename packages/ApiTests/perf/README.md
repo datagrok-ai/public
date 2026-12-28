@@ -86,6 +86,13 @@ steps:
 Each virtual user plays sessions: a journey picked by weight, its steps on a schedule. A step that starts later
 than planned shows up as lateness (`late_p95`). When lateness grows, the server cannot keep up with that many users.
 
+Pressure rather than people:
+- `think: 0` (or `perf stress --think=0` for every journey): each step starts when the one before ends, a closed loop.
+  A step's own `think: 0` means "right after the step before", in any journey.
+- `all: false`: the journey is left out of `--journeys=all`, the mix of people. `sweep` is one: the stress-marked
+  package tests of the nightly sweep as operations, back to back.
+- `op:<operation>` in `--journeys` (or `perf stress --ops=<a,b>`) is an operation alone, again and again, with no file.
+
 Every journey opens like a tab. Sometimes there's a password login first, then one of two kinds of tab start:
 
 - `startup.tab.returning` (most): the functions changed since the last visit, a new token, no package files,

@@ -1,7 +1,7 @@
 // The runner behind `grok-core perf`: lists the catalog, times operations one at a time (bench), plays journeys
 // as many users at once (load), and fills a database from a spec (generate). It writes one JSON line per event.
 //   node --import tsx --import ./node-test-loader/register.mjs src/perf/runner.ts --mode=<mode> ...
-import {readFileSync} from 'fs';
+import {readFileSync, readdirSync} from 'fs';
 import {createInterface} from 'readline';
 import {dirname, join} from 'path';
 import {fileURLToPath, pathToFileURL} from 'url';
@@ -27,6 +27,8 @@ const args = yargs(hideBin(process.argv))
   .option('iterations', {type: 'number', default: 20})
   .option('warmup', {type: 'number', default: 3})
   .option('journeys', {type: 'string', default: 'all', describe: 'load: comma-separated journeys, or all'})
+  .option('think', {type: 'number',
+    describe: 'load: seconds between steps for every journey, instead of theirs; 0: each step when the last ends'})
   .option('duration', {type: 'number', default: 60, describe: 'load: seconds'})
   .option('seed', {type: 'number', default: 1})
   .option('spec', {type: 'string', describe: 'generate: the spec file'})
@@ -200,7 +202,8 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
       const name = stepOp(step, random);
       const op = operations.find((o) => o.name === name)!;
       for (let r = 0; r < step.repeat; r++) {
-        due += thinkMs(step.think ?? journey.think, random);
+        const think = thinkMs(step.think ?? journey.think, random);
+        due += think;
         if (due >= until)
           return;
         const s = u.states.get(op.name);
@@ -211,6 +214,9 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         catch (e) {
           error = `before the call: ${errorText(e)}`;
         }
+        // No think time: the step starts when it is ready, after the one before and its own preparation.
+        if (!think)
+          due = Math.max(due, Date.now());
         await sleep(due - Date.now());
         const started = Date.now(), t0 = performance.now();
         let leftover: Leftover = undefined, ms = 0;
@@ -234,13 +240,15 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
       }
     }
     // A session whose every step was left out by chance still takes the user's time: the loop moves on.
-    if (!ran)
+    if (!ran) {
       due += thinkMs(journey.think, random);
+      await sleep(Math.max(1, due - Date.now()));
+    }
   }
 }
 
 async function load(users: User[]): Promise<void> {
-  const journeys = loadJourneys(join(PERF_DIR, 'journeys'), args.journeys, operations);
+  const journeys = loadJourneys(join(PERF_DIR, 'journeys'), args.journeys, operations, args.think);
   // What a step needs exists before the window: a setup inside it would make the step late and its requests count.
   const needed = [...new Set(journeys.flatMap((j) => j.steps.flatMap(stepOps)))].map((n) => operations.find((o) => o.name === n)!);
   const ready: User[] = [];
@@ -269,11 +277,14 @@ async function main(): Promise<void> {
   if (args.out)
     openEvents(args.out);
   if (args.mode === 'catalog') {
-    const journeys = loadJourneys(join(PERF_DIR, 'journeys'), 'all', operations);
+    const dir = join(PERF_DIR, 'journeys');
+    const names = readdirSync(dir).filter((f) => f.endsWith('.yaml')).map((f) => f.replace(/\.yaml$/, ''));
+    const journeys = loadJourneys(dir, names.join(','), operations);
     process.stdout.write(JSON.stringify({
       operations: operations.map((o) => ({name: o.name, description: o.description, needs: o.needs ?? [], admin: !!o.admin, heavy: !!o.heavy,
         source: o.source})),
-      journeys: journeys.map((j) => ({name: j.name, description: j.description, weight: j.weight, think: j.think, file: j.file,
+      journeys: journeys.map((j) => ({name: j.name, description: j.description, weight: j.weight, think: j.think,
+        file: j.file, all: j.all,
         steps: j.steps.map((s) => stepOps(s).join('|'))})),
     }, null, 2) + '\n');
     return;

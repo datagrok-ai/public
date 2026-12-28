@@ -23,19 +23,37 @@ export interface Journey {
   /** How often a session is this journey, relative to the other journeys' weights. Each session picks again, so a
    * long journey holds more of the users at a time than its weight says. */
   weight: number;
-  /** Seconds between steps, on average. */
+  /** Seconds between steps, on average. 0: each step starts when the one before ends (a closed loop: pressure,
+   * not people). */
   think: number;
   steps: Step[];
   file: string;
+  /** false: a journey for pressure, not part of the mix `--journeys=all` plays. */
+  all: boolean;
 }
 
-export function loadJourneys(dir: string, names: string, ops: Operation[]): Journey[] {
+/** The journeys [names] asks for: `all` (the mix), names from [dir], and `op:<operation>`, which is the operation
+ * alone, again and again. [think] replaces every journey's and step's think time. */
+export function loadJourneys(dir: string, names: string, ops: Operation[], think?: number): Journey[] {
   const files = readdirSync(dir).filter((f) => f.endsWith('.yaml')).sort();
-  const all = files.map((f) => parse(join(dir, f), ops));
-  if (names === 'all')
-    return all;
-  return names.split(',').map((n) => all.find((j) => j.name === n.trim()) ??
-    fail(`no journey ${n} in ${dir}; there are ${all.map((j) => j.name).join(', ')}`));
+  const known = files.map((f) => parse(join(dir, f), ops));
+  const named = (n: string): Journey => known.find((j) => j.name === n) ??
+    fail(`no journey ${n} in ${dir}; there are ${known.map((j) => j.name).join(', ')}, or op:<operation>`);
+  const picked = names.split(',').map((n) => n.trim()).flatMap((n) => {
+    if (n === 'all')
+      return known.filter((j) => j.all);
+    return [n.startsWith('op:') ? alone(n.slice(3), ops) : named(n)];
+  });
+  if (think === undefined)
+    return picked;
+  return picked.map((j) => ({...j, think, steps: j.steps.map((s) => ({...s, think: undefined}))}));
+}
+
+function alone(op: string, ops: Operation[]): Journey {
+  if (!ops.some((o) => o.name === op))
+    fail(`no operation ${op}; grok-core perf catalog lists them`);
+  return {name: `op:${op}`, description: `${op} alone, each call when the last ends`, weight: 1, think: 0,
+    steps: [{op, repeat: 1, chance: 1}], file: '', all: false};
 }
 
 function parse(file: string, ops: Operation[]): Journey {
@@ -53,7 +71,8 @@ function parse(file: string, ops: Operation[]): Journey {
       fail(`${where}: oneOf is empty`);
     return {op: oneOf ? oneOf[0].op : known(step.op), ...(oneOf ? {oneOf} : {}), repeat: step.repeat ?? 1, chance: step.chance ?? 1, think: step.think};
   });
-  return {name, description: y.description ?? '', weight: y.weight ?? 1, think: y.think ?? 5, steps, file};
+  return {name, description: y.description ?? '', weight: y.weight ?? 1, think: y.think ?? 5, steps, file,
+    all: y.all ?? true};
 }
 
 function fail(message: string): never {

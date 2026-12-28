@@ -1,0 +1,23 @@
+description: >-
+  The stress-marked package tests of the nightly Stress-Tests sweep, as operations, back to back. Pressure, not
+  people: with --users=1-101 --step=10, each user is one of the sweep's threads.
+think: 0
+all: false
+steps:
+  - users.current
+  - packages.list
+  - users.list
+  - groups.list
+  - connections.list
+  - files.list
+  - files.write
+  - files.read
+  - files.readCsv
+  - settings.write
+  - tables.upload
+  - funccalls.save
+  - query.table
+  - query.normal
+  - query.wide
+  - query.builder
+  - groups.create
