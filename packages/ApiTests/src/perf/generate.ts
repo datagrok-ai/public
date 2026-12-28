@@ -115,10 +115,13 @@ function makePackage(spec: PackagesSpec, n: number, random: () => number): {name
   const autostart = random() < spec.autostart, detectors = random() < spec.detectors;
   const lines: string[] = [];
   for (let f = 0; f < funcs; f++) {
-    lines.push(`//name: ${name}F${f}`, '//input: string x', '//output: string result');
-    if (f === 0 && autostart)
-      lines.push('//tags: autostart');
-    lines.push(`export function ${name}F${f}(x) { return x; }`, '');
+    // An autostart function takes nothing: the client (and the Node test runner) calls it with no inputs.
+    if (f === 0 && autostart) {
+      lines.push(`//name: ${name}F${f}`, '//tags: autostart', `export function ${name}F${f}() { }`, '');
+      continue;
+    }
+    lines.push(`//name: ${name}F${f}`, '//input: string x', '//output: string result',
+      `export function ${name}F${f}(x) { return x; }`, '');
   }
   // The code a tab downloads: about the size real plugins ship.
   const kb = logBetween(spec.kb, random);
