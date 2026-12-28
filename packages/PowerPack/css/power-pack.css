@@ -1835,7 +1835,7 @@ div.power-pack-formula-input.power-pack-formula-input {
     min-height: 22px;
 }
 
-div.power-pack-formula-input.power-pack-formula-input:not(.u2-invalid) {
+div.power-pack-formula-input:not(:has([aria-invalid])) {
     border-bottom: var(--dg-input-border);
 }
 
@@ -1844,10 +1844,7 @@ div.power-pack-formula-input.power-pack-formula-input:not(.u2-invalid) {
     outline: none;
 }
 
-.power-pack-formula-input .cm-content {
-    padding: 0;
-}
-
+.power-pack-formula-input .cm-content,
 .power-pack-formula-input .cm-line {
     padding: 0;
 }
