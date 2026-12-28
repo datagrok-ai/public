@@ -18,7 +18,8 @@ const RIBBON_ATTR = 'data-spr-layout-ribbon';
 
 /** Marks an X100 long DF (and its paired wide DF) so post-import surfaces can find context.
  *  Writes:
- *    - long DF tags: `spr.format`, `spr.wideName`, `spr.cycleNumbers`
+ *    - long DF tags: `spr.format`, `spr.cycleNumbers`
+ *    - `spr.importId` on both DFs, which pairs them
  *    - long DF columns: `spr.role = sensorgram-meta` on Time/Response/Cycle/Concentration/Analyte
  *
  *  Layout-file provenance is intentionally written by `mergeLayoutMetadata` only -- this helper
@@ -29,7 +30,7 @@ export function markX100SensorgramDf(
   cycleNumbers: number[],
 ): void {
   longDf.tags[DF_TAG_NAMES.FORMAT] = SPR_FORMATS.X100;
-  longDf.tags[DF_TAG_NAMES.WIDE_NAME] = wideDf.name;
+  longDf.tags[DF_TAG_NAMES.IMPORT_ID] = wideDf.tags[DF_TAG_NAMES.IMPORT_ID] = DG.Utils.uuid4();
   longDf.tags[DF_TAG_NAMES.CYCLE_NUMBERS] = JSON.stringify(cycleNumbers);
 
   for (const name of Object.values(COLUMN_NAMES)) {
@@ -138,10 +139,12 @@ export async function applyLayoutToDataFrame(
   xlsxBytes: Uint8Array,
   layoutFileName: string,
 ): Promise<void> {
-  const wideName = longDf.tags[DF_TAG_NAMES.WIDE_NAME] ?? '';
-  const wideDf = wideName ? grok.shell.tableByName(wideName) : null;
+  const importId = longDf.tags[DF_TAG_NAMES.IMPORT_ID];
+  const wideDf = importId ?
+    grok.shell.tables.find((t) => t.id !== longDf.id && t.tags[DF_TAG_NAMES.IMPORT_ID] === importId) :
+    null;
   if (!wideDf)
-    throw new Error(`SPR: paired wide-format DataFrame "${wideName}" not found in shell.`);
+    throw new Error(`the wide table of "${longDf.name}" is not open. Open the file again to attach a layout.`);
 
   const cycleTag = longDf.tags[DF_TAG_NAMES.CYCLE_NUMBERS] ?? '';
   let cycleNumbers: number[];

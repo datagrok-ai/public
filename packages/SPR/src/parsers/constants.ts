@@ -18,8 +18,9 @@ export const TAG_NAMES = {
 export const DF_TAG_NAMES = {
   /** SPR format identifier; set to `SPR_FORMATS.X100` when the long DF needs/uses a layout XLSX. */
   FORMAT: 'spr.format',
-  /** Name of the sibling wide-format DataFrame, so post-hoc commands can find it via `grok.shell.tableByName`. */
-  WIDE_NAME: 'spr.wideName',
+  /** Id shared by the long and the wide DataFrame of one import. Not a name: the shell renames the tables of a
+   *  file opened twice, and the user can rename any. */
+  IMPORT_ID: 'spr.importId',
   /** JSON-encoded cycle numbers in emission order. Replays `cycleNumbers` for `mergeLayoutMetadata`. */
   CYCLE_NUMBERS: 'spr.cycleNumbers',
   /** Filename of the most recently merged layout XLSX, or `''` when none. */

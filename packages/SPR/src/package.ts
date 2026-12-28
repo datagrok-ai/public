@@ -136,7 +136,6 @@ export class SPRPackage {
     runInPlaceholder(view, 'X100', async () => {
       const content = await file.readAsString();
       const {longDf, wideDf, cycleNumbers} = parseX100Content(content);
-      wideDf.name = `${fileStem(file.name)} Wide`;
 
       // Mark before any merge attempt so the ribbon + context-panel widget render even when
       // the auto-discovery branch can't find an XLSX -- otherwise the "Attach layout..." UI

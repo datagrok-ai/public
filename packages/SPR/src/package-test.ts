@@ -11,6 +11,7 @@ import './tests/x100-parser-test';
 import './tests/t200-parser-test';
 import './tests/layout-reader-test';
 import './tests/kinetics-test';
+import './tests/layout-attach-test';
 export {tests};
 
 //name: test
