@@ -111,17 +111,22 @@ async function state(u: User, op: Operation): Promise<unknown> {
   return u.states.get(op.name);
 }
 
-async function cleanupAll(u: User): Promise<void> {
-  for (const [name, s] of u.states) {
-    const op = operations.find((o) => o.name === name)!;
-    try {
-      const a = actor(u, op);
-      await runAs(a, async () => { await op.cleanup?.(a.ctx, s); });
-    }
-    catch (e) {
-      emit({type: 'cleanup_failed', user: u.index, op: name, error: errorText(e)});
-    }
+async function cleanup(u: User, name: string): Promise<void> {
+  if (!u.states.has(name)) return;
+  const s = u.states.get(name), op = operations.find((o) => o.name === name)!;
+  u.states.delete(name);
+  try {
+    const a = actor(u, op);
+    await runAs(a, async () => { await op.cleanup?.(a.ctx, s); });
   }
+  catch (e) {
+    emit({type: 'cleanup_failed', user: u.index, op: name, error: errorText(e)});
+  }
+}
+
+async function cleanupAll(u: User): Promise<void> {
+  for (const name of [...u.states.keys()])
+    await cleanup(u, name);
 }
 
 function findOps(names: string): Operation[] {
@@ -169,8 +174,9 @@ async function bench(u: User): Promise<void> {
       for (const leftover of leftovers)
         await leftover?.();
     });
+    // Its sockets and fixtures go before the next operation is timed.
+    await cleanup(u, op.name);
   }
-  await runAs(u, () => cleanupAll(u));
 }
 
 // ---------- load ----------
@@ -186,9 +192,11 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
   while (due < until) {
     const journey = pick(journeys, random);
     session++;
+    let ran = false;
     for (const step of journey.steps) {
       if (step.chance < 1 && random() >= step.chance)
         continue;
+      ran = true;
       const name = stepOp(step, random);
       const op = operations.find((o) => o.name === name)!;
       for (let r = 0; r < step.repeat; r++) {
@@ -225,6 +233,9 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         }
       }
     }
+    // A session whose every step was left out by chance still takes the user's time: the loop moves on.
+    if (!ran)
+      due += thinkMs(journey.think, random);
   }
 }
 

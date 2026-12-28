@@ -37,6 +37,8 @@ export interface Operation<S = any, B = any> {
   heavy?: boolean;
   /** Opens WebSockets (ctx.socket): the Node test runtime has none that sends the session cookie. */
   socket?: boolean;
+  /** Needs the stack grok-core perf builds: its users' passwords are their logins. */
+  perfStack?: boolean;
   /** Once per user before the first run; not timed. */
   setup?(ctx: PerfContext): Promise<S>;
   /** Before every call, not timed: what one call uses up, such as a table shared for the first time. A bench makes
@@ -80,10 +82,10 @@ export function makeTable(random: () => number, name: string, rows: number): _DG
   return df;
 }
 
+// The upload saves the table's info too: its id is the frame's from then on.
 async function uploadTable(df: _DG.DataFrame): Promise<_DG.TableInfo> {
-  const info = df.getTableInfo();
   await grok.dapi.tables.uploadDataFrame(df);
-  return await grok.dapi.tables.save(info);
+  return df.getTableInfo();
 }
 
 async function saveProject(ctx: PerfContext, df: _DG.DataFrame): Promise<_DG.Project> {
@@ -102,12 +104,17 @@ op({name: 'startup', description: 'The startup data in one request, both halves:
   async run(ctx) {
     const data = await ctx.api('GET', '/admin/startup_data');
     check(!!data && typeof data === 'object', 'no startup data');
+    return endSession(ctx, data);
   }});
 
 op({name: 'users.current', description: 'The current user',
   async run() { check(!!(await grok.dapi.users.current())?.id, 'no current user'); }});
 
 const bearer = (token: string): string => token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+
+/** Startup data with a token refresh starts a session and leaves the old one: the new one ends after the timing. */
+export const endSession = (ctx: PerfContext, data: any): Leftover =>
+  data?.token ? () => ctx.api('POST', '/users/logout', undefined, bearer(data.token)) : undefined;
 
 /** The user's developer key, which a CLI or an agent logs in with. */
 async function devKey(ctx: PerfContext): Promise<string> {
@@ -256,13 +263,19 @@ op<{info: _DG.TableInfo}>({name: 'permissions.check', description: 'May the user
   async run(_, s) { check(await grok.dapi.permissions.check(s.info, 'Edit'), 'the owner may not edit'); },
   async cleanup(_, s) { await grok.dapi.tables.delete(s.info); }});
 
-op<{info: _DG.TableInfo, group: _DG.Group}>({name: 'share', description: 'Share a table with All users to view',
-  async setup(ctx) { return {info: await uploadTable(makeTable(ctx.random, ctx.uid('perf_share'), 10)), group: await allUsers()}; },
-  async run(_, s) {
-    await grok.dapi.permissions.grant(s.info, s.group, false);
-    return () => grok.dapi.permissions.revoke(s.info, s.group);
+op<{group: _DG.Group}, _DG.TableInfo>({name: 'share', description: 'Share a table with All users to view, one shared before',
+  async setup() { return {group: await allUsers()}; },
+  // A table of its own each call, shared and unshared once: its project exists, and the grant is a new one.
+  async before(ctx, s) {
+    const info = await uploadTable(makeTable(ctx.random, ctx.uid('perf_share'), 10));
+    await grok.dapi.permissions.grant(info, s.group, false);
+    await grok.dapi.permissions.revoke(info, s.group);
+    return info;
   },
-  async cleanup(_, s) { await grok.dapi.tables.delete(s.info); }});
+  async run(_, s, info) {
+    await grok.dapi.permissions.grant(info, s.group, false);
+    return () => grok.dapi.tables.delete(info);
+  }});
 
 op<{group: _DG.Group}, _DG.TableInfo>({name: 'share.first',
   description: 'Share a table that is in no project yet: the server makes its project first, as for a table shared for the first time',
@@ -366,11 +379,14 @@ op({name: 'packages.publish', description: 'Publish a package of one small scrip
     });
     const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=true&rebuild=false`, body);
     check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
-    return async () => {
-      for (const p of await grok.dapi.packages.filter(`name = "${name}"`).list())
-        await grok.dapi.packages.delete(p);
-    };
+    return () => deletePackage(ctx, name);
   }});
+
+/** The package and its versions. grok.dapi.packages are the published versions: deleting those leaves the package. */
+async function deletePackage(ctx: PerfContext, name: string): Promise<void> {
+  for (const p of await ctx.api('GET', `/packages?text=${encodeURIComponent(`name = "${name}"`)}`) ?? [])
+    await ctx.api('DELETE', `/packages/${p.id}`);
+}
 
 /** A plugin of [funcs] annotated functions and [kb] KB of code, as `grok publish` uploads it. */
 function pluginZip(name: string, funcs: number, kb: number): Uint8Array {
@@ -391,11 +407,7 @@ op({name: 'packages.publish.release',
     const name = ctx.uid('perfrel').toLowerCase().replace(/[^a-z0-9]/g, '');
     const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=false&rebuild=false`, pluginZip(name, 50, 100));
     check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
-    return async () => {
-      for (const p of await grok.dapi.packages.filter(name).list())
-        if (p.name.toLowerCase() === name)
-          await grok.dapi.packages.delete(p);
-    };
+    return () => deletePackage(ctx, name);
   }});
 
 // ---------- a tab starting: startup.ts ----------

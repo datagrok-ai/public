@@ -64,7 +64,7 @@ ordinary tests, `benchmark` when timed.
 ```yaml
 # perf/journeys/analyst.yaml
 description: Opens a project, queries a database, uploads and saves data, shares a table
-weight: 3          # how many of the users play it, relative to the other journeys
+weight: 3          # how often a session is this journey, relative to the others (a long journey holds its users longer)
 think: 15          # seconds between steps, on average (exponential, capped at 4x)
 steps:
   - op: login.password

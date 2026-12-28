@@ -1,8 +1,7 @@
 // Every operation of the catalog as a test: once, as the user running the tests, with its checks, so `grok test`
 // and CI see an operation break. `grok-core perf bench` measures the same operations; there is no second list.
 import type * as _grok from 'datagrok-api/grok';
-import type * as _DG from 'datagrok-api/dg';
-declare let grok: typeof _grok, DG: typeof _DG;
+declare let grok: typeof _grok;
 
 import {category, test} from '@datagrok-libraries/test/src/test';
 import {PerfContext, operations} from './operations';
@@ -21,7 +20,9 @@ function context(): PerfContext {
     // The routes the JS API has no method for (startup_data), as the client calls them.
     api: async (method, path, body, auth) => {
       const bytes = body instanceof Uint8Array;
-      const r = await fetch(`${grok.dapi.root}${path}`, {method,
+      // credentials 'omit': a login or logout here must not set or clear the browser's own session cookie, which the
+      // tab's sockets use.
+      const r = await fetch(`${grok.dapi.root}${path}`, {method, credentials: 'omit',
         headers: {'Authorization': auth ?? grok.dapi.token, 'Content-Type': bytes ? 'application/octet-stream' : 'application/json'},
         body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
       if (!r.ok)
@@ -57,11 +58,13 @@ category('Perf: operations', () => {
       finally {
         await op.cleanup?.(ctx, state);
       }
-    }, {benchmark: true, timeout: op.heavy ? 600_000 : 120_000,
-      // Read when the test runs, after the runner has set benchmark mode.
+    // Not benchmark tests: the test's time includes its setup and cleanup. grok-core perf bench times the operations.
+    }, {timeout: 120_000,
       get skipReason() {
-        if (op.heavy && !DG.Test.isInBenchmark)
-          return 'heavy: runs in benchmark mode only';
+        if (op.heavy)
+          return 'heavy: grok-core perf bench runs it';
+        if (op.perfStack)
+          return 'logs in with the password grok-core perf gives its users: grok-core perf bench runs it';
         if (op.socket && typeof process !== 'undefined' && process.versions?.node)
           return 'the Node runtime has no WebSocket that sends the session cookie: grok-core perf bench runs it';
         return undefined;

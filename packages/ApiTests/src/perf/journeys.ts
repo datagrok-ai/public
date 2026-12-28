@@ -20,7 +20,8 @@ export interface Step {
 export interface Journey {
   name: string;
   description: string;
-  /** How many users play this journey, relative to the other journeys' weights. */
+  /** How often a session is this journey, relative to the other journeys' weights. Each session picks again, so a
+   * long journey holds more of the users at a time than its weight says. */
   weight: number;
   /** Seconds between steps, on average. */
   think: number;

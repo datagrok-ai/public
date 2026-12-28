@@ -4,11 +4,12 @@
 // autostart), PowerPack's welcome view (the home view), browse_panel*.dart and favorites.dart (the Browse tree).
 // What the client then runs in the browser (a package's init, its autostart) is not here: only what reaches the server.
 import type {Leftover, Operation, PerfContext} from './operations';
+import {endSession} from './operations';
 
 type Op = <S, B = undefined>(o: Omit<Operation<S, B>, 'source'>) => void;
 
 const bearer = (token: string): string => token.startsWith('Bearer ') ? token : `Bearer ${token}`;
-const b64 = (s: string): string => Buffer.from(s, 'utf8').toString('base64');
+const b64 = (s: string): string => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 
 /** What the startup data says about the packages, and the user. */
 interface Installed {
@@ -105,7 +106,8 @@ export function startupOperations(op: Op, check: (ok: boolean, what: string) => 
     ctx.api('GET', '/entities/stats?namespace=&linkedToProject=false'),
     ctx.api('GET', `/packages?text=${encodeURIComponent('publishedVersions.isLocal = true')}&order=category`)]);
 
-  op<{login: string}>({name: 'login.password', description: 'Log in with a login and password from the login page, and log out after',
+  op<{login: string}>({name: 'login.password', perfStack: true,
+    description: 'Log in with a login and password from the login page, and log out after',
     async setup(ctx) { return {login: (await ctx.api('GET', '/users/current')).login}; },
     async run(ctx, s) {
       // The login page asks for its settings while the user types.
@@ -122,7 +124,7 @@ export function startupOperations(op: Op, check: (ok: boolean, what: string) => 
 
   op<{since: string}>({name: 'startup.returning', description: 'The startup data of a returning tab: the functions changed since its last visit, and a new token',
     async setup() { return {since: new Date().toISOString()}; },
-    async run(ctx, s) { await startupData(ctx, `lastTouched=${encodeURIComponent(s.since)}`); }});
+    async run(ctx, s) { return endSession(ctx, await startupData(ctx, `lastTouched=${encodeURIComponent(s.since)}`)); }});
 
   op<{sockets: WebSocket[]}>({name: 'startup.sockets', socket: true, description: 'The three sockets a tab opens and holds: connectors preflight, the log, events',
     async setup() { return {sockets: []}; },
@@ -149,15 +151,17 @@ export function startupOperations(op: Op, check: (ok: boolean, what: string) => 
     async run(ctx) { await restored(ctx); }});
 
   // The time a person waits: the startup data, then everything the started tab asks for at once.
-  async function tab(ctx: PerfContext, s: {sockets: WebSocket[]; groups?: string[]}, returning?: string): Promise<void> {
+  async function tab(ctx: PerfContext, s: {sockets: WebSocket[]; groups?: string[]}, returning?: string): Promise<Leftover> {
     // A returning tab asks for the functions changed since its last visit, and gets a new token; its browser has the
     // package files (they are served immutable), so it downloads none.
     const data = await startupData(ctx, returning ? `lastTouched=${encodeURIComponent(returning)}` : 'refreshToken=false');
     const i = {...installed(data), groups: s.groups ?? []};
-    const [sockets] = await Promise.all([Promise.all(TAB_SOCKETS.map((p) => listen(ctx, p))),
-      returning ? null : packageFiles(ctx, i), home(ctx, i), browse(ctx, i)]);
     s.sockets.forEach((x) => x.close());
-    s.sockets = sockets;
+    // Each socket is the state's as soon as it opens: a request of the tab that fails leaves none open.
+    s.sockets = [];
+    const opened = TAB_SOCKETS.map((p) => listen(ctx, p).then((x) => { s.sockets.push(x); return x; }));
+    await Promise.all([Promise.all(opened), returning ? null : packageFiles(ctx, i), home(ctx, i), browse(ctx, i)]);
+    return endSession(ctx, data);
   }
 
   const tabSetup = async (ctx: PerfContext) =>
@@ -167,13 +171,13 @@ export function startupOperations(op: Op, check: (ok: boolean, what: string) => 
     description: 'A tab from the login to idle with nothing cached (a first visit, or after a release): the startup data, ' +
       'then the sockets, package files, home view and Browse tree at once',
     setup: tabSetup,
-    async run(ctx, s): Promise<Leftover> { await tab(ctx, s); },
+    async run(ctx, s): Promise<Leftover> { return tab(ctx, s); },
     async cleanup(_, s) { s.sockets.forEach((x) => x.close()); }});
 
   op<{sockets: WebSocket[]; since: string; groups: string[]}>({name: 'startup.tab.returning', socket: true,
     description: 'A returning tab to idle: the functions changed since its last visit and a new token, then the sockets, ' +
       'home view and Browse tree at once; the browser has the package files',
     setup: tabSetup,
-    async run(ctx, s): Promise<Leftover> { await tab(ctx, s, s.since); },
+    async run(ctx, s): Promise<Leftover> { return tab(ctx, s, s.since); },
     async cleanup(_, s) { s.sockets.forEach((x) => x.close()); }});
 }
