@@ -1036,9 +1036,15 @@ export interface IDensityPlotSettings {
 export interface IFiltersSettings {
   active: boolean;
 
+  /** Show the number of the filtered rows next to each category. */
   showFilterCountsIndication: boolean;
 
+  /** Show the share of the filtered rows in each category as a bar behind its name. */
   showFilterIndication: boolean;
+
+  /** Numerical column whose distribution over the filtered rows is shown next to each category, on one scale. */
+  distribution: string;
+  distributionColumnName: string;
 
   /** Indicate the proportion of the selected rows inside each category. */
   showSelectionIndication: boolean;
@@ -1051,13 +1057,17 @@ export interface IFiltersSettings {
 
   showSearchBox: boolean;
 
+  /** Put the name, the min / max inputs and the histogram of a numerical filter in one row.
+   * Auto does it when the panel is wide enough for the column names and the histograms. */
+  compactLayout: keyof typeof VisibilityMode;
+
   /** shows the current mouse over row in the table using grey vertical bar in corresponding row */
   showMouseOverRow: boolean;
 
   /** shows the current row in the table using green vertical bar in corresponding row */
   showCurrentRow: boolean;
 
-  /** shouws the mouse over group porportion in the filter (similar to how selection proportion is shown). */
+  /** Show the share of the rows the mouse is over in another viewer as a bar in each category. */
   showMouseOverGroupRow: boolean;
 
   /** Show a filter that represents all boolean columns in the table. */
