@@ -3145,6 +3145,28 @@ importers:
         specifier: 'catalog:'
         version: 6.6.7
 
+  packages/SPR:
+    dependencies:
+      '@datagrok-libraries/statistics':
+        specifier: workspace:^
+        version: link:../../libraries/statistics
+      '@datagrok-libraries/test':
+        specifier: workspace:^
+        version: link:../../libraries/test
+      '@datagrok-libraries/u2':
+        specifier: workspace:^
+        version: link:../../libraries/u2
+      datagrok-api:
+        specifier: workspace:^
+        version: link:../../js-api
+    devDependencies:
+      '@datagrok-libraries/bdd':
+        specifier: workspace:^
+        version: link:../../libraries/bdd
+      '@playwright/test':
+        specifier: ^1.48.0
+        version: 1.63.0
+
   packages/SQLite:
     dependencies:
       '@datagrok-libraries/test':

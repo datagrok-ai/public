@@ -1,0 +1,244 @@
+{
+  "fast-koff": {
+    "isolates": "Pitfall 1 (param scaling) + Pitfall 5 (mixing transient)",
+    "assertionClass": "plausibility-only",
+    "analyte": "analyte-A",
+    "t_window": 360,
+    "tStart": 0,
+    "tEnd": 360,
+    "tStep": 1,
+    "noiseSigma": 0.5,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 0,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 1000000,
+        "k_off": 0.1,
+        "R_max": 120,
+        "c_M": 0.000001,
+        "t_diss": 60,
+        "baseline": 10,
+        "S": 66,
+        "occupancy": 0.9090909090909091,
+        "assocSnr": 218.1818181818182,
+        "kobsStep": 1.1,
+        "koffTwindow": 30
+      }
+    ]
+  },
+  "slow-koff": {
+    "isolates": "Pitfall 3 (slow-dissociation tail)",
+    "assertionClass": "plausibility-only",
+    "analyte": "analyte-B",
+    "t_window": 6060,
+    "tStart": 0,
+    "tEnd": 6060,
+    "tStep": 10,
+    "noiseSigma": 0.4,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 0,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 500000,
+        "k_off": 0.0001,
+        "R_max": 90,
+        "c_M": 2e-8,
+        "t_diss": 60,
+        "baseline": 5,
+        "S": 0.606,
+        "occupancy": 0.9900990099009902,
+        "assocSnr": 222.7722772277228,
+        "kobsStep": 0.10099999999999999,
+        "koffTwindow": 0.6
+      }
+    ]
+  },
+  "plateau-only": {
+    "isolates": "Pitfall 4 (k_on unidentifiable — c_M >> K_D)",
+    "assertionClass": "plausibility-only",
+    "analyte": "analyte-C",
+    "t_window": 360,
+    "tStart": 0,
+    "tEnd": 360,
+    "tStep": 1,
+    "noiseSigma": 0.5,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 0,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 10000000,
+        "k_off": 0.05,
+        "R_max": 150,
+        "c_M": 5e-7,
+        "t_diss": 300,
+        "baseline": 8,
+        "S": 1515,
+        "occupancy": 0.9900990099009901,
+        "assocSnr": 297.029702970297,
+        "kobsStep": 5.05,
+        "koffTwindow": 3
+      }
+    ]
+  },
+  "baseline-drift": {
+    "isolates": "Pitfall 2 (linear drift absorbed into k_off)",
+    "assertionClass": "drift-strict",
+    "analyte": "analyte-D",
+    "t_window": 375,
+    "tStart": 0,
+    "tEnd": 375,
+    "tStep": 1,
+    "noiseSigma": 0.4,
+    "driftRuPerMin": 0.5,
+    "preInjectionPoints": 15,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 1000000,
+        "k_off": 0.02,
+        "R_max": 110,
+        "c_M": 2e-7,
+        "t_diss": 60,
+        "baseline": 12,
+        "S": 13.2,
+        "occupancy": 0.9090909090909092,
+        "assocSnr": 250.00000000000003,
+        "kobsStep": 0.21999999999999997,
+        "koffTwindow": 6.3
+      }
+    ]
+  },
+  "mixed": {
+    "isolates": "Pitfalls 3 + 4 + 6 interaction (multi-cycle)",
+    "assertionClass": "plausibility-only",
+    "analyte": "analyte-E",
+    "t_window": 360,
+    "tStart": 0,
+    "tEnd": 360,
+    "tStep": 1,
+    "noiseSigma": 0.5,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 0,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 1000000,
+        "k_off": 0.02,
+        "R_max": 0,
+        "c_M": 0,
+        "t_diss": 60,
+        "baseline": 7
+      },
+      {
+        "cycle": 2,
+        "k_on": 1000000,
+        "k_off": 0.02,
+        "R_max": 0,
+        "c_M": 0,
+        "t_diss": 60,
+        "baseline": 7
+      },
+      {
+        "cycle": 3,
+        "k_on": 1000000,
+        "k_off": 0.1,
+        "R_max": 100,
+        "c_M": 0.000001,
+        "t_diss": 60,
+        "baseline": 7,
+        "S": 66,
+        "occupancy": 0.9090909090909091,
+        "assocSnr": 181.8181818181818,
+        "kobsStep": 1.1,
+        "koffTwindow": 30
+      },
+      {
+        "cycle": 4,
+        "k_on": 500000,
+        "k_off": 0.0001,
+        "R_max": 95,
+        "c_M": 1e-8,
+        "t_diss": 60,
+        "baseline": 7,
+        "S": 0.30600000000000005,
+        "occupancy": 0.9803921568627451,
+        "assocSnr": 186.27450980392157,
+        "kobsStep": 0.0051,
+        "koffTwindow": 0.030000000000000002
+      },
+      {
+        "cycle": 5,
+        "k_on": 10000000,
+        "k_off": 0.05,
+        "R_max": 140,
+        "c_M": 5e-7,
+        "t_diss": 60,
+        "baseline": 7,
+        "S": 303,
+        "occupancy": 0.9900990099009901,
+        "assocSnr": 277.2277227722772,
+        "kobsStep": 5.05,
+        "koffTwindow": 15
+      }
+    ]
+  },
+  "nan-midrun": {
+    "isolates": "Pitfall 16 (recording dropout — contiguous NaN block mid-cycle)",
+    "assertionClass": "degenerate-gate",
+    "analyte": "analyte-F",
+    "t_window": 360,
+    "tStart": 0,
+    "tEnd": 360,
+    "tStep": 1,
+    "noiseSigma": 0.5,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 0,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 1000000,
+        "k_off": 0.05,
+        "R_max": 100,
+        "c_M": 1e-8,
+        "t_diss": 60,
+        "baseline": 9,
+        "S": 3.6,
+        "occupancy": 0.16666666666666666,
+        "assocSnr": 33.33333333333333,
+        "kobsStep": 0.060000000000000005,
+        "koffTwindow": 15
+      }
+    ]
+  },
+  "clean-1to1": {
+    "isolates": "RD-04 engineered in-band strict-roundtrip proof (NOT a pitfall)",
+    "assertionClass": "strict-roundtrip",
+    "analyte": "analyte-G",
+    "t_window": 390,
+    "tStart": 0,
+    "tEnd": 390,
+    "tStep": 1,
+    "noiseSigma": 0.4,
+    "driftRuPerMin": 0,
+    "preInjectionPoints": 15,
+    "cycles": [
+      {
+        "cycle": 1,
+        "k_on": 100000,
+        "k_off": 0.01,
+        "R_max": 100,
+        "c_M": 3e-7,
+        "t_diss": 90,
+        "baseline": 10,
+        "S": 3.6,
+        "occupancy": 0.75,
+        "assocSnr": 187.5,
+        "kobsStep": 0.04,
+        "koffTwindow": 3
+      }
+    ]
+  }
+}
