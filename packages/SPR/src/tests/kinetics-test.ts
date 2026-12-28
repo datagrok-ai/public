@@ -426,6 +426,27 @@ category('SPR: Kinetics', () => {
     expect(first.id !== second.id, true);
   });
 
+  test('Sensorgram plot: colored by cycle only when no cycle has a concentration', async () => {
+    const coloring = (missing: number[]) => {
+      const df = longDf(langmuirCycles({ka: 2e5, kd: 2e-3, rmax: 80, conc: [25e-9, 50e-9, 100e-9], tAssoc: 180,
+        tDiss: 600, noise: 0.1}), 'M');
+      for (let i = 0; i < df.rowCount; i++) {
+        if (missing.includes(df.get('Cycle', i)))
+          df.col('Concentration')!.set(i, null);
+      }
+      const tv = grok.shell.addTableView(df);
+      try {
+        attachSensorgram(tv);
+        const plot = [...tv.viewers].find((v) => v.type === DG.VIEWER.SCATTER_PLOT)!;
+        return `${plot.props.get('colorColumnName')}, ${plot.props.get('colorAxisType')}`;
+      } finally {
+        tv.close();
+      }
+    };
+    expect(coloring([2, 3, 4]), 'Cycle, linear');
+    expect(coloring([2]), 'Concentration, logarithmic');
+  });
+
   test('Sensorgram plot: with a blank in the run no concentration is drawn in white', async () => {
     const df = longDf(langmuirCycles({ka: 2e5, kd: 2e-3, rmax: 80, conc: [0, 25e-9, 50e-9, 100e-9], tAssoc: 180,
       tDiss: 600, noise: 0.1}), 'M');

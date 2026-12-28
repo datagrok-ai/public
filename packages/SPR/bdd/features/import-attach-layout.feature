@@ -24,8 +24,6 @@ Feature: Attach a layout to a Biacore X100 export
     And the SPR import should have warned "kinetics not fitted"
     And the open table views should be exactly "FC2-1_MCK Sensorgram, FC2-1_MCK Wide"
 
-  # attachSensorgram looks for NaN in the empty column, whose missing values are the platform's null number
-  @known-failure:30
   Scenario: Without concentrations the sensorgram is colored by cycle
     Then the sensorgram should be colored by "Cycle" on a linear scale
 
@@ -40,6 +38,7 @@ Feature: Attach a layout to a Biacore X100 export
     When user uploads "../files/demo-data/biacore-x100/MCK_layout.xlsx" through "Attach layout..." button in layout ribbon
     Then layout ribbon should contain the text "Layout: MCK_layout.xlsx — 3 analytes, 26/27 cycles"
     And "SPR Layout" pane in context panel should contain the text "Layout: MCK_layout.xlsx — 3 analytes, 26/27 cycles"
+    And the sensorgram should be colored by "Concentration" on a linear scale
     And kinetics state should contain the text "the layout changed, re-fit needed"
     And Fit Kinetics button should have the text "Re-fit"
     When user clicks on Fit Kinetics button

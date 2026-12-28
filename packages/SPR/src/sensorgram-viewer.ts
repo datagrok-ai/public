@@ -11,10 +11,10 @@ const MISSING_VALUE_COLOR = 0xFF808080;
 export const SENSORGRAM_COLOR_SCHEME = [0xFFA6C8E4, 0xFF4A90C8, 0xFF08306B];
 
 /** Attaches a concentration-colored sensorgram scatter plot to a TableView.
- *  Falls back to coloring by Cycle when Concentration data is unavailable,
- *  partially populated, or all non-positive. Log color scaling is used only
- *  when every concentration is strictly positive -- a zero baseline (control
- *  well) or a Cycle fallback can't be represented on log. */
+ *  Falls back to coloring by Cycle when no cycle has a concentration; the points of
+ *  a cycle without one are gray. Log color scaling is used only when every known
+ *  concentration is strictly positive -- a zero baseline (control well) or a Cycle
+ *  fallback can't be represented on log. */
 export function attachSensorgram(tv: DG.TableView): void {
   const concCol = tv.dataFrame.col(COLUMN_NAMES.CONCENTRATION);
   const {colorBy, useLogScale} = pickColorStrategy(concCol);
@@ -48,31 +48,27 @@ export function reapplySensorgramColors(longDf: DG.DataFrame): void {
   }
 }
 
-/** Decides what column to color the sensorgram by.
+/** Decides what column to color the sensorgram by: Concentration when any cycle has one, else Cycle.
  *
- *  We walk the raw Float32 buffer instead of consulting `col.stats` because
- *  `stats.min`/`stats.max` return null and `stats.missingValueCount` returns 0
- *  for columns that were allocated empty and then filled by `mergeLayoutMetadata`
- *  -- the platform doesn't recompute stats on direct `col.set(...)` writes.
+ *  We walk the values instead of consulting `col.stats`, which the platform doesn't recompute on the
+ *  direct `col.set(...)` writes of `mergeLayoutMetadata`. A missing value is the platform's null number,
+ *  a tiny positive one in the raw buffer, so only `isNone` tells it from a concentration.
  *
- *  Any NaN cell forces the Cycle fallback: the scatter plot's color axis
- *  crashes with `NaN.toInt()` on missing color values even when
- *  `missingValueColor` is set, and a partial crash silently drops every
- *  downstream view that the same `openSensorgramViews` call wanted to open. */
+ *  A NaN cell forces the Cycle fallback: the scatter plot's color axis crashes on it with `NaN.toInt()`
+ *  even when `missingValueColor` is set, and drops every view `openSensorgramViews` opens after it. */
 function pickColorStrategy(
   concCol: DG.Column | null,
 ): {colorBy: string; useLogScale: boolean} {
+  const byCycle = {colorBy: COLUMN_NAMES.CYCLE, useLogScale: false};
   if (concCol === null)
-    return {colorBy: COLUMN_NAMES.CYCLE, useLogScale: false};
+    return byCycle;
   const raw = concCol.getRawData();
   let min = Infinity;
-  for (let i = 0; i < raw.length; i++) {
-    const v = raw[i];
-    if (isNaN(v))
-      return {colorBy: COLUMN_NAMES.CYCLE, useLogScale: false};
-    if (v < min) min = v;
+  for (let i = 0; i < concCol.length; i++) {
+    if (isNaN(raw[i]))
+      return byCycle;
+    if (raw[i] < min && !concCol.isNone(i))
+      min = raw[i];
   }
-  if (min === Infinity)
-    return {colorBy: COLUMN_NAMES.CYCLE, useLogScale: false};
-  return {colorBy: COLUMN_NAMES.CONCENTRATION, useLogScale: min > 0};
+  return min === Infinity ? byCycle : {colorBy: COLUMN_NAMES.CONCENTRATION, useLogScale: min > 0};
 }

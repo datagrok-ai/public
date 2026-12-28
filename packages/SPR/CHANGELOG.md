@@ -18,6 +18,7 @@
 - Fixed: closing a sensorgram while it was fitting also cancelled the fits of the other open sensorgrams.
 - Fixed: `SPR:fitKinetics` with an injection start and end kept the detected injection steps and data end; the data end is now found for the given injection, and a single-cycle run, which one pair cannot describe, is refused.
 - Fixed: `SPR:refitKinetics` was not registered, and failed on any table but a sensorgram. It now also re-fits from a Kinetics or Cycles table, and warns on other tables.
+- Fixed: an X100 run opened without its layout drew every cycle in the same gray; it is colored by cycle until a layout gives the concentrations.
 - The Biacore X100 demo runs are synthetic (`files/demo-data/biacore-x100/generate.py`).
 - `CREDITS.md`: the pyKinGenie licence notice and the source of the Biacore T200 demo data.
 - `SPR:fitKinetics` returns the per-analyte table for a sensorgram long table; BDD features under `bdd/`.
