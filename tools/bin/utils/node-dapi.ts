@@ -138,7 +138,7 @@ export class NodeApiClient {
     if (!json)
       throw new Error(`Login failed at ${baseUrl} (HTTP ${res.status}): not a Datagrok API URL — it should end with /api`);
     if (!json.token)
-      throw new Error(`Login failed at ${baseUrl}: ${json.message ?? 'check your developer key'}`);
+      throw new Error(`Login failed at ${baseUrl}: ${errorMessage(json) ?? 'check your developer key'}`);
     return new NodeApiClient(baseUrl, json.token, devKey);
   }
 
@@ -253,7 +253,7 @@ export class NodeApiClient {
 
 /** The server's generic message; the reason is then in `innerMessage` (`ApiError.userMessage` in core). */
 const GENERIC_ERROR = 'Operation caused an exception';
-const errorMessage = (body: any): string | undefined =>
+export const errorMessage = (body: any): string | undefined =>
   body?.message === GENERIC_ERROR && body.innerMessage ? body.innerMessage : body?.message;
 
 // Read as text first to avoid "Body has already been read" when JSON.parse fails
