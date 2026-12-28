@@ -25,8 +25,9 @@ function context(): PerfContext {
       const r = await fetch(`${grok.dapi.root}${path}`, {method, credentials: 'omit',
         headers: {'Authorization': auth ?? grok.dapi.token, 'Content-Type': bytes ? 'application/octet-stream' : 'application/json'},
         body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
+      // The server's answer goes with the status: a test shows the message alone.
       if (!r.ok)
-        throw new Error(`${method} ${path}: HTTP ${r.status}`);
+        throw new Error(`${method} ${path}: HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 1000)}`);
       // The server sends JSON as octet-stream too (startup_data): what parses is JSON, the rest of octet-stream bytes (d42).
       const buf = new Uint8Array(await r.arrayBuffer()), text = new TextDecoder().decode(buf);
       try {

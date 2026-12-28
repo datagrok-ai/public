@@ -66,8 +66,10 @@ async function makeUser(index: number, token: string): Promise<User> {
     const r = await fetch(`${args.apiUrl}${path}`, {method,
       headers: {'Authorization': auth ?? token, 'Content-Type': bytes ? 'application/octet-stream' : 'application/json'},
       body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
-    if (!r.ok)
-      throw new Error(`${method} ${path}: HTTP ${r.status}`);
+    if (!r.ok) {
+      const answer = await r.text().catch((e) => `(the answer could not be read: ${e})`);
+      throw httpError(`${method} ${path}: HTTP ${r.status}`, answer);
+    }
     // The server sends JSON as octet-stream too (startup_data): what parses is JSON, the rest of octet-stream bytes (d42).
     const buf = new Uint8Array(await r.arrayBuffer()), text = new TextDecoder().decode(buf);
     try {
@@ -95,7 +97,53 @@ function tokens(): string[] {
   return all.slice(from, to + 1);
 }
 
-const errorText = (e: unknown): string => String((e as any)?.message ?? e).slice(0, 300);
+/** What an event keeps of a failed call's answer. */
+const BODY_MAX = 2048;
+/** What an event keeps of a failure's detail, the answer included. */
+const DETAIL_MAX = 8192;
+
+/** An HTTP failure: the message is the request and its status, [detail] the server's answer. */
+function httpError(message: string, body: string): Error {
+  const detail = body.length > BODY_MAX ? `${body.slice(0, BODY_MAX)}... (${body.length} characters)` : body;
+  return Object.assign(new Error(message), {detail});
+}
+
+/** A failure in one short line: the `error` of an event. */
+const errorText = (e: unknown): string =>
+  String((e as any)?.message ?? e).replace(/\s+/g, ' ').trim().slice(0, 300);
+
+/** The rest of a failure, for the `detail` of an event: the server's answer to a failed request, and the error's own
+ * text, stack and fields (the JS API's errors carry the server's message and the Dart stack in them). */
+function errorDetail(e: unknown): string | undefined {
+  const parts: string[] = [];
+  const x = e as any;
+  if (typeof x?.detail === 'string' && x.detail)
+    parts.push(`the server answered: ${x.detail}`);
+  const text = x instanceof Error ? x.stack ?? `${x.name}: ${x.message}` : typeof x === 'string' ? x : json(x);
+  if (text)
+    parts.push(text);
+  if (x && typeof x === 'object') {
+    const own = Object.fromEntries(Object.entries(x).filter(([k]) => !['detail', 'message', 'stack'].includes(k)));
+    if (Object.keys(own).length)
+      parts.push(json(own));
+  }
+  const detail = parts.join('\n').slice(0, DETAIL_MAX);
+  return detail && detail !== errorText(e) ? detail : undefined;
+}
+
+function json(x: unknown): string {
+  try {
+    return JSON.stringify(x) ?? String(x);
+  } catch {
+    return String(x);
+  }
+}
+
+/** The fields of an event for a failure: `error`, one short line, and `detail` when there is more. */
+function failure(e: unknown, prefix = ''): {error: string; detail?: string} {
+  const detail = errorDetail(e);
+  return {error: prefix + errorText(e), ...(detail ? {detail} : {})};
+}
 
 let admin: User | undefined;
 
@@ -122,7 +170,7 @@ async function cleanup(u: User, name: string): Promise<void> {
     await runAs(a, async () => { await op.cleanup?.(a.ctx, s); });
   }
   catch (e) {
-    emit({type: 'cleanup_failed', user: u.index, op: name, error: errorText(e)});
+    emit({type: 'cleanup_failed', user: u.index, op: name, ...failure(e)});
   }
 }
 
@@ -153,7 +201,7 @@ async function bench(u: User): Promise<void> {
           await leftover?.();
         }
         catch (e) {
-          emit({type: 'warmup_failed', op: op.name, i, error: errorText(e)});
+          emit({type: 'warmup_failed', op: op.name, i, ...failure(e)});
         }
       }
       // Nothing but the timed calls reaches the server between the two: the leftovers go after the window.
@@ -166,10 +214,12 @@ async function bench(u: User): Promise<void> {
         const start = performance.now(), at = Date.now();
         try {
           leftovers.push(await op.run(ctx, s, fresh[i]));
-          emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: true});
+          emit({type: 'sample', op: op.name, i, at, end: Date.now(), ms: performance.now() - start, ok: true});
         }
         catch (e) {
-          emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: false, error: errorText(e)});
+          // The time before the failure's detail is made.
+          const ms = performance.now() - start;
+          emit({type: 'sample', op: op.name, i, at, end: Date.now(), ms, ok: false, ...failure(e)});
         }
       }
       await handshake({type: 'window', phase: 'end', op: op.name});
@@ -207,12 +257,12 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         if (due >= until)
           return;
         const s = u.states.get(op.name);
-        let fresh: unknown, error: string | undefined;
+        let fresh: unknown, failed: {error: string; detail?: string} | undefined;
         try {
           fresh = await runAs(actor(u, op), async () => await op.before?.(actor(u, op).ctx, s));
         }
         catch (e) {
-          error = `before the call: ${errorText(e)}`;
+          failed = failure(e, 'before the call: ');
         }
         // No think time: the step starts when it is ready, after the one before and its own preparation.
         if (!think)
@@ -220,22 +270,23 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         await sleep(due - Date.now());
         const started = Date.now(), t0 = performance.now();
         let leftover: Leftover = undefined, ms = 0;
-        if (!error)
+        if (!failed)
           try {
             leftover = await runAs(actor(u, op), () => op.run(actor(u, op).ctx, s, fresh));
           }
           catch (e) {
-            error = errorText(e);
+            failed = failure(e);
           }
         ms = performance.now() - t0;
+        // at and end: the wall clock when the call started and ended, to match the server's log to the step.
         emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
-          ms, ok: !error, ...(error ? {error} : {})});
+          at: started, end: Date.now(), ms, ok: !failed, ...failed});
         // Removing what the step made is not part of it, but it keeps the user's next step waiting, as a real user's would.
         try {
           await runAs(actor(u, op), async () => { await leftover?.(); });
         }
         catch (e) {
-          emit({type: 'cleanup_failed', user: u.index, op: op.name, error: errorText(e)});
+          emit({type: 'cleanup_failed', user: u.index, op: op.name, ...failure(e)});
         }
       }
     }
@@ -259,13 +310,14 @@ async function load(users: User[]): Promise<void> {
       ready.push(u);
     }
     catch (e) {
-      emit({type: 'user_failed', user: u.index, error: `setup: ${errorText(e)}`});
+      emit({type: 'user_failed', user: u.index, ...failure(e, 'setup: ')});
     }
   }));
   await handshake({type: 'window', phase: 'start'});
   const until = Date.now() + args.duration * 1000;
   emit({type: 'load', phase: 'start', users: ready.map((u) => u.index), journeys: journeys.map((j) => j.name), until});
-  await Promise.all(ready.map((u) => play(u, journeys, until).catch((e) => emit({type: 'user_failed', user: u.index, error: errorText(e)}))));
+  await Promise.all(ready.map((u) => play(u, journeys, until)
+    .catch((e) => emit({type: 'user_failed', user: u.index, ...failure(e)}))));
   emit({type: 'load', phase: 'end'});
   await handshake({type: 'window', phase: 'end'});
   await Promise.all(users.map((u) => runAs(u, () => cleanupAll(u))));
@@ -315,7 +367,7 @@ async function main(): Promise<void> {
 }
 
 main().then(() => closeEvents().then(() => process.exit(0)), (e) => {
-  emit({type: 'fatal', error: errorText(e)});
+  emit({type: 'fatal', ...failure(e)});
   console.error(e);
   closeEvents().then(() => process.exit(2));
 });
