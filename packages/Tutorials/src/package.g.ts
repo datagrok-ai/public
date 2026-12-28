@@ -196,9 +196,27 @@ export async function calendarDemo() : Promise<void> {
 
 //name: gridDemo
 //description: A grid table contains a set of data that is structured in rows and columns. It allows the user to scroll in both directions and can handle large numbers of items and columns.
-//meta.demoPath: Visualization | Input and Edit | Grid
+//meta.demoPath: Visualization | Grid | Grid
 export async function _gridDemo() : Promise<void> {
   await PackageFunctions._gridDemo();
+}
+
+//description: A row per group, with viewers of the group's own rows in its cells. The viewers read a linked table; the table below shows the rows of the current group.
+//meta.demoPath: Visualization | Grid | Summary Tables
+export async function summaryTablesDemo() : Promise<void> {
+  await PackageFunctions.summaryTablesDemo();
+}
+
+//description: Several columns of a row drawn as one small chart: a radar, bars, a sparkline, a pie chart or a form. Compare rows at a glance without reading every number.
+//meta.demoPath: Visualization | Grid | Row Summaries
+export async function rowSummariesDemo() : Promise<void> {
+  await PackageFunctions.rowSummariesDemo();
+}
+
+//description: Linear, conditional and categorical color coding of cells or their text, with columns gathered into groups under a common header.
+//meta.demoPath: Visualization | Grid | Color Coding
+export async function colorCodingDemo() : Promise<void> {
+  await PackageFunctions.colorCodingDemo();
 }
 
 //name: markupDemo

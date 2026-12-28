@@ -16,6 +16,7 @@ import {Track} from '@datagrok-libraries/tutorials/src/track';
 import {DemoView} from './demo-app/demo-app';
 import {northwindDemo} from './demo-app/northwind-demo';
 import {viewerDemo} from './demo-app/platform-viewers-demo';
+import {colorCodingDemo, rowSummariesDemo, summaryTablesDemo} from './demo-app/grid-demos';
 import {DemoAppWidget} from './demo-app/widget';
 import {bio} from './tracks/bio';
 import {DEMO_APP_HIERARCHY} from './demo-app/const';
@@ -422,13 +423,46 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     'meta': {
-      'demoPath': 'Visualization | Input and Edit | Grid',
+      'demoPath': 'Visualization | Grid | Grid',
     },
     'name': 'gridDemo',
     'description': 'A grid table contains a set of data that is structured in rows and columns. It allows the user to scroll in both directions and can handle large numbers of items and columns.',
   })
   static async _gridDemo() : Promise<void> {
     await viewerDemo(DG.VIEWER.GRID);
+  }
+
+
+  @grok.decorators.func({
+    'meta': {
+      'demoPath': 'Visualization | Grid | Summary Tables',
+    },
+    'description': 'A row per group, with viewers of the group\'s own rows in its cells. The viewers read a linked table; the table below shows the rows of the current group.',
+  })
+  static async summaryTablesDemo() : Promise<void> {
+    await summaryTablesDemo();
+  }
+
+
+  @grok.decorators.func({
+    'meta': {
+      'demoPath': 'Visualization | Grid | Row Summaries',
+    },
+    'description': 'Several columns of a row drawn as one small chart: a radar, bars, a sparkline, a pie chart or a form. Compare rows at a glance without reading every number.',
+  })
+  static async rowSummariesDemo() : Promise<void> {
+    await rowSummariesDemo();
+  }
+
+
+  @grok.decorators.func({
+    'meta': {
+      'demoPath': 'Visualization | Grid | Color Coding',
+    },
+    'description': 'Linear, conditional and categorical color coding of cells or their text, with columns gathered into groups under a common header.',
+  })
+  static async colorCodingDemo() : Promise<void> {
+    await colorCodingDemo();
   }
 
 

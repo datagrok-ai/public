@@ -185,11 +185,25 @@ export const DEMO_APP_HIERARCHY = {
 					]
 				},
 				{
-					name: 'Input and Edit',
+					name: 'Grid',
 					children: [
 						{
 							name: 'Grid',
 						},
+						{
+							name: 'Summary Tables',
+						},
+						{
+							name: 'Row Summaries',
+						},
+						{
+							name: 'Color Coding',
+						},
+					]
+				},
+				{
+					name: 'Input and Edit',
+					children: [
 						{
 							name: 'Form',
 						},
