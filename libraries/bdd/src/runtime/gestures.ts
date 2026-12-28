@@ -214,9 +214,21 @@ export async function openPropertyEditor(loc: Locator): Promise<void> {
   // a row the grid redrew keeps its old editor detached from view: only a shown one counts
   const editors = row.locator('input, select, textarea, [contenteditable="true"], .d4-column-selector').filter({visible: true});
   if (await editors.count() > 0)
-    return;
+    return formulaFieldLoaded(row);
   await row.locator('.property-grid-item-value').click();
   await expect(editors.first(), 'the editor of the property').toBeVisible();
+  await formulaFieldLoaded(row);
+}
+
+/** The Filter of a viewer shows a plain text field until PowerPack's formula field loads and takes its place: text typed
+ * before that goes to the plain one, which completes nothing. The field waits for the plain one to lose the focus. */
+async function formulaFieldLoaded(row: Locator): Promise<void> {
+  const plain = row.locator('.property-grid-ellipsis-editor:has(.property-grid-formula-editor-invalid) > input').filter({visible: true});
+  const replaced = () => plain.page().evaluate(() => (window as any).DG?.Func.find({tags: ['formulaInput']}).length > 0);
+  if (await plain.count() === 0 || !await replaced())
+    return;
+  await plain.first().evaluate((e) => (e as HTMLElement).blur()).catch(() => {});
+  await expect(plain, 'the plain field the Filter shows until its formula field loads').toHaveCount(0);
 }
 
 /** The editable control of an element: itself when it is one, otherwise its editor part. A viewer

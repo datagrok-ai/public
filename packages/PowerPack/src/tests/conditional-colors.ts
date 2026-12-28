@@ -82,6 +82,11 @@ category('Conditional colors', () => {
     view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
     expect(view.state.doc.toString(), '${age} > 7');
     expect(view.state.selection.main.head, view.state.doc.length);
+    view.dispatch({changes: {from: 0, to: view.state.doc.length}});
+    const cell = new DataTransfer();
+    cell.setData('text/plain', 'Asian\r\n');
+    view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {clipboardData: cell, bubbles: true, cancelable: true}));
+    expect(view.state.doc.toString(), 'Asian');
   });
 
   test('Enter leaves a rule as it is', async () => {
@@ -109,6 +114,14 @@ category('Conditional colors', () => {
     expect((await labels('star')).length, 0);
     expect((await labels('${race} == "Star')).length, 0);
     expect(await pick('${age} > 5 && Star', 'StartsWith'), '${age} > 5 && StartsWith()');
+  });
+
+  test('a literal is not completed, so Enter keeps it', async () => {
+    for (const literal of ['true', 'false', 'null'])
+      expect((await complete('${age} == ' + literal)) === null, true, literal);
+    const typing = (await complete('${age} == tru'))!;
+    expect((typing.validFor as Function)('trut'), true);
+    expect((typing.validFor as Function)('true'), false);
   });
 
   test('completes the bounds of a band', async () => {
@@ -182,5 +195,11 @@ category('Conditional colors', () => {
     expect((await labels('IN')).join(), 'in progress');
     expect((await labels('', 'race', true)).length, 3);
     expect((await labels('2', 'age')).length, 0);
+    const {ruleCompletion} = await import('../widgets/formula-completion');
+    const {CompletionContext} = await import('@codemirror/autocomplete');
+    const {EditorState} = await import('@codemirror/state');
+    const risk = DG.DataFrame.fromCsv('risk\nHigh risk\nHigh').col('risk')!;
+    const result = await ruleCompletion(risk)(new CompletionContext(EditorState.create({doc: 'High'}), 4, false));
+    expect(result!.options.map((o) => o.label).join(), 'High,High risk');
   });
 });

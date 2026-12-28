@@ -43,8 +43,9 @@ export class FormulaInput extends Input<string, FormulaInputOptions> {
         // before minimalSetup, whose keymap adds a line on these keys
         keymap.of([{key: 'Enter', run: () => true, shift: () => true}, {key: 'Mod-Enter', run: () => true}]),
         minimalSetup,
-        // a formula is one line: pasted ones are joined, and so is what gets in another way, such as a drop
-        EditorView.clipboardInputFilter.of(joinLines),
+        // a formula is one line: pasted ones are joined, and so is what gets in another way, such as a drop;
+        // a cell copied from Excel ends with a line break
+        EditorView.clipboardInputFilter.of((text) => joinLines(text.replace(/\s*\n\s*$/, ''))),
         EditorState.transactionFilter.of((tr) => tr.newDoc.lines === 1 ? tr :
           [{changes: {from: 0, to: tr.startState.doc.length, insert: joinLines(tr.newDoc.toString())}}]),
         EditorView.lineWrapping,

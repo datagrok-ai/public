@@ -147,6 +147,8 @@ export class Table {
       showCurrentCellOutline: false,
       showContextMenu: false,
       showEditRow: false,
+      // a double click on a formula goes to its field in the form
+      showReadOnlyNotifications: false,
     });
 
     grid.columns.setVisible(['title', 'formula', 'visible', BTN_CAPTION.REMOVE]);

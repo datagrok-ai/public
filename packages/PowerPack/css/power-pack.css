@@ -1833,6 +1833,9 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 div.power-pack-formula-input.power-pack-formula-input {
     height: auto;
     min-height: 22px;
+}
+
+div.power-pack-formula-input.power-pack-formula-input:not(.u2-invalid) {
     border-bottom: var(--dg-input-border);
 }
 
@@ -1866,7 +1869,7 @@ div.power-pack-formula-input.power-pack-formula-input {
     min-width: 0;
 }
 
-.power-pack-formula-input-widget div.power-pack-formula-input {
+.power-pack-formula-input-widget div.power-pack-formula-input.power-pack-formula-input {
     min-height: 16px;
     border-bottom: none;
 }

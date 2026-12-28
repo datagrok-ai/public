@@ -1,3 +1,4 @@
+import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {iconButton, Input, RecordsInput, Scope} from '@datagrok-libraries/u2';
 import type {InputOptions} from '@datagrok-libraries/u2';
@@ -22,6 +23,18 @@ class SwatchInput extends Input<string, InputOptions<string> & {bindPicker: (swa
     this.options.bindPicker(swatch);
     return swatch;
   }
+}
+
+function ruleHint(column: DG.Column): HTMLElement {
+  const examples = column.type === DG.COLUMN_TYPE.STRING ?
+    ['a value', 'starts with A', 'contains A', 'in (A, B)', 'regex ^A.+', '> 60'] :
+    ['40', '> 60', '10 - 20', 'in (1, 2)'];
+  return ui.divV([
+    ui.divText('The first matching rule gives the color. A rule is a pattern of the values:'),
+    ...examples.map((example) => ui.divText(example)),
+    ui.divText('or a formula over any columns:'),
+    ui.divText('${age} > 60 && ${sex} == "F"'),
+  ]);
 }
 
 export class ConditionalColorsWidget extends DG.Widget {
@@ -68,6 +81,7 @@ export class ConditionalColorsWidget extends DG.Widget {
       queueMicrotask(() => this.numberRows());
     });
     this.root.append(this.input.root);
+    ui.tooltip.bind(this.root.querySelector<HTMLElement>('.u2-records-header')!, () => ruleHint(column));
     this.own(() => owner.dispose());
   }
 

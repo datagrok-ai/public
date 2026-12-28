@@ -57,9 +57,15 @@ function completeColumn(context: CompletionContext, table: DG.DataFrame | null):
   };
 }
 
+// typed in full: with the list open, Enter would replace it with a function whose name has the same letters
+const LITERAL = /^(true|false|null)$/i;
+
 function completeWord(context: CompletionContext, options: Completion[]): CompletionResult | null {
   const word = context.matchBefore(/[A-Za-z_][\w:]*/);
-  return word || context.explicit ? {from: word?.from ?? context.pos, options, validFor: /^[\w:]*$/} : null;
+  if (word && !context.explicit && LITERAL.test(word.text))
+    return null;
+  return word || context.explicit ? {from: word?.from ?? context.pos, options,
+    validFor: (text) => /^[\w:]*$/.test(text) && !LITERAL.test(text)} : null;
 }
 
 function completeValue(context: CompletionContext, column: DG.Column,
@@ -72,6 +78,8 @@ function completeValue(context: CompletionContext, column: DG.Column,
     if (value && !isFormula(value) && value.toLowerCase().startsWith(typed) && values.push(value) === MAX_VALUES)
       break;
   }
+  // Enter takes the first one
+  values.sort((a, b) => Number(b.toLowerCase() === typed) - Number(a.toLowerCase() === typed));
   const to = context.state.doc.length;
   return {from: 0, to, filter: false, options: values.map((label) => ({label, type: 'text'}))};
 }
