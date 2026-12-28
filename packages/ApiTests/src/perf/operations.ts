@@ -5,6 +5,8 @@ import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
+import {zip} from './zip';
+
 export interface PerfContext {
   /** The number of the virtual user, from 0. */
   user: number;
@@ -12,14 +14,16 @@ export interface PerfContext {
   uid(prefix: string): string;
   /** Seeded: the same seed gives the same sequence. */
   random(): number;
-  /** A route the JS API has no method for, as this user. */
-  api(method: string, path: string, body?: unknown): Promise<any>;
+  /** A route the JS API has no method for, as this user: JSON, or bytes as they are; [auth] instead of the user's session. */
+  api(method: string, path: string, body?: unknown, auth?: string): Promise<any>;
+  /** A WebSocket to the server's [path] (`admin/events/stream`), as this user. */
+  socket(path: string): WebSocket;
 }
 
 /** What a run leaves behind, removed after the timing. */
 export type Leftover = (() => Promise<unknown>) | void;
 
-export interface Operation<S = any> {
+export interface Operation<S = any, B = any> {
   name: string;
   description: string;
   /** Packages the operation reads (published by `perf stress` and `perf bench`). */
@@ -30,8 +34,11 @@ export interface Operation<S = any> {
   heavy?: boolean;
   /** Once per user before the first run; not timed. */
   setup?(ctx: PerfContext): Promise<S>;
+  /** Before every call, not timed: what one call uses up, such as a table shared for the first time. A bench makes
+   * them all before its window; a journey in the user's think time. */
+  before?(ctx: PerfContext, state: S): Promise<B>;
   /** Timed. Throws when the server's answer is wrong, and leaves nothing behind but what it returns. */
-  run(ctx: PerfContext, state: S): Promise<Leftover>;
+  run(ctx: PerfContext, state: S, fresh: B): Promise<Leftover>;
   /** Once per user after the last run; not timed. */
   cleanup?(ctx: PerfContext, state: S): Promise<void>;
   /** file:line of the definition. */
@@ -40,7 +47,7 @@ export interface Operation<S = any> {
 
 export const operations: Operation[] = [];
 
-function op<S>(o: Omit<Operation<S>, 'source'>): void {
+function op<S, B = undefined>(o: Omit<Operation<S, B>, 'source'>): void {
   const line = new Error().stack?.split('\n')[2]?.match(/(src\/perf\/[^:)]+:\d+)/)?.[1] ?? 'src/perf/operations.ts';
   operations.push({...o, source: `packages/ApiTests/${line}`});
 }
@@ -94,6 +101,66 @@ op({name: 'startup', description: 'The data the client asks for when it starts: 
 op({name: 'users.current', description: 'The current user',
   async run() { check(!!(await grok.dapi.users.current())?.id, 'no current user'); }});
 
+const bearer = (token: string): string => token.startsWith('Bearer ') ? token : `Bearer ${token}`;
+
+/** The user's developer key, which a CLI or an agent logs in with. */
+async function devKey(ctx: PerfContext): Promise<string> {
+  // `current`, not the user's id: by id, the server refuses a user without the Edit user privilege their own key.
+  const key = await ctx.api('GET', '/users/current/dev_key');
+  check(typeof key === 'string' && key.length > 0, 'no developer key');
+  return key;
+}
+
+async function login(ctx: PerfContext, key: string): Promise<string> {
+  const r = await ctx.api('POST', '/users/login/dev', undefined, `Dev ${key}`);
+  check(r?.isSuccess === true && !!r.token, `the login failed: ${JSON.stringify(r).slice(0, 200)}`);
+  return bearer(r.token);
+}
+
+const logout = (ctx: PerfContext, token: string): Promise<unknown> => ctx.api('POST', '/users/logout', undefined, token);
+
+op<{key: string}>({name: 'login', description: 'Log in with a developer key, as a CLI or an agent does, and log out after',
+  async setup(ctx) { return {key: await devKey(ctx)}; },
+  async run(ctx, s) {
+    const token = await login(ctx, s.key);
+    return () => logout(ctx, token);
+  }});
+
+op<{token: string}>({name: 'session.refresh', description: 'Refresh a session\'s token, as an open client does before it expires',
+  // A session of its own: refreshing replaces the token, and the user's other calls use theirs.
+  async setup(ctx) { return {token: await login(ctx, await devKey(ctx))}; },
+  async run(ctx, s) {
+    const r = await ctx.api('POST', '/users/sessions/current/refresh', undefined, s.token);
+    check(r?.isSuccess === true && !!r.token, `the refresh failed: ${JSON.stringify(r).slice(0, 200)}`);
+    s.token = bearer(r.token);
+  },
+  async cleanup(ctx, s) { await logout(ctx, s.token); }});
+
+op<{socket?: WebSocket}>({name: 'events.connect',
+  description: 'An open tab connects its event socket again: the server closes it after 60 s, and the tab reconnects',
+  async setup() { return {}; },
+  async run(ctx, s) {
+    const socket = ctx.socket('admin/events/stream');
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('the server did not listen within 30 s')), 30_000);
+      socket.onmessage = (m) => {
+        if (m.data === 'LISTENING') {
+          clearTimeout(timer);
+          resolve();
+        }
+        else if (m.data === 'PING')
+          socket.send('PING REPLY');
+      };
+      socket.onerror = () => { clearTimeout(timer); reject(new Error('the socket failed')); };
+      socket.onclose = (e) => { clearTimeout(timer); reject(new Error(`the socket closed: ${e.code} ${e.reason}`)); };
+    });
+    // Held open, as a tab holds it, until the next reconnect or the cleanup.
+    socket.onclose = socket.onerror = null;
+    s.socket?.close();
+    s.socket = socket;
+  },
+  async cleanup(_, s) { s.socket?.close(); }});
+
 op({name: 'packages.list', description: 'The installed packages, as the client lists them at startup',
   async run() { check((await grok.dapi.packages.list()).length > 0, 'no packages'); }});
 
@@ -140,20 +207,26 @@ op<{info: _DG.TableInfo}>({name: 'tables.download', description: 'Download a tab
   async run(_, s) { check((await grok.dapi.tables.getTable(s.info.id)).rowCount === 100_000, 'wrong row count'); },
   async cleanup(_, s) { await grok.dapi.tables.delete(s.info); }});
 
+async function saveAndRemove(ctx: PerfContext, df: _DG.DataFrame): Promise<Leftover> {
+  df.name = ctx.uid('perf_project_table');
+  df.id = crypto.randomUUID();
+  const p = await saveProject(ctx, df);
+  check(!!p?.id, 'the project was not saved');
+  return async () => {
+    for (const child of p.children)
+      if (child instanceof DG.TableInfo)
+        await grok.dapi.tables.delete(child);
+    await grok.dapi.projects.delete(p);
+  };
+}
+
 op<{df: _DG.DataFrame}>({name: 'projects.save', description: 'Save a project with one table of 100,000 rows',
   async setup(ctx) { return {df: makeTable(ctx.random, 'perf_project_table', 100_000)}; },
-  async run(ctx, s) {
-    s.df.name = ctx.uid('perf_project_table');
-    s.df.id = crypto.randomUUID();
-    const p = await saveProject(ctx, s.df);
-    check(!!p?.id, 'the project was not saved');
-    return async () => {
-      for (const child of p.children)
-        if (child instanceof DG.TableInfo)
-          await grok.dapi.tables.delete(child);
-      await grok.dapi.projects.delete(p);
-    };
-  }});
+  run: (ctx, s) => saveAndRemove(ctx, s.df)});
+
+op<{df: _DG.DataFrame}>({name: 'projects.save.large', description: 'Save a project with one table of 1,000,000 rows', heavy: true,
+  async setup(ctx) { return {df: makeTable(ctx.random, 'perf_project_table', 1_000_000)}; },
+  run: (ctx, s) => saveAndRemove(ctx, s.df)});
 
 op<{project: _DG.Project}>({name: 'projects.open', description: 'Find a project and download its table of 100,000 rows',
   async setup(ctx) { return {project: await saveProject(ctx, makeTable(ctx.random, ctx.uid('perf_open'), 100_000))}; },
@@ -184,6 +257,15 @@ op<{info: _DG.TableInfo, group: _DG.Group}>({name: 'share', description: 'Share 
     return () => grok.dapi.permissions.revoke(s.info, s.group);
   },
   async cleanup(_, s) { await grok.dapi.tables.delete(s.info); }});
+
+op<{group: _DG.Group}, _DG.TableInfo>({name: 'share.first',
+  description: 'Share a table that is in no project yet: the server makes its project first, as for a table shared for the first time',
+  async setup() { return {group: await allUsers()}; },
+  before: (ctx) => uploadTable(makeTable(ctx.random, ctx.uid('perf_first'), 10)),
+  async run(_, s, info) {
+    await grok.dapi.permissions.grant(info, s.group, false);
+    return () => grok.dapi.tables.delete(info);
+  }});
 
 // ---------- files and settings ----------
 
@@ -268,3 +350,19 @@ op({name: 'groups.create', description: 'Create a group, then delete it', admin:
     check(!!group?.id, 'the group was not created');
     return () => grok.dapi.groups.delete(group);
   }});
+
+op({name: 'packages.publish', description: 'Publish a package of one small script as a debug version, then delete it', admin: true,
+  async run(ctx) {
+    const name = ctx.uid('perfpub').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const body = zip({
+      'package.json': JSON.stringify({name: `@datagrok/${name}`, friendlyName: name, version: '0.0.1', description: 'grok-core perf'}),
+      'dist/package.js': 'var perf = {};',
+    });
+    const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=true&rebuild=false`, body);
+    check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
+    return async () => {
+      for (const p of await grok.dapi.packages.filter(`name = "${name}"`).list())
+        await grok.dapi.packages.delete(p);
+    };
+  }});
+

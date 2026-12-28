@@ -903,6 +903,9 @@ importers:
       '@types/js-yaml':
         specifier: ^4.0.9
         version: 4.0.9
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.1
       '@types/wu':
         specifier: 'catalog:'
         version: 2.1.44
@@ -924,6 +927,9 @@ importers:
       tsx:
         specifier: ^4.20.6
         version: 4.23.13
+      ws:
+        specifier: ^8.18.2
+        version: 8.22.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     optionalDependencies:
       yargs:
         specifier: ^18.0.0

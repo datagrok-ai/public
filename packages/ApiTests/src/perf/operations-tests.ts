@@ -19,14 +19,23 @@ function context(): PerfContext {
   };
   return {user: 0, random, uid: (prefix) => `${prefix}_test_${Date.now()}_${++calls}`,
     // The routes the JS API has no method for (startup_data), as the client calls them.
-    api: async (method, path, body) => {
-      const r = await fetch(`${grok.dapi.root}${path}`, {method, headers: {'Authorization': grok.dapi.token, 'Content-Type': 'application/json'},
-        body: body === undefined ? undefined : JSON.stringify(body)});
+    api: async (method, path, body, auth) => {
+      const bytes = body instanceof Uint8Array;
+      const r = await fetch(`${grok.dapi.root}${path}`, {method,
+        headers: {'Authorization': auth ?? grok.dapi.token, 'Content-Type': bytes ? 'application/octet-stream' : 'application/json'},
+        body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
       if (!r.ok)
         throw new Error(`${method} ${path}: HTTP ${r.status}`);
       const text = await r.text();
-      return text ? JSON.parse(text) : null;
-    }};
+      try {
+        return text ? JSON.parse(text) : null;
+      }
+      catch (_) {
+        return text;
+      }
+    },
+    // The browser sends the session's cookie itself. Under Node, events.connect skips (see the test below).
+    socket: (path) => new WebSocket(`${grok.dapi.root.replace(/^http/, 'ws')}/${path}`)};
 }
 
 const installed = async (name: string): Promise<boolean> =>
@@ -41,7 +50,7 @@ category('Perf: operations', () => {
       const ctx = context();
       const state = op.setup ? await op.setup(ctx) : undefined;
       try {
-        const leftover = await op.run(ctx, state);
+        const leftover = await op.run(ctx, state, await op.before?.(ctx, state));
         await leftover?.();
       }
       finally {
@@ -49,6 +58,12 @@ category('Perf: operations', () => {
       }
     }, {benchmark: true, timeout: op.heavy ? 600_000 : 120_000,
       // Read when the test runs, after the runner has set benchmark mode.
-      get skipReason() { return op.heavy && !DG.Test.isInBenchmark ? 'heavy: runs in benchmark mode only' : undefined; }});
+      get skipReason() {
+        if (op.heavy && !DG.Test.isInBenchmark)
+          return 'heavy: runs in benchmark mode only';
+        if (op.name === 'events.connect' && typeof process !== 'undefined' && process.versions?.node)
+          return 'the Node runtime has no WebSocket that sends the session cookie: grok-core perf bench runs it';
+        return undefined;
+      }});
   }
 });

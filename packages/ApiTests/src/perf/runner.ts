@@ -5,6 +5,7 @@ import {readFileSync} from 'fs';
 import {createInterface} from 'readline';
 import {dirname, join} from 'path';
 import {fileURLToPath, pathToFileURL} from 'url';
+import NodeSocket from 'ws';
 import yargs from 'yargs';
 import {hideBin} from 'yargs/helpers';
 
@@ -57,17 +58,28 @@ const runAs = <R>(u: User, f: () => Promise<R>): Promise<R> => als.run({token: u
 let calls = 0;
 
 async function makeUser(index: number, token: string): Promise<User> {
-  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+  const api = async (method: string, path: string, body?: unknown, auth?: string): Promise<any> => {
     // The JS API has no method for some of the routes the client calls (startup_data), so the request is made here.
-    const r = await fetch(`${args.apiUrl}${path}`, {method, headers: {'Authorization': token, 'Content-Type': 'application/json'},
-      body: body === undefined ? undefined : JSON.stringify(body)});
+    const bytes = body instanceof Uint8Array;
+    const r = await fetch(`${args.apiUrl}${path}`, {method,
+      headers: {'Authorization': auth ?? token, 'Content-Type': bytes ? 'application/octet-stream' : 'application/json'},
+      body: body === undefined ? undefined : bytes ? body as any : JSON.stringify(body)});
     if (!r.ok)
       throw new Error(`${method} ${path}: HTTP ${r.status}`);
     const text = await r.text();
-    return text ? JSON.parse(text) : null;
+    try {
+      return text ? JSON.parse(text) : null;
+    }
+    catch (_) {
+      return text;
+    }
   };
+  // The server reads a socket's session from the auth cookie only. Node's own WebSocket fails here: the JS API's runtime
+  // replaces the Event classes it dispatches.
+  const socket = (path: string): WebSocket => new NodeSocket(`${args.apiUrl!.replace(/^http/, 'ws')}/${path}`,
+    {headers: {'Cookie': `auth=${encodeURIComponent(token)}`}}) as unknown as WebSocket;
   const random = seeded(args.seed * 100_003 + index);
-  const ctx: PerfContext = {user: index, random, api,
+  const ctx: PerfContext = {user: index, random, api, socket,
     uid: (prefix) => `${prefix}_${index}_${process.pid}_${++calls}_${Math.floor(random() * 1e9).toString(36)}`};
   return {index, token, ctx, states: new Map()};
 }
@@ -86,7 +98,7 @@ let admin: User | undefined;
 
 /** Who makes the calls of [op] for [u]: [u], or for an admin operation the admin with [u]'s names and state. */
 const actor = (u: User, op: Operation): User => !op.admin ? u
-  : admin ? {...u, token: admin.token, ctx: {...u.ctx, api: admin.ctx.api}} : fail(`${op.name} runs as admin: the runner needs --token`);
+  : admin ? {...u, token: admin.token, ctx: {...u.ctx, api: admin.ctx.api, socket: admin.ctx.socket}} : fail(`${op.name} runs as admin: the runner needs --token`);
 
 async function state(u: User, op: Operation): Promise<unknown> {
   if (!u.states.has(op.name)) {
@@ -126,9 +138,10 @@ async function bench(u: User): Promise<void> {
   for (const op of findOps(args.ops ?? fail('--ops is required'))) {
     await runAs(actor(u, op), async () => {
       const s = await state(u, op);
+      const ctx = actor(u, op).ctx;
       for (let i = 0; i < args.warmup; i++) {
         try {
-          const leftover = await op.run(actor(u, op).ctx, s);
+          const leftover = await op.run(ctx, s, await op.before?.(ctx, s));
           await leftover?.();
         }
         catch (e) {
@@ -136,12 +149,15 @@ async function bench(u: User): Promise<void> {
         }
       }
       // Nothing but the timed calls reaches the server between the two: the leftovers go after the window.
-      const leftovers: Leftover[] = [];
+      const leftovers: Leftover[] = [], fresh: unknown[] = [];
+      if (op.before)
+        for (let i = 0; i < args.iterations; i++)
+          fresh.push(await op.before(ctx, s));
       await handshake({type: 'window', phase: 'start', op: op.name});
       for (let i = 0; i < args.iterations; i++) {
         const start = performance.now(), at = Date.now();
         try {
-          leftovers.push(await op.run(actor(u, op).ctx, s));
+          leftovers.push(await op.run(ctx, s, fresh[i]));
           emit({type: 'sample', op: op.name, i, at, ms: performance.now() - start, ok: true});
         }
         catch (e) {
@@ -177,17 +193,24 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
         due += thinkMs(step.think ?? journey.think, random);
         if (due >= until)
           return;
-        await sleep(due - Date.now());
         const s = u.states.get(op.name);
-        const started = Date.now(), t0 = performance.now();
-        let error: string | undefined;
-        let leftover: Leftover = undefined, ms = 0;
+        let fresh: unknown, error: string | undefined;
         try {
-          leftover = await runAs(actor(u, op), () => op.run(actor(u, op).ctx, s));
+          fresh = await runAs(actor(u, op), async () => await op.before?.(actor(u, op).ctx, s));
         }
         catch (e) {
-          error = errorText(e);
+          error = `before the call: ${errorText(e)}`;
         }
+        await sleep(due - Date.now());
+        const started = Date.now(), t0 = performance.now();
+        let leftover: Leftover = undefined, ms = 0;
+        if (!error)
+          try {
+            leftover = await runAs(actor(u, op), () => op.run(actor(u, op).ctx, s, fresh));
+          }
+          catch (e) {
+            error = errorText(e);
+          }
         ms = performance.now() - t0;
         emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
           ms, ok: !error, ...(error ? {error} : {})});

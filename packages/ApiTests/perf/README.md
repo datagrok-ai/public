@@ -26,6 +26,10 @@ op({
 
 - `run` is timed. It throws when the answer is wrong: a fast wrong answer is a failure, not a good time.
 - `setup` (once per user, not timed) makes what `run` needs, such as a project to open. `cleanup` removes it.
+- `before` (not timed) makes what one call uses up, such as a table shared for the first time: a bench makes them all
+  before its window, a journey during the user's think time. `run` gets it as its third argument.
+- `ctx.api(method, path, body, auth)` calls a route the JS API has no method for (bytes go as they are, `auth`
+  replaces the user's session); `ctx.socket(path)` opens a WebSocket as the user.
 - What `run` creates it removes through the function it returns: that runs after the timing (in a journey, before
   the user's next step, as a real user would wait). A failed removal makes the run invalid.
 - A DataFrame keeps its id: uploading one again updates the table it made. Set `df.id` anew for a new table.
@@ -67,13 +71,17 @@ steps:
   - projects.list
   - op: query.table
     repeat: 2      # twice in a row
-  - op: share
+  - op: share.first
     chance: 0.2    # in one session out of five
     think: 30      # this step's own think time
 ```
 
 Each virtual user plays sessions: a journey picked by weight, its steps on a schedule. A step that starts later
 than planned shows up as lateness (`late_p95`). When lateness grows, the server cannot keep up with that many users.
+
+The `idle` journey is a tab left open: its event socket, which the server closes every minute and the tab opens
+again, and a session refresh now and then. Its steps take little time; they are there for what holding many open
+tabs costs the server (sockets, memory, the reconnects).
 
 ## A spec
 

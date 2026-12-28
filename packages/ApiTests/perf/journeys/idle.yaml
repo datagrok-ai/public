@@ -1,0 +1,10 @@
+# Someone with a tab open who is not using it: the tab keeps its event socket, which the server closes every
+# minute and the tab opens again, and refreshes its session now and then.
+description: Keeps a tab open and idle, reconnecting its event socket every minute
+weight: 4
+think: 60
+steps:
+  - startup
+  - op: events.connect
+    repeat: 20
+  - session.refresh
