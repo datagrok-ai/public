@@ -3,6 +3,7 @@
  * @module entities/data-connection
  */
 
+import dayjs from 'dayjs';
 import {AGG, AggregationType, JOIN_TYPE, JoinType, Type, TYPE} from "../const";
 import {toDart, toJs} from "../wrappers";
 import {MapProxy} from "../proxies";
@@ -335,6 +336,17 @@ export class TableMutationBuilder {
 
   constructor(public readonly connectionId: string, public readonly tableName: string) {}
 
+  /** @hidden JSON drops undefined and functions and turns NaN and invalid dates into null: either way another set of rows is written. */
+  static whereToJson(where: Record<string, unknown>): string {
+    return JSON.stringify(where, function(this: any, key, value) {
+      const raw = this[key];
+      if (raw === undefined || typeof raw === 'function' || typeof raw === 'symbol' ||
+          ((typeof raw === 'number' || raw instanceof Date || dayjs.isDayjs(raw)) && !Number.isFinite(raw.valueOf())))
+        throw new Error(`where: "${key}" has no usable value: ${String(raw)}`);
+      return value;
+    });
+  }
+
   /** Creates a builder for [tableName] against the [connectionId] connection (nqName). */
   static from(tableName: string, connectionId: string): TableMutationBuilder {
     return new TableMutationBuilder(connectionId, tableName);
@@ -343,7 +355,8 @@ export class TableMutationBuilder {
   /** Assigns `column = value` in the `SET` clause (update only). */
   set(column: string, value: any): TableMutationBuilder { this._set[column] = value; return this; }
 
-  /** Adds a `WHERE` condition: equality by value (a string value may use string patterns). */
+  /** Adds a `WHERE` condition: equality by value (a string value may use string patterns). An undefined or NaN value
+   * makes {@link update} and {@link delete} throw. */
   where(column: string, pattern: any): TableMutationBuilder { this._where[column] = pattern; return this; }
 
   /** Allows a `DELETE` with no `WHERE` conditions (a full-table wipe — off by default). */
@@ -352,13 +365,13 @@ export class TableMutationBuilder {
   /** Runs the accumulated `UPDATE`. */
   async update(): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Update(this.connectionId, this.tableName,
-      JSON.stringify(this._set), JSON.stringify(this._where)));
+      JSON.stringify(this._set), TableMutationBuilder.whereToJson(this._where)));
   }
 
   /** Runs the accumulated `DELETE`. */
   async delete(): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Delete(this.connectionId, this.tableName,
-      JSON.stringify(this._where), this._allowFullTable));
+      TableMutationBuilder.whereToJson(this._where), this._allowFullTable));
   }
 }
 

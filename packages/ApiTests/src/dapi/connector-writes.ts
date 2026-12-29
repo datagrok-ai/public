@@ -2,7 +2,7 @@ import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
-import {after, before, category, expect, test} from '@datagrok-libraries/test/src/test';
+import {after, before, category, expect, expectExceptionAsync, test} from '@datagrok-libraries/test/src/test';
 import dayjs from 'dayjs';
 
 // WO-9 (GROK-20341) — the grok.data.db.table(...) structured-write surface.
@@ -66,6 +66,14 @@ category('Dapi: connector writes', () => {
       try {
         if (c) await grok.dapi.connections.delete(c);
       } catch (_) {}
+    }
+  });
+
+  test('update and delete refuse a where value that is not one', async () => {
+    const table = grok.data.db.table('System:NoSuchConnection', 'no_such_table');
+    for (const id of [undefined, NaN, () => 1, new Date(NaN)]) {
+      await expectExceptionAsync(() => table.delete({where: {project: 'p1', id}}) as any, (e) => e.message.includes('"id"'));
+      await expectExceptionAsync(() => table.update({set: {a: 1}, where: {id}}) as any, (e) => e.message.includes('"id"'));
     }
   });
 

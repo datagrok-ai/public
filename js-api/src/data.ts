@@ -183,17 +183,17 @@ export class DbTable {
 
   /** Updates the columns in `spec.set` on the rows matching `spec.where`. `where` is equality
    * by value (string values may use string patterns, e.g. `contains foo`); numeric/date range
-   * grammar is phase B. */
+   * grammar is phase B. An undefined or NaN value in `where` throws. */
   async update(spec: {set: Record<string, any>, where: Record<string, any>}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Update(this.connectionId, this.tableName,
-      JSON.stringify(spec.set ?? {}), JSON.stringify(spec.where ?? {})));
+      JSON.stringify(spec.set ?? {}), TableMutationBuilder.whereToJson(spec.where ?? {})));
   }
 
   /** Deletes the rows matching `spec.where` (same `where` semantics as {@link update}).
    * An empty `where` requires `allowFullTable: true`. */
   async delete(spec: {where: Record<string, any>, allowFullTable?: boolean}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Delete(this.connectionId, this.tableName,
-      JSON.stringify(spec.where ?? {}), spec.allowFullTable ?? false));
+      TableMutationBuilder.whereToJson(spec.where ?? {}), spec.allowFullTable ?? false));
   }
 
   /** Creates the table from the DataFrame's own schema and bulk-loads [df] into it, in
