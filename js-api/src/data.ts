@@ -1,7 +1,7 @@
 import {Column, DataFrame} from "./dataframe";
 import {toJs} from "./wrappers";
 import {FuncCall, Functions} from "./functions";
-import {CsvImportOptions, DemoDatasetName, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
+import {CsvImportOptions, DemoDatasetName, FLOAT_NULL, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
 import {ColumnInfo, DataConnection, DdlBuilder, TableInfo, TableQueryBuilder, TableMutationBuilder, MutationResult, Property} from "./entities";
 import {IDartApi} from "./api/grok_api.g";
 import { Grid } from "./grid";
@@ -283,9 +283,10 @@ export class DbTable {
           `(bool, number, Date/dayjs, or string). Pass a DataFrame with typed columns to control the mapping.`);
       const type = hasBool ? TYPE.BOOL
         : hasDate ? TYPE.DATE_TIME
-        : hasNumber ? (widen ? TYPE.FLOAT : TYPE.INT)
+        : hasNumber ? TYPE.INT
         : TYPE.STRING;
-      cols.push(Column.fromList(type as any, name, values));
+      cols.push(widen ? Column.fromFloat64Array(name, Float64Array.from(values, (v) => v ?? FLOAT_NULL)) :
+        Column.fromList(type as any, name, values));
     }
     return DataFrame.fromColumns(cols);
   }
