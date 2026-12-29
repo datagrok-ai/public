@@ -223,6 +223,71 @@ category('Dapi: domain frame editor', () => {
     }
   });
 
+  /** Edits a cell the way a grid does: writes it, then hands it to the editor. */
+  function type(editor: DomainFrameEditor, row: number, value: string): void {
+    editor.dataFrame.getCol('name').set(row, value, false);
+    editor.commitEdit(row, 'name');
+  }
+
+  test('a cell put back and changed again after a walk over other rows is pending', async () => {
+    const prefix = `fe-again-${stamp()}`;
+    await seed(prefix, 10);
+    try {
+      const editor = await editorFor(prefix);
+      const visit = () => {
+        for (let row = 0; row < 10; row++)
+          editor.beginEdit(row);
+        editor.beginEdit(0);
+      };
+      visit();
+      type(editor, 0, 'New');
+      visit();
+      type(editor, 0, 'Item 0');
+      expect(editor.isDirty, false, 'the cell is back to its value');
+      type(editor, 0, 'New');
+      expect(editor.changesOf(0)['name'], 'Item 0', 'the edit is not pending');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
+  test('discard restores a cell edited again without leaving it', async () => {
+    const prefix = `fe-twice-${stamp()}`;
+    await seed(prefix, 1);
+    try {
+      const editor = await editorFor(prefix);
+      const df = editor.dataFrame;
+      df.currentRowIdx = 0;
+      editor.beginEdit(0);
+      for (const value of ['First', 'Second']) {
+        type(editor, 0, value);
+        editor.discard();
+        expect(df.get('name', 0), 'Item 0', `discard after "${value}"`);
+      }
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
+  test('an edit of the last row is pending when the grid adds a new row before reporting it', async () => {
+    const prefix = `fe-last-${stamp()}`;
+    await seed(prefix, 1);
+    try {
+      const editor = await editorFor(prefix);
+      editor.dataFrame.currentRowIdx = 0;
+      editor.beginEdit(0);
+      editor.dataFrame.getCol('name').set(0, 'Edited', false);
+      editor.dataFrame.rows.addNew();
+      editor.commitEdit(0, 'name', 'Item 0');
+      expect(editor.changesOf(0)['name'], 'Item 0', 'the edit is not pending');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
   test('an out-of-band row removal does not desync the per-row state', async () => {
     const prefix = `fe-shift-${stamp()}`;
     await seed(prefix, 3);

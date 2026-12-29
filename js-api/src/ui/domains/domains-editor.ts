@@ -671,9 +671,10 @@ export class DomainFrameEditor implements IFrameEditor {
     if (row < 0 || row >= this._df.rowCount || this._snapshots.has(row))
       return;
     const values: {[column: string]: any} = {};
+    const changes = this.changesOf(row);
     for (const p of this._properties)
       if (this._df.columns.contains(p.name))
-        values[p.name] = this._wire(row, p.name);
+        values[p.name] = p.name in changes ? changes[p.name] : this._wire(row, p.name);
     if (this._snapshots.size >= SNAPSHOT_LIMIT)
       this._snapshots.delete(this._snapshots.keys().next().value as number);
     this._snapshots.set(row, values);
@@ -686,6 +687,8 @@ export class DomainFrameEditor implements IFrameEditor {
    * originals (STATE-CONTRACT H8). */
   clearSnapshots(): void {
     this._snapshots.clear();
+    // A host snapshots a row when it BECOMES current: the one that already is would never get its originals back.
+    this.beginEdit(this._df.currentRowIdx);
   }
 
   /** Writes [value] into the cell AND tracks it — the programmatic write path
@@ -1163,8 +1166,10 @@ export class DomainFrameEditor implements IFrameEditor {
         }
       }
     });
-    if (rebound)
+    if (rebound) {
+      this.clearSnapshots();
       this._fire();
+    }
   }
 
   /** Re-reads the rows a save inserted or updated and lands EVERY returned column
@@ -1259,6 +1264,8 @@ export class DomainFrameEditor implements IFrameEditor {
           // The pre-reload values are gone: a snapshot of them would make the next
           // in-grid edit record an "original" the cell never held.
           this._snapshots.delete(row);
+          if (row === this._df.currentRowIdx)
+            this.beginEdit(row);
         }
         this._df.rows.requestFilter();
         this._fire();
@@ -1502,8 +1509,13 @@ export class DomainFrameEditor implements IFrameEditor {
     // rows invalidates every index below it. The editor's own removals pass
     // `notify: false` and reset the caches themselves; these two cover the frame's
     // OTHER consumers (a grid's Remove-rows command, a co-owner of the frame).
-    this._subs.push(df.onRowsRemoved.subscribe(() => this._resetCaches()));
-    this._subs.push(df.onRowsAdded.subscribe(() => this._resetCaches()));
+    // No new snapshot here: a grid adds a row after an edit of the last one is written but not yet reported.
+    const onRowsChanged = () => {
+      this._resetCaches();
+      this._snapshots.clear();
+    };
+    this._subs.push(df.onRowsRemoved.subscribe(onRowsChanged));
+    this._subs.push(df.onRowsAdded.subscribe(onRowsChanged));
     df.rows.requestFilter();
   }
 
@@ -1557,10 +1569,10 @@ export class DomainFrameEditor implements IFrameEditor {
   private _resetCaches(): void {
     this._parsed.clear();
     this._contributions.clear();
-    this._snapshots.clear();
     this._changeCount = 0;
     for (let row = 0; row < this._df.rowCount; row++)
       this._recount(row);
+    this.clearSnapshots();
   }
 
   /** [row]'s share of {@link changeCount}: a new, deleted or restored row counts
