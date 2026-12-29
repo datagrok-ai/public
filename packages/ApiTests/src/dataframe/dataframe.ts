@@ -941,6 +941,17 @@ category('DataFrame: RowList', () => {
     expect(df.col('big')!.get(0)!.toString(), '12345678901234567890');
   });
 
+  test('init and set take the epoch, null and bigints', async () => {
+    const dates = DG.Column.dateTime('d', 2);
+    dates.init(() => 0);
+    expect(dates.get(1)?.valueOf(), 0);
+    expect(dates.init(null).isNone(1), true);
+    const big = DG.Column.fromType(DG.COLUMN_TYPE.BIG_INT, 'b', 2);
+    expect(big.init((i) => BigInt(i) + 12345678901234567890n).get(1), 12345678901234567891n);
+    expect(big.init(5n).get(0), 5n);
+    expect(big.init(null).isNone(0), true);
+  });
+
   test('toString', async () => {
     const str: string = createDf().rows.toString();
     expect(str.startsWith('(Instance of '), true);
