@@ -17,6 +17,7 @@ import {generateCeleryArtifacts} from '../utils/python-celery-gen';
 import {generateQueueArtifacts} from '../utils/queue-worker-gen';
 import {devKeyFetch, keypairToken} from '../utils/dev-key';
 import * as keypair from '../utils/keypair';
+import {errorMessage} from '../utils/node-dapi';
 
 const {exec, execSync} = require('child_process');
 
@@ -551,7 +552,7 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
     const checkResp = await devKeyFetch(`${url}/timestamps`, `${legacyUrl}/timestamps`, devKey, {}, host);
     const checkData = await checkResp.json();
     if (checkData['#type'] === 'ApiError') {
-      color.error(checkData.message);
+      color.error(errorMessage(checkData));
       return 1;
     }
     if (debug)

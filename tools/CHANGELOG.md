@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2389: `grok testall`: Fails with the error when the platform's Dart tests fail to load, instead of running without the Core tests
+* core#3381: `grok s`, `grok publish`: Show why the server refused a request instead of "Operation caused an exception"
 
 ## 6.7.13 (2026-12-09)
 

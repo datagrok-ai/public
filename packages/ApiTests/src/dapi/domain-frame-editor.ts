@@ -4,7 +4,7 @@ declare let grok: typeof _grok, DG: typeof _DG;
 
 import * as ui from 'datagrok-api/ui';
 
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, settled, test} from '@datagrok-libraries/test/src/test';
 import {withRestrictedUser} from './domain-lifecycle';
 
 // DG.DomainFrameEditor — THE single writer of the '~state'/'~changes'/'~errors'
@@ -926,6 +926,37 @@ category('Dapi: domain frame editor', () => {
       expect(grid.dataFrame.dart === editor.dataFrame.dart, true, 'the grid and editor drifted apart');
     } finally {
       grid?.detach();
+      editor?.detach();
+      await cleanup(prefix);
+    }
+  });
+
+  test('Grid.attachEditor: pasted rows are pending changes, and discard restores each', async () => {
+    const prefix = `fe-paste-${stamp()}`;
+    await seed(prefix, 3);
+    let grid: _DG.Grid | null = null;
+    let editor: DomainFrameEditor | null = null;
+    try {
+      editor = await editorFor(prefix);
+      const df = editor.dataFrame;
+      const names = () => df.getCol('name').toList().join('|');
+      const original = names();
+      grid = DG.Grid.create(df);
+      document.body.append(grid.root);
+      grid.attachEditor(editor);
+      await settled(grid);
+      df.currentCell = df.cell(0, 'name');
+      grid.overlay.focus();
+      const data = new DataTransfer();
+      data.setData('text', 'p0\np1\np2\n');
+      grid.overlay.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+      expect(names(), 'p0|p1|p2', 'the paste did not reach the frame');
+      expect(editor.changeCount, 3, 'the pasted rows are not pending');
+      editor.discard();
+      expect(names(), original, 'discard did not restore the pasted rows');
+    } finally {
+      grid?.detach();
+      grid?.root.remove();
       editor?.detach();
       await cleanup(prefix);
     }
