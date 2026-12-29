@@ -279,6 +279,14 @@ Canada,4`;
     expectTable(t2!, t);
   });
 
+  test('fromObjects takes the keys of all objects', async () => {
+    const df = DG.DataFrame.fromObjects([{a: 1}, {a: undefined, b: 'x'}, {a: 3, b: null}])!;
+    expectArray(df.columns.names(), ['a', 'b']);
+    expect(df.col('a')!.type, DG.COLUMN_TYPE.INT);
+    expect(df.col('a')!.isNone(1), true);
+    expectArray([0, 1, 2].map((i) => df.col('b')!.getString(i)), ['', 'x', '']);
+  });
+
   test('fromProperties', async () => {
     const prop1 = DG.Property.fromOptions({name: 'countries', type: 'string'});
     const prop2 = DG.Property.fromOptions({name: 'population', type: 'int'});

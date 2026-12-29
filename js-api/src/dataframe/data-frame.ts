@@ -110,11 +110,14 @@ export class DataFrame {
     if (list.length === 0)
       return;
 
-    let names = Object.keys(list[0]);
-    for (let name of names) {
+    const names = new Set<string>();
+    for (const x of list)
+      for (const name of Object.keys(x))
+        names.add(name);
+    for (const name of names) {
       let strings = list.map((x: any) => {
         let value = x[<any>name];
-        return value === null ? '':  `${value}`;
+        return value == null ? '' : `${value}`;
       });
       table.columns.add(Column.fromStrings(name, strings));
     }
