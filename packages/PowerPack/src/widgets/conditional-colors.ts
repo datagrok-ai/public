@@ -28,7 +28,7 @@ class SwatchInput extends Input<string, InputOptions<string> & {bindPicker: (swa
 function ruleHint(column: DG.Column): HTMLElement {
   const examples = column.type === DG.COLUMN_TYPE.STRING ?
     ['a value', 'starts with A', 'contains A', 'in (A, B)', 'regex ^A.+', '> 60'] :
-    ['40', '> 60', '10 - 20', 'in (1, 2)'];
+    column.type === DG.COLUMN_TYPE.BOOL ? ['true', 'false'] : ['40', '> 60', '10 - 20', 'in (1, 2)'];
   return ui.divV([
     ui.divText('The first matching rule gives the color. A rule is a pattern of the values:'),
     ...examples.map((example) => ui.divText(example)),

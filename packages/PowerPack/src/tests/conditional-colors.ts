@@ -116,12 +116,13 @@ category('Conditional colors', () => {
     expect(await pick('${age} > 5 && Star', 'StartsWith'), '${age} > 5 && StartsWith()');
   });
 
-  test('a literal is not completed, so Enter keeps it', async () => {
-    for (const literal of ['true', 'false', 'null'])
-      expect((await complete('${age} == ' + literal)) === null, true, literal);
+  test('what can end a formula is not completed, so Enter keeps it', async () => {
+    for (const end of ['true', 'false', 'null', '60', '1e2', 'PI', 'E', 'row', 'case when true then 1 end'])
+      expect((await complete('${age} == ' + end)) === null, true, end);
     const typing = (await complete('${age} == tru'))!;
-    expect((typing.validFor as Function)('trut'), true);
-    expect((typing.validFor as Function)('true'), false);
+    for (const [text, isValid] of [['trut', true], ['true', false], ['Ex', true], ['row', false]] as const)
+      expect((typing.validFor as Function)(text), isValid, text);
+    expect((await labels('${age} > Ex')).includes('Exp'), true);
   });
 
   test('completes the bounds of a band', async () => {
@@ -199,6 +200,7 @@ category('Conditional colors', () => {
     const {CompletionContext} = await import('@codemirror/autocomplete');
     const {EditorState} = await import('@codemirror/state');
     const risk = DG.DataFrame.fromCsv('risk\nHigh risk\nHigh').col('risk')!;
+    risk.setCategoryOrder(['High risk', 'High']);
     const result = await ruleCompletion(risk)(new CompletionContext(EditorState.create({doc: 'High'}), 4, false));
     expect(result!.options.map((o) => o.label).join(), 'High,High risk');
   });

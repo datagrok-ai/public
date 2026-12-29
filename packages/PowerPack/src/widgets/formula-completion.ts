@@ -57,15 +57,15 @@ function completeColumn(context: CompletionContext, table: DG.DataFrame | null):
   };
 }
 
-// typed in full: with the list open, Enter would replace it with a function whose name has the same letters
-const LITERAL = /^(true|false|null)$/i;
+// typed in full, these can end a formula: Enter would replace them with a function of the same letters
+const COMPLETE = /^(true|false|null|pi|e|row|end|\d.*)$/i;
 
 function completeWord(context: CompletionContext, options: Completion[]): CompletionResult | null {
-  const word = context.matchBefore(/[A-Za-z_][\w:]*/);
-  if (word && !context.explicit && LITERAL.test(word.text))
+  const word = context.matchBefore(/[\w:]+/);
+  if (word && !context.explicit && COMPLETE.test(word.text))
     return null;
   return word || context.explicit ? {from: word?.from ?? context.pos, options,
-    validFor: (text) => /^[\w:]*$/.test(text) && !LITERAL.test(text)} : null;
+    validFor: (text) => /^[\w:]*$/.test(text) && !COMPLETE.test(text)} : null;
 }
 
 function completeValue(context: CompletionContext, column: DG.Column,
