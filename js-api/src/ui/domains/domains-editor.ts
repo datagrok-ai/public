@@ -713,7 +713,7 @@ export class DomainFrameEditor implements IFrameEditor {
       return;
     const snapshot = this._snapshots.get(row);
     this._track(row, column, snapshot != null && column in snapshot ? snapshot[column] :
-      original !== undefined ? toWire(original) : UNKNOWN_ORIGINAL);
+      original === undefined ? UNKNOWN_ORIGINAL : original === '' ? null : toWire(original));
   }
 
   /**
