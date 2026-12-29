@@ -1196,7 +1196,7 @@ export class DomainFrameEditor implements IFrameEditor {
       rows = this._info.rowAddress === 'id'
         ? (await Promise.all(ids.map((id) => this.client.get(id, {withAccess}).catch(() => null))))
           .filter((r) => r != null)
-        : await this.client.query({filter: {property: 'id', operator: '=', value: ids}, withAccess});
+        : await this.client.query({filter: {property: 'id', operator: '=', value: ids}, limit: ids.length, withAccess});
     } catch (e) {
       log.warning(`${this.table}: post-save re-read failed — ${e}`);
       return;
