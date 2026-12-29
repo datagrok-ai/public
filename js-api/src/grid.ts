@@ -8,7 +8,7 @@ import { MapProxy} from "./proxies";
 import {Observable} from 'rxjs';
 import {RangeSlider, Widget} from './widgets';
 import {Color} from './color';
-import {SemType} from './const';
+import {INT_NULL, SemType} from './const';
 import {Property} from './entities';
 import {IFormSettings, IGridSettings} from "./interfaces/d4";
 import {IDartApi} from "./api/grok_api.g";
@@ -924,7 +924,9 @@ export class Form {
  */
 export interface IFrameEditor {
   beginEdit(row: number): void;
-  commitEdit(row: number, column: string): void;
+  /** [original] is the value the edit replaced, when the grid knows it (typing and pasting);
+   * a paste also writes into rows {@link beginEdit} was never called for. */
+  commitEdit(row: number, column: string, original?: any): void;
   isChanged(row: number, column: string): boolean;
   errorOf(row: number, column: string): {message: string; kind: 'error' | 'refused' | 'conflict'} | null;
   /** Whether this one cell may be edited — the row dimension {@link writableColumns}
@@ -1035,19 +1037,32 @@ export class Grid extends Viewer<IGridSettings> {
       if (row != null)
         editor.beginEdit(row);
     }));
-    sub(this.onCellValueEdited.subscribe((gc) => {
+    // a paste reports all its cells in one go: it is refused with one message
+    let refusedNow = false;
+    // the raw event, not onCellValueEdited: only its args carry the replaced value
+    const onEdited = api.grok_OnObjectEvent(this.dart, 'd4-grid-cell-value-edited', (x: any) => {
+      const gc: GridCell = toJs(x);
       const row = gc?.tableRowIndex;
       const column = gc?.tableColumn?.name;
       if (row == null || column == null || column.startsWith('~'))
         return;
-      if (editor.canEdit(row, column))
-        editor.commitEdit(row, column);
-      else {
-        if (before != null && before.row === row && before.column === column)
-          gc.setValue(before.value, false);
-        refuse(row, column);
+      const args = new EventData(x).args;
+      const original = args.oldValue === INT_NULL ? null : args.oldValue;
+      if (editor.canEdit(row, column)) {
+        editor.commitEdit(row, column, original);
+        return;
       }
-    }));
+      if ('oldValue' in args)
+        gc.setValue(original, false);
+      else if (before != null && before.row === row && before.column === column)
+        gc.setValue(before.value, false);
+      if (refusedNow)
+        return;
+      refusedNow = true;
+      queueMicrotask(() => refusedNow = false);
+      refuse(row, column);
+    });
+    sub({unsubscribe: () => new StreamSubscription(onEdited).cancel()});
     // a locked COLUMN opens no editor at all, so the attempt shows up only as the key that asked
     // for it — the triggers d4 itself edits on (`grid_editors.dart`: alphanumerics, Enter,
     // Delete/Backspace, a double-click)
