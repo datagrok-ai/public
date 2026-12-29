@@ -609,7 +609,7 @@ export class DomainFrameEditor implements IFrameEditor {
   get query(): DomainQuerySpec | undefined { return this._query; }
 
   /** Whether anything is pending (a changed cell, a new row, a deleted row). */
-  get isDirty(): boolean { return this._dirty; }
+  get isDirty(): boolean { return this._changeCount > 0; }
 
   /** Whether a {@link save} is in flight. While it is, the editor refuses every
    * write, {@link discard} and {@link refresh} — see {@link save}. */
