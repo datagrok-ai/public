@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3406: Dialogs: Added the `awaitHandler` option of `Dialog.onOK`: the dialog waits for the promise of its handler, closes when it resolves and stays open when it is rejected
 * public#5136: Utils: `DG.Utils.download` revokes the object URL it creates a few seconds after the download starts; every downloaded blob used to stay in memory for the life of the page
 * public#5137: UI: `ui.tools.waitForElementInDom` no longer keeps the first element it was given alive for the life of the page, and resolves every element that enters the DOM in one mutation; `grok.events.onCustomEvent` subscriptions are removed from the event bus on unsubscribe
 * core#3220: UI: `ui.tools.scrollIntoViewIfNeeded` falls back to `scrollIntoView` in browsers without the non-standard `Element.scrollIntoViewIfNeeded` (Firefox); opening an entity URL in Browse failed there with "scrollIntoViewIfNeeded is not a function"
