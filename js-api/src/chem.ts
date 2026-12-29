@@ -205,6 +205,8 @@ export namespace chem {
     private _readySketcher: SketcherBase | null = null;
     /** Counts the switches of sketcher begun, so that only the latest one announces its implementation. */
     private _switches = 0;
+    /** The switch in progress when the host was detached: the implementation it brings is let go once ready. */
+    private _detachedSwitch = -1;
     /** True once {@link createSketcher} has built the DOM. */
     private _created = false;
     sketcherFunctions: Func[] = [];
@@ -868,6 +870,11 @@ export namespace chem {
           this._readySketcher = sketcher;
           this.onSketcherReady.next(sketcher);
         }
+        if (switchId === this._detachedSwitch) {
+          this.changedSub?.unsubscribe();
+          if (!sketcher.isDetached)
+            sketcher.detach();
+        }
       });
     }
 
@@ -972,6 +979,7 @@ export namespace chem {
 
 
     detach() {
+      this._detachedSwitch = this._switches;
       this.changedSub?.unsubscribe();
       this.sketcher?.detach();
       super.detach();
