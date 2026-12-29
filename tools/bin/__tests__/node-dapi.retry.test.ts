@@ -53,6 +53,11 @@ describe('fetchOrRetry', () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
+  it('reports the reason behind the generic message of the server', async () => {
+    stub(() => new Response('{"message":"Operation caused an exception","innerMessage":"limit: Expected a number"}', {status: 400}));
+    await expect(new NodeApiClient(URL, 'token').get('/projects')).rejects.toThrow('limit: Expected a number');
+  });
+
   it('does not retry a write — a POST the server may have applied is not repeated', async () => {
     const spy = stub(() => shed(503));
     const client = new NodeApiClient(URL, 'token');

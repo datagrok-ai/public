@@ -74,9 +74,10 @@ async function openFormulaLines(page: Page): Promise<void> {
   await page.locator(`${FORMULA_DIALOG} [name="button-Add-new"]`).waitFor({state: 'visible', timeout: 5000});
 }
 
-const formulaEditorValues = (page: Page) => page.evaluate((dlg: string) =>
-  ([...document.querySelectorAll(`${dlg} textarea`)] as HTMLTextAreaElement[])
-    .map((a) => a.value).join('|'), FORMULA_DIALOG);
+const FORMULA_EDITOR = `${FORMULA_DIALOG} .power-pack-formula-input .cm-content`;
+
+const formulaEditorValues = (page: Page) => page.evaluate((sel: string) =>
+  [...document.querySelectorAll(sel)].map((a) => a.textContent).join('|'), FORMULA_EDITOR);
 
 const formulaLineCount = (page: Page) => page.evaluate(() => {
   const s = grok.shell.tv.viewers.find((vw: any) => vw.type === 'Scatter plot') as any;

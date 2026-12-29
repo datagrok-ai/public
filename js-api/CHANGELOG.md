@@ -3,6 +3,9 @@
 ## v.next
 
 * core#2421: Grid: `grid.columns.addViewer(viewerType, table, keyColumns, tableKeyColumns, options)` adds a column of viewers over the rows of another table that belong to the row
+* core#3405: Grid: Pasted cells in a grid with an attached editor (`Grid.attachEditor`) keep the values they replaced, so discarding the changes restores every pasted row; `IFrameEditor.commitEdit` gets the replaced value as an optional third argument
+* core#3406: Dialogs: Added the `awaitHandler` option of `Dialog.onOK`: the dialog waits for the promise of its handler, closes when it resolves and stays open when it is rejected
+* core#392: Viewers: The Filter property of a `DG.JsViewer` that calls `addRowSourceAndFormula()` is edited in the platform's formula editor, as in the built-in viewers; it used to be a plain text field
 * public#5136: Utils: `DG.Utils.download` revokes the object URL it creates a few seconds after the download starts; every downloaded blob used to stay in memory for the life of the page
 * public#5137: UI: `ui.tools.waitForElementInDom` no longer keeps the first element it was given alive for the life of the page, and resolves every element that enters the DOM in one mutation; `grok.events.onCustomEvent` subscriptions are removed from the event bus on unsubscribe
 * core#3220: UI: `ui.tools.scrollIntoViewIfNeeded` falls back to `scrollIntoView` in browsers without the non-standard `Element.scrollIntoViewIfNeeded` (Firefox); opening an entity URL in Browse failed there with "scrollIntoViewIfNeeded is not a function"

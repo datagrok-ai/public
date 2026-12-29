@@ -119,6 +119,25 @@ category('AI: Widgets: Dialog JS API', () => {
     }
   });
 
+  test('onOK with awaitHandler keeps the dialog open until the handler finishes', async () => {
+    const dlg = DG.Dialog.create({title: 'Await handler'});
+    let finish: () => void;
+    dlg.onOK(() => new Promise<void>((resolve) => finish = resolve), {awaitHandler: true});
+    const isOpen = () => DG.Dialog.getOpenDialogs().some((d) => d.title === 'Await handler');
+    try {
+      dlg.show();
+      await until(() => dlg.getButton('OK') != null);
+      dlg.getButton('OK').click();
+      await until(() => finish != null);
+      expect(isOpen(), true, 'the dialog closed before its handler finished');
+      finish!();
+      await until(() => !isOpen());
+      expect(isOpen(), false, 'the dialog did not close after its handler finished');
+    } finally {
+      try {dlg.close();} catch (_e) {}
+    }
+  });
+
   test('awaitOnOK resolves on OK; rejects on CANCEL', async () => {
     const dlgOk = DG.Dialog.create({title: 'Await OK'});
     const okPromise = dlgOk.awaitOnOK<number>(async () => 42);

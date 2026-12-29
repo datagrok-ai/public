@@ -142,3 +142,5 @@ kind('layout card', {
   labelSelector: '.grok-gallery-grid-item-title',
   description: 'a saved layout in the Layouts section of the toolbox, by its name (the view it was saved from); a click applies it',
 });
+element('completion list', {selector: '.cm-tooltip-autocomplete',
+  description: 'the autocomplete popup of a CodeMirror editor'});

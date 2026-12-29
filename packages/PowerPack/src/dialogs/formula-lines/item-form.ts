@@ -1,8 +1,12 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {Scope} from '@datagrok-libraries/u2';
+import type {InputOptions} from '@datagrok-libraries/u2';
 
 import {validateBandFormula, validateFormulaNames, validateLineFormula} from './formulas';
 import {EditorItem} from './types';
+import {formulaCompletion} from '../../widgets/formula-completion';
+import {FormulaInput} from '../../widgets/formula-input';
 
 /** What a form needs from the editor it belongs to. */
 export interface FormContext {
@@ -18,8 +22,7 @@ export interface FormContext {
   /** Shows the changed item in the table and on the preview; false if the preview failed to render it. */
   onItemChanged: () => boolean,
   onFormulaValidation: (isValid: boolean) => void,
-  /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts,
-   *  or its formula has just been edited in the list. */
+  /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts. */
   recheck: boolean,
   /** Runs [change] so that the axes it moves on the preview are not synced back to the item. */
   applyChange: (change: () => void) => void,
@@ -33,7 +36,38 @@ export const savedColor = (color: number | string): number =>
 export abstract class ItemForm<T extends EditorItem> {
   public abstract readonly root: HTMLElement;
 
+  // the forms are created and dropped as items are picked, so their u2 inputs live on a tree of their own
+  private readonly owner = Scope.root('formula lines form');
+  // What a click on the formula of the item in the list goes to.
+  protected formulaField?: FormulaInput | DG.InputBase;
+  private readonly formulaErrors = new Map<FormulaInput, string>();
+
   constructor(protected item: T, protected ctx: FormContext) {}
+
+  public dispose(): void {
+    this.owner.dispose();
+  }
+
+  public get isFormulaFocused(): boolean {
+    return this.formulaField?.root.contains(document.activeElement) ?? false;
+  }
+
+  public focusFormula(): void {
+    const field = this.formulaField;
+    if (field instanceof FormulaInput) {
+      field.view.dispatch({selection: {anchor: field.view.state.doc.length}});
+      field.view.focus();
+    } else
+      field?.input.focus();
+  }
+
+  // [words] are completed instead of functions
+  protected createFormulaInput(options: InputOptions<string>, words?: string[]): FormulaInput {
+    const input: FormulaInput = this.owner.build(() => new FormulaInput({...options, fill: true, placeholder: 'Formula',
+      completion: formulaCompletion(() => this.ctx.namesDataFrame, words),
+      validate: async () => this.formulaErrors.get(input) || null}));
+    return input;
+  }
 
   protected createPane(): HTMLElement {
     return ui.div([], {classes: 'ui-form', style: {marginLeft: '-20px', overflowX: 'auto'}});
@@ -96,14 +130,16 @@ export abstract class ItemForm<T extends EditorItem> {
 
   // [resultOk] is false when the formula does not parse; marks [ibFormula] and returns whether [value] is valid.
   // [checkNames] also checks the columns and names it refers to
-  protected checkFormula(resultOk: boolean, value: string, ibFormula: DG.InputBase<string>,
+  protected checkFormula(resultOk: boolean, value: string, ibFormula: FormulaInput,
     isBand: boolean = false, checkNames: boolean = true): boolean {
     const structureError = isBand ?
       validateBandFormula(value) :
       validateLineFormula(value, this.ctx.singleAxisColumnName);
     // Expression syntax validation comes last
     const namesError = checkNames ? validateFormulaNames(value, this.ctx.namesDataFrame, isBand) : '';
-    return this.markInput(ibFormula, structureError || namesError || (resultOk ? '' : 'Invalid formula syntax'));
+    const error = structureError || namesError || (resultOk ? '' : 'Invalid formula syntax');
+    this.formulaErrors.set(ibFormula, error);
+    return error === '';
   }
 
   // Shows [error] on [input], red while there is one; returns whether there is none
