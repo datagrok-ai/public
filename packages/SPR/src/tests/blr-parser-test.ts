@@ -1,10 +1,10 @@
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
 
-import {isBlrBytes, parseBlrContent} from '../parsers/blr-parser';
+import {concentrationWarning, isBlrBytes, parseBlrContent, readEvents} from '../parsers/blr-parser';
 import {COLUMN_NAMES, DF_TAG_NAMES, TAG_NAMES} from '../parsers/constants';
 import {cyclesFromLongDf} from '../kinetics/long-df';
-import {kineticsOptions} from '../kinetics/attach-kinetics';
+import {givenWindow, kineticsOptions} from '../kinetics/attach-kinetics';
 import {runKinetics} from '../kinetics/run-kinetics';
 import {_package} from '../package-test';
 
@@ -85,6 +85,45 @@ category('SPR: BLR Parser', () => {
     expect(near(cyclesFromLongDf(other).find((c) => c.cycle === 4)!.concentration, 0.9375), true);
   });
 
+  test('Parse: a file that states no unit is not read as micromolar', async () => {
+    const {longDf} = parseBlrContent(await demoRestated('ConcUnit', 'XoncUnit'));
+    expect(longDf.getTag(DF_TAG_NAMES.CONCENTRATION_UNITS) ?? '', '');
+    expect(near(cyclesFromLongDf(longDf).find((c) => c.cycle === 4)!.concentration, 0.9375), true);
+    expect(/states no concentration unit/.test(concentrationWarning(longDf, 'a.blr') ?? ''), true);
+  });
+
+  test('Import warning: only for concentrations that are not molar', async () => {
+    expect(concentrationWarning((await demo()).longDf, 'a.blr'), null);
+    const other = parseBlrContent(await demoWithUnit('%w')).longDf;
+    expect(/"%w", which is not a molar unit/.test(concentrationWarning(other, 'a.blr') ?? ''), true);
+    // an immobilization has no concentrations, so no unit to miss
+    const none = parseBlrContent(await demoRestated('ConcUnit', 'XoncUnit')).longDf;
+    none.col(COLUMN_NAMES.CONCENTRATION)!.init(() => null);
+    expect(concentrationWarning(none, 'a.blr'), null);
+  });
+
+  test('Event log: only a regeneration after the injection ends the data', async () => {
+    const log = (...lines: string[]) => Uint8Array.from(lines.join('\r\n'), (c) => c.charCodeAt(0));
+    const sample = ['F63300;33;pR1C12;f30;iSample 1', 'F183400;34;pR1C12;v60;iSample 1'];
+    const before = ['F10000;33;pR2A1;f30;iRegeneration 1', 'F20000;34;pR2A1;v5;iRegeneration 1'];
+    const after = ['F495100;33;pR2A1;f30;iRegeneration 2', 'F505200;34;pR2A1;v5;iRegeneration 2'];
+    expect(readEvents(log(...sample, ...after))!.regeneration, 495.1);
+    expect(readEvents(log(...before, ...sample, ...after))!.regeneration, 495.1);
+    expect(readEvents(log(...before, ...sample))!.regeneration, null);
+  });
+
+  test('Given window: a time left out is the one the event log states', async () => {
+    const {longDf} = await demo();
+    const stated = JSON.parse(longDf.getTag(DF_TAG_NAMES.INJECTION_WINDOW)!);
+    const startOnly = givenWindow(longDf, stated.start + 5, null);
+    expect(startOnly.start, stated.start + 5);
+    expect(startOnly.end, stated.end);
+    const endOnly = givenWindow(longDf, null, stated.end - 5);
+    expect(endOnly.start, stated.start);
+    expect(endOnly.end, stated.end - 5);
+    expect(endOnly.dataEnd !== null && endOnly.dataEnd <= stated.dataEnd, true);
+  });
+
   test('Parse: the wide table pads its shorter cycles with nulls', async () => {
     const {wideDf} = await demo();
     let padded = 0;
@@ -162,11 +201,16 @@ function near(a: number, b: number, tol = 1e-6): boolean {
 
 /** The demo file with its `ConcUnit` (`\u00b5M`) overwritten by another unit of two characters. */
 async function demoWithUnit(unit: string): Promise<Uint8Array> {
+  return demoRestated('ConcUnit=\u00b5M', `ConcUnit=${unit}`);
+}
+
+/** The demo file with the first `from` in it overwritten by `to`, of the same length. */
+async function demoRestated(from: string, to: string): Promise<Uint8Array> {
   const bytes = new Uint8Array(await _package.files.readAsBytes(BLR));
-  const key = Array.from('ConcUnit=\u00b5M', (c) => c.charCodeAt(0));
+  const key = Array.from(from, (c) => c.charCodeAt(0));
   const at = bytes.findIndex((_, i) => key.every((b, k) => bytes[i + k] === b));
-  if (at < 0 || unit.length !== 2)
-    throw new Error('cannot restate the unit of the demo file');
-  bytes.set(Array.from(unit, (c) => c.charCodeAt(0)), at + key.length - 2);
+  if (at < 0 || to.length !== from.length)
+    throw new Error(`cannot restate "${from}" of the demo file`);
+  bytes.set(Array.from(to, (c) => c.charCodeAt(0)), at);
   return bytes;
 }

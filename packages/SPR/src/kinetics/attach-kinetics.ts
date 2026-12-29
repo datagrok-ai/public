@@ -92,9 +92,9 @@ function cutDecayed(cycles: CycleSeries[], window: InjectionWindow): InjectionWi
   return window;
 }
 
-/** The window of an injection from `start` to `end` in `df`, either of them detected if not given: the data
- * end is found again for it, not kept from the detected injection. Throws when one injection cannot describe
- * the run. */
+/** The window of an injection from `start` to `end` in `df`, either of them the one the file states, or
+ * detected, if not given: the data end is found again for it, not kept from that injection. Throws when one
+ * injection cannot describe the run. */
 export function givenWindow(df: DG.DataFrame, start?: number | null, end?: number | null): InjectionWindow {
   const cycles = cyclesFromLongDf(df);
   const steps = Math.max(0, ...cycles.map((c) => c.steps?.length ?? 0));
@@ -102,7 +102,7 @@ export function givenWindow(df: DG.DataFrame, start?: number | null, end?: numbe
     throw new Error(`Each cycle of this single-cycle run has ${steps} injections, which one start and end cannot ` +
       'describe: leave them empty, or list the injections in the Fit Kinetics dialog');
   }
-  const detected = detectInjectionWindow(cycles);
+  const detected = statedWindow(df) ?? detectInjectionWindow(cycles);
   const window = cutDecayed(cycles, {start: start ?? detected.start, end: end ?? detected.end,
     dataEnd: detected.dataEnd, source: 'user'});
   const problem = windowProblem(window);

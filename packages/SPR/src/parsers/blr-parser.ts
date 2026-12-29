@@ -123,14 +123,14 @@ function concat(parts: {t: Float64Array, y: Float64Array}[]): {t: Float64Array, 
  * when the analyte flowed, exact to the instrument's own clock, so the kinetics never has to read
  * the injection off the curves. Null when the cycle logged no sample injection (an immobilization).
  */
-function readEvents(raw: Uint8Array | undefined): BlrEvents | null {
+export function readEvents(raw: Uint8Array | undefined): BlrEvents | null {
   if (!raw)
     return null;
   let text = '';
   for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
   let start: number | null = null;
   let end: number | null = null;
-  let regeneration: number | null = null;
+  const regenerations: number[] = [];
   for (const line of text.split(/\r\n|\r|\n/)) {
     const m = /^F(\d+);(\d+);(.*)$/.exec(line.trim());
     if (!m)
@@ -143,10 +143,14 @@ function readEvents(raw: Uint8Array | undefined): BlrEvents | null {
       start = seconds;
     else if (code === EVENT_INJECTION_END && sample)
       end = seconds;
-    else if (code === EVENT_INJECTION_START && /^regenerat/i.test(label) && regeneration === null)
-      regeneration = seconds;
+    else if (code === EVENT_INJECTION_START && /^regenerat/i.test(label))
+      regenerations.push(seconds);
   }
-  return start !== null && end !== null && end > start ? {start, end, regeneration} : null;
+  if (start === null || end === null || !(end > start))
+    return null;
+  // one before the injection conditions the surface: only one after it ends the cycle's data
+  const injected = end;
+  return {start, end, regeneration: regenerations.find((s) => s > injected) ?? null};
 }
 
 /** The molar concentration of a curve's sample injection, `NaN` when the file states none. */
@@ -253,20 +257,37 @@ function sensorgramCurve(curves: BlrCurve[]): BlrCurve {
   return curves.find((c) => c.flowCell.includes('-')) ?? curves[curves.length - 1];
 }
 
+/** What to tell the user about the concentrations of `longDf`, read from the `.blr` `fileName`, when they
+ * are not molar; null when they are, or when the run has none (an immobilization). */
+export function concentrationWarning(longDf: DG.DataFrame, fileName: string): string | null {
+  const units = longDf.getTag(DF_TAG_NAMES.CONCENTRATION_UNITS) ?? '';
+  const conc = longDf.col(COLUMN_NAMES.CONCENTRATION)!;
+  let any = false;
+  for (let r = 0; r < conc.length && !any; r++)
+    any = !conc.isNone(r) && conc.get(r) > 0;
+  if (units === 'M' || !any)
+    return null;
+  return units === '' ?
+    `SPR: ${fileName} states no concentration unit. Concentrations are kept as written, and KD is reported ` +
+      'in the same, unknown unit.' :
+    `SPR: ${fileName} states its concentrations in "${units}", which is not a molar unit. ` +
+      'They are kept as written, and KD is reported in that unit.';
+}
+
 /**
  * A Biacore T200 Control result file (`.blr`): every cycle's sensorgrams, with the analyte and
  * the concentration the instrument recorded, so the run needs no layout workbook.
  *
  * @returns longDf (Time, Response, Cycle, Concentration, Analyte) of the subtracted curve of each
  * cycle, wideDf (every curve of every cycle, named as an X100 export's columns), and cycleNumbers.
- * Concentrations are molar, unless the file states them in a unit that is not (`mg/ml`): those stay
- * as written and the long DF is tagged with the file's unit.
+ * Concentrations are molar, unless the file states a unit that is not (`mg/ml`) or none at all: those
+ * stay as written, and the long DF is tagged with the file's unit, or with none.
  */
 export function parseBlrContent(bytes: Uint8Array): {
   longDf: DG.DataFrame; wideDf: DG.DataFrame; cycleNumbers: number[];
 } {
   const streams = readStreams(bytes);
-  const concUnit = keyValues(streams.get('FileTag'))['ConcUnit'] ?? '\u00b5M';
+  const concUnit = keyValues(streams.get('FileTag'))['ConcUnit'] ?? '';
   const toMolar = CONC_TO_MOLAR[concUnit];
 
   const cycles = readCycles(streams, toMolar ?? 1);
@@ -332,7 +353,9 @@ export function parseBlrContent(bytes: Uint8Array): {
   ]);
   // the fit scales by this tag: molar as converted above, else the file's own unit, which it fits
   // as given and reports KD in
-  longDf.tags[DF_TAG_NAMES.CONCENTRATION_UNITS] = toMolar === undefined ? concUnit : 'M';
+  const units = toMolar === undefined ? concUnit : 'M';
+  if (units)
+    longDf.tags[DF_TAG_NAMES.CONCENTRATION_UNITS] = units;
   const flowCells = new Set(cycles.map((c) => sensorgramCurve(c.curves).flowCell));
   if (flowCells.size === 1)
     longDf.setTag(TAG_NAMES.FLOW_CELL, [...flowCells][0]);
