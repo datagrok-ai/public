@@ -60,9 +60,11 @@ const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) a
   }
 
   /**
-   * Sets the OK button handler, and shows the OK button */
-  onOK(handler: Callback, options?: {closeOnEnter?: boolean}): Dialog<Inputs> {
-    api.grok_Dialog_OnOK(this.dart, handler, options?.closeOnEnter ?? true);
+   * Sets the OK button handler, and shows the OK button.
+   * With `awaitHandler` the dialog waits for the promise [handler] returns: it closes when the promise
+   * resolves, and stays open when it is rejected. Otherwise it closes right after the handler is called. */
+  onOK(handler: Callback, options?: {closeOnEnter?: boolean, awaitHandler?: boolean}): Dialog<Inputs> {
+    api.grok_Dialog_OnOK(this.dart, handler, options?.closeOnEnter ?? true, options?.awaitHandler ?? false);
     return this;
   }
 
