@@ -478,6 +478,77 @@ category('NCA Studies: buildSummaryCache per-(compound × route × dose-norm)', 
       '%F column stays visible — at least one compound is paired');
   });
 
+  /** The S2 frame with compound B's IV arm PRESENT: `ivAuc` is what its IV animal's AUC∞ is
+   *  (NaN = no estimable AUC∞ → cause 2; 0 / negative → cause 3). A is always paired, so the
+   *  %F column stays visible. */
+  function fpctCache(ivAuc: number): ReturnType<typeof buildSummaryCache> {
+    const results = DG.DataFrame.fromColumns([
+      DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'CompoundID', ['A', 'A', 'B', 'B', 'B']),
+      DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'ROUTE', ['IV-bolus', 'PO', 'IV-bolus', 'PO', 'PO']),
+      DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'DOSE_NORM', ['per_kg', 'per_kg', 'per_kg', 'per_kg', 'per_kg']),
+      DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'Sex', ['M', 'M', 'M', 'M', 'M']),
+      DG.Column.fromFloat64Array('Dose', Float64Array.from([10, 10, 10, 10, 10])),
+      DG.Column.fromFloat64Array('AUC_INF', Float64Array.from([100, 60, ivAuc, 80, 90])),
+      DG.Column.fromFloat64Array('CMAX', Float64Array.from([10, 6, 10, 8, 9])),
+    ]);
+    const stub = (): PerProfileResult => ({
+      route: nca.ROUTE_IV_BOLUS,
+      result: {status: 'ok', provenance: {warnings: []}},
+    } as unknown as PerProfileResult);
+    return buildSummaryCache(results, [stub(), stub(), stub(), stub(), stub()],
+      recipeWithFpct('CompoundID', 'Dose', 'Sex'), 'Mixed');
+  }
+
+  test('AC-3.1/3.2: the tier names the CAUSE — an IV arm that exists is never "no IV reference arm"',
+    async () => {
+      // The study grid was the surface the earlier fix pushed the lie onto: it tested
+      // `isNone(F_PCT)` and reported every cause as "No IV reference arm for this compound",
+      // false whenever the arm was present but unusable. It now reads the producer's cause.
+      for (const [ivAuc, code] of [[NaN, 'IV_REFERENCE_NOT_ESTIMABLE'], [0, 'IV_REFERENCE_NOT_POSITIVE'],
+        [-5, 'IV_REFERENCE_NOT_POSITIVE']] as ReadonlyArray<[number, string]>) {
+        const cache = fpctCache(ivAuc);
+        const bPo = cache.compoundTier.find((r) => r.compoundId === 'B' && r.route === 'PO')!;
+        const tag = `IV AUC∞ = ${ivAuc}`;
+        expect(bPo.fPct !== null && Number.isNaN(bPo.fPct.mean), true, `${tag}: tier %F is NE`);
+        const w = bPo.warnings.find((x) => x.code === code);
+        expect(w !== undefined, true, `${tag}: tier carries ${code} — ` +
+          `${bPo.warnings.map((x) => x.code).join(', ')}`);
+        expect((w?.message ?? '').length > 0, true, `${tag}: the warning carries a human message`);
+        expect(bPo.warnings.some((x) => x.code === 'NO_IV_REFERENCE_FOR_STRATUM'), false,
+          `${tag}: NOT reported as a missing IV arm`);
+        // A stays paired and clean, so the %F column stays visible.
+        const aPo = cache.compoundTier.find((r) => r.compoundId === 'A' && r.route === 'PO')!;
+        expect(aPo.fPct !== null && Number.isFinite(aPo.fPct.mean), true, `${tag}: A/PO still has a %F`);
+        expect(aPo.warnings.length, 0, `${tag}: A/PO carries no IV-reference warning`);
+      }
+    });
+
+  test('AC-3.4 (D8): a partly estimable IV arm keeps its tier %F and carries the partial warning',
+    async () => {
+      // B's IV arm: one estimable animal (100) + one with no AUC∞ → the reference stands on
+      // one of two. The number does not move; the disclosure is added.
+      const results = DG.DataFrame.fromColumns([
+        DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'CompoundID', ['B', 'B', 'B']),
+        DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'ROUTE', ['IV-bolus', 'IV-bolus', 'PO']),
+        DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'DOSE_NORM', ['per_kg', 'per_kg', 'per_kg']),
+        DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'Sex', ['M', 'M', 'M']),
+        DG.Column.fromFloat64Array('Dose', Float64Array.from([10, 10, 10])),
+        DG.Column.fromFloat64Array('AUC_INF', Float64Array.from([100, NaN, 50])),
+        DG.Column.fromFloat64Array('CMAX', Float64Array.from([10, 10, 5])),
+      ]);
+      const stub = (): PerProfileResult => ({
+        route: nca.ROUTE_IV_BOLUS,
+        result: {status: 'ok', provenance: {warnings: []}},
+      } as unknown as PerProfileResult);
+      const cache = buildSummaryCache(results, [stub(), stub(), stub()],
+        recipeWithFpct('CompoundID', 'Dose', 'Sex'), 'Mixed');
+      const bPo = cache.compoundTier.find((r) => r.compoundId === 'B' && r.route === 'PO')!;
+      expect(bPo.fPct !== null && Number.isFinite(bPo.fPct.mean), true, 'the %F stands');
+      expectFloat(bPo.fPct!.mean, 50, 1e-9, '50 / 100 × 100 — unchanged by the disclosure');
+      expect(bPo.warnings.some((x) => x.code === 'IV_REFERENCE_PARTIAL'), true,
+        `the partial-reference warning is surfaced: ${bPo.warnings.map((x) => x.code).join(', ')}`);
+    });
+
   test('group-by an implicit sub-key (ROUTE) → compoundId is the analysis label, not the route value', async () => {
     // Grouping by ROUTE (already an implicit sub-key) must NOT put the route
     // string into compoundId — that would duplicate the Route column (design B2:

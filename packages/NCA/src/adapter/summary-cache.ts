@@ -12,7 +12,10 @@ import * as DG from 'datagrok-api/dg';
 import type {PerProfileResult} from '../controller/nca-controller';
 import {ROUTE_CODE_TO_STRING} from './profile-inputs';
 import {aggregateNcaResults, DEFAULT_AGG_PARAMS} from './results-aggregator';
-import {computeBioavailability, isIntravascular} from './bioavailability';
+import {
+  computeBioavailability, isIntravascular, IV_REF_CAUSES, IV_REF_CAUSE_COL, IV_REFERENCE_PARTIAL,
+} from './bioavailability';
+import type {IvRefCause} from './bioavailability';
 import {buildMeanSdProfile} from './mean-sd-profile';
 import {compositeGroupKey, KEY_SEP} from './composite-group-key';
 import {dedupGroupValuesByCanonical} from './study-grid';
@@ -163,16 +166,16 @@ function meanCvAt(agg: DG.DataFrame, param: string, i: number, nExcluded = 0): M
  *  absent-column result) — a NaN mean renders blank / NE, honest (never a fake 0). */
 const NA_MEANCV: MeanCv = {mean: NaN, cvPct: NaN, n: 0};
 
-/** The bioavailability warning code surfaced on a compound-tier row whose EV
- *  %F could not be fully estimated because a stratum had no IV reference. Merged
- *  into the row's `warnings` (→ study-grid Flags tooltip) so a blank %F cell is
- *  honestly explained, not silently dropped (rule 14 / thesis #4). */
-const NO_IV_REFERENCE_CODE = 'NO_IV_REFERENCE_FOR_STRATUM';
-/** Human-readable message for {@link NO_IV_REFERENCE_CODE} (v6). This warning is
- *  added by the adapter, not sci-comp, so its message is defined here — shown on the
- *  study-grid Flags tooltip alongside sci-comp's own messages. */
-const NO_IV_REFERENCE_MSG =
-  'No IV reference arm for this compound — absolute %F is not estimable.';
+/** The bioavailability warning codes surfaced on a compound-tier row whose EV %F could not
+ *  be estimated, or rests on part of the IV arm. Merged into the row's `warnings` (→
+ *  study-grid Flags tooltip) so a blank %F cell is honestly explained, not silently dropped
+ *  (rule 14 / thesis #4). The codes AND their compound-level sentences come from the ONE
+ *  vocabulary `IV_REF_CAUSES` (`bioavailability.ts`) — the tier used to carry a single
+ *  hard-coded "no IV reference arm" message, which was false whenever the arm existed but
+ *  could not be estimated (bioavailability-zero-iv-reference F3). Cause 1's code and text are
+ *  unchanged, so tier rows persisted before the fix keep rendering as they were stored. */
+const tierWarningFor = (code: IvRefCause | typeof IV_REFERENCE_PARTIAL): CompoundWarning =>
+  ({code, message: IV_REF_CAUSES[code].message(null)});
 
 /** Warning code for a study-grid thumbnail that pools across ≥2 dose clusters (E-warn,
  *  study-grid-grouping-columns). E3 pools all of a group's observations into ONE geomean
@@ -208,9 +211,10 @@ const CROSS_DOSE_RATIO_FACTOR = 2;
 interface FpctByCompound {
   /** Keyed `${compoundId}${KEY_SEP}${route}` → the compound's EV-strata %F. */
   readonly fPct: ReadonlyMap<string, MeanCv>;
-  /** Compound keys (the compound VALUE, or '' when ungrouped) with a no-IV
-   *  stratum — their EV rows carry {@link NO_IV_REFERENCE_CODE}. */
-  readonly noIvRefCompounds: ReadonlySet<string>;
+  /** Compound key (the compound VALUE, or '' when ungrouped) → the set of IV-reference
+   *  codes its EV strata raised: the not-estimable causes ({@link IvRefCause}) and the
+   *  `IV_REFERENCE_PARTIAL` qualifier. Its EV tier rows carry one warning per code. */
+  readonly causesByCompound: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /**
@@ -223,12 +227,13 @@ interface FpctByCompound {
  * re-derived here (thesis #1 / rule 5).
  *
  * `fPct` is keyed by `${compoundId}${KEY_SEP}${route}` → the compound's EV-strata
- * %F {@link MeanCv}; a present key with a NaN mean = EV compound with no IV
- * reference (NE, never faked — rule 14). `noIvRefCompounds` carries the honest
- * explanation: a stratum with no IV arm produces a `NO_IV_REFERENCE_FOR_STRATUM`
- * warning from `computeBioavailability`, and its compound's EV tier rows surface
- * that code (blank %F cell → explained on the Flags tooltip, not silently
- * dropped). An EMPTY result = no computable %F (no designated per-subject sex
+ * %F {@link MeanCv}; a present key with a NaN mean = EV compound whose %F is not
+ * estimable (NE, never faked — rule 14). `causesByCompound` carries the honest
+ * explanation: `computeBioavailability` names WHY per stratum (no IV arm / the arm is
+ * not estimable / the reference is not positive), and its compound's EV tier rows
+ * surface one warning per cause (blank %F cell → explained on the Flags tooltip, not
+ * silently dropped, and not blamed on an absent arm that is in fact present).
+ * An EMPTY result = no computable %F (no designated per-subject sex
  * column, no per-row dose, no route, or no EV strata) — every EV tier row then
  * gets {@link NA_MEANCV} and the study grid drops the whole %F column (Decision 2:
  * no paired arm anywhere → no column). `compoundCol` is the grouping column NAME,
@@ -268,7 +273,7 @@ function computeFpctByCompound(
   recipe: AnalysisRecipe,
   compoundCol: string | null,
 ): FpctByCompound {
-  const empty: FpctByCompound = {fPct: new Map(), noIvRefCompounds: new Set()};
+  const empty: FpctByCompound = {fPct: new Map(), causesByCompound: new Map()};
   const sexCol = recipe.columns.sexCol;
   const doseCol = recipe.columns.doseCol;
   if (sexCol === null || resultsDf.col(sexCol) === null) return empty;
@@ -284,29 +289,33 @@ function computeFpctByCompound(
   }
   if (table.rowCount === 0) return empty; // no EV strata to divide by an IV reference
 
-  // An EMPTY F_PCT cell in the stratum table = an EV stratum with NO IV reference
-  // (bioavailability.ts emits NO_IV_REFERENCE_FOR_STRATUM for exactly these). Collect
-  // the affected compounds directly off the table (no warning-string parsing) so
-  // their EV tier rows can surface the honest explanation.
+  // Why each compound's %F is not estimable, read from the producer's own
+  // `IV_REF_CAUSE` column (no warning-string parsing, no re-derivation), so the tier
+  // names the SAME cause the %F grid and the pipeline name. This replaces the old
+  // `isNone(F_PCT)` test, which could only say "something is missing" and therefore
+  // reported every cause as "no IV reference arm" — false whenever the arm existed but
+  // no animal in it was estimable, and the lie the earlier fix pushed onto this surface
+  // (bioavailability-zero-iv-reference F3; the `+Infinity` case it deliberately left
+  // alone no longer exists, since a non-positive reference is now cause 3).
   //
-  // **`isNone`, NOT `Number.isNaN`** (nca-dg-native-missing-values F2). `F_PCT` is
-  // built by `f64Column`, so an absent %F is `DG.FLOAT_NULL` — and
-  // `Number.isNaN(2.68e-34)` is FALSE. The old predicate would `continue` on every
-  // row, leave this set EMPTY, and make the honest "no IV reference" disclosure
-  // silently disappear from the study grid. A bare `get()` is no help either: it
-  // returns the raw sentinel even on a null cell (probe PR-2).
-  //
-  // Deliberately `isNone` ALONE, not `isNone || !isFinite`: a `+Infinity` F_PCT
-  // means the IV arm EXISTS but had zero exposure, which is a different fact.
-  // Reporting it as "no IV reference" would fabricate a disclosure. That defect is
-  // filed as its own gap.
-  const fCol = table.col('F_PCT')!;
+  // The partial-reference qualifier rides the same collection: %F is a NUMBER there, so
+  // it has no cause, and the gap `IV_N < IV_N_TOTAL` is what says the reference rests on
+  // part of the IV arm (D8).
   const tblCompoundCol = compoundCol !== null ? table.col(compoundCol) : null;
-  const noIvRefCompounds = new Set<string>();
+  const causeCol = table.col(IV_REF_CAUSE_COL);
+  const ivNCol = table.col('IV_N');
+  const ivNTotalCol = table.col('IV_N_TOTAL');
+  const causesByCompound = new Map<string, Set<string>>();
   for (let i = 0; i < table.rowCount; i++) {
-    if (!fCol.isNone(i)) continue;
-    noIvRefCompounds.add(
-      (tblCompoundCol !== null && !tblCompoundCol.isNone(i)) ? tblCompoundCol.getString(i) : '');
+    const cause = causeCol !== null && !causeCol.isNone(i) ? causeCol.getString(i) : '';
+    const ivN = ivNCol !== null && !ivNCol.isNone(i) ? (ivNCol.get(i) as number) : 0;
+    const ivNTotal = ivNTotalCol !== null && !ivNTotalCol.isNone(i) ? (ivNTotalCol.get(i) as number) : 0;
+    const partial = cause === '' && ivN > 0 && ivN < ivNTotal;
+    if (cause === '' && !partial) continue;
+    const key = (tblCompoundCol !== null && !tblCompoundCol.isNone(i)) ? tblCompoundCol.getString(i) : '';
+    let set = causesByCompound.get(key);
+    if (set === undefined) {set = new Set(); causesByCompound.set(key, set);}
+    set.add(cause !== '' ? cause : IV_REFERENCE_PARTIAL);
   }
 
   // Aggregate the stratum-level F% to the compound grain with the validated
@@ -326,7 +335,7 @@ function computeFpctByCompound(
     const routeKey = (rCol !== null && !rCol.isNone(i)) ? rCol.getString(i) : '';
     fPct.set(`${compoundKey}${KEY_SEP}${routeKey}`, meanCvAt(fAgg, 'F_PCT', i));
   }
-  return {fPct, noIvRefCompounds};
+  return {fPct, causesByCompound};
 }
 
 /** Result of {@link buildCurvesByCompound}: the curve map plus whether it is keyed
@@ -832,7 +841,7 @@ export function buildSummaryCache(
     // v4 (chemist-sar-grid S2): cross-profile %F per (compound × EV route), matched
     // to each EXTRAVASCULAR tier row (IV rows → null). The compound key is the same
     // (composite) key the tier uses, so the %F↔tier join is by identical strings.
-    const {fPct: fPctByCompound, noIvRefCompounds} =
+    const {fPct: fPctByCompound, causesByCompound} =
       computeFpctByCompound(fpctFrame, recipe, compoundColName);
 
     // v5 (chemist-sar-grid S4): inline curve thumbnails, keyed by the SAME identity
@@ -894,8 +903,14 @@ export function buildSummaryCache(
       const nEx = excludedByGroup.get(aggKey) ?? 0;
       const wmap = perGroupWarnings.get(aggKey) ?? new Map<string, string>();
       const warnings: CompoundWarning[] = Array.from(wmap, ([code, message]) => ({code, message}));
-      if (!iv && noIvRefCompounds.has(compoundKeyForF) && !warnings.some((w) => w.code === NO_IV_REFERENCE_CODE))
-        warnings.push({code: NO_IV_REFERENCE_CODE, message: NO_IV_REFERENCE_MSG});
+      // One warning per cause the compound's EV strata raised (de-duplicated by code, as
+      // before): a compound whose %F failed for two different reasons says both.
+      if (!iv) {
+        for (const code of causesByCompound.get(compoundKeyForF) ?? []) {
+          if (!warnings.some((w) => w.code === code))
+            warnings.push(tierWarningFor(code as IvRefCause | typeof IV_REFERENCE_PARTIAL));
+        }
+      }
 
       // E3: this row's pooled thumbnail (one series), keyed per (compound × ROUTE) when
       // route-split so it is its OWN route's curve. Relabel the single series' `group` to

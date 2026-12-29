@@ -16,7 +16,9 @@ import * as DG from 'datagrok-api/dg';
 import {
   aggregateNcaResults, computeBioavailability, isIntravascular, numAt,
   detectOccasionColumn, isOccasionName, profileRowsOf, resolveOccasion,
+  IV_REF_CAUSES, IV_REF_CAUSE_COL, IV_REFERENCE_PARTIAL,
 } from '../adapter';
+import type {IvRefCause} from '../adapter';
 import {MIXED_SEX, VERDICT_BLOCKED, VERDICT_REVIEW} from './pipeline-compute';
 import {NO_SEX_COLUMN} from './pipeline-mapping';
 
@@ -45,6 +47,12 @@ const cellKey = (vals: ReadonlyArray<string>, route: string, dose: number): stri
   [...vals, route, String(dose)].join('\u0001');
 
 interface ArmF {f: number; reason: string; ivN: number}
+
+/** D6: a null %F with NO IV-reference cause. Reachable only under a non-default `'gmean'`
+ *  denominator, where a zero-AUC extravascular arm's geometric mean is NaN while the IV
+ *  reference is alive. Its own neutral reason — never `'no IV reference'`, which would blame a
+ *  reference that exists. Lives here, not in `IV_REF_CAUSES`: it is not a reference cause. */
+const EV_NOT_ESTIMABLE_REASON = 'extravascular exposure not estimable';
 
 /**
  * F% per arm of `agg`, from `computeBioavailability` on the profile rows `src`,
@@ -76,18 +84,25 @@ function bioavailabilityByArm(src: DG.DataFrame, agg: DG.DataFrame, keys: Readon
   const dose = agg.col('DOSE')!;
   const sexCol = agg.col('SEX');
   const out: ArmF[] = [];
-  let cells: Map<string, {f: number; ivN: number}> | null = null;
+  let cells: Map<string, {f: number; ivN: number; cause: string}> | null = null;
   if (sexCol !== null) {
     const srcSex = src.col('SEX')!;
     const single = src.clone(DG.BitSet.create(src.rowCount, (i) => SINGLE_SEX.has(srcSex.getString(i))));
     const strat = [...matchKeys, 'SEX'];
     const {table, warnings} = computeBioavailability(single, {doseCol: 'DOSE', routeCol: 'ROUTE', stratifyCols: strat,
       ...(sameOccasion && occasionKey !== null ? {occasionCol: occasionKey} : {})});
+    // The cross-occasion note first, then the partial-reference one: a fixed order, so two
+    // runs of the same study print the same note (R2-5).
     for (const w of warnings) if (w.code === 'CROSS_OCCASION_IV_REFERENCE') notes.push(w.message);
+    for (const w of warnings) if (w.code === IV_REFERENCE_PARTIAL) notes.push(w.message);
+    const causeCol = table.col(IV_REF_CAUSE_COL);
     cells = new Map();
     for (let i = 0; i < table.rowCount; i++) {
       cells.set(cellKey(strat.map((s) => table.col(s)!.getString(i)), table.col('ROUTE')!.getString(i),
-        numAt(table.col('DOSE')!, i)), {f: numAt(table.col('F_PCT')!, i), ivN: table.col('IV_N')!.get(i)});
+        numAt(table.col('DOSE')!, i)), {
+        f: numAt(table.col('F_PCT')!, i), ivN: table.col('IV_N')!.get(i),
+        cause: causeCol !== null && !causeCol.isNone(i) ? causeCol.getString(i) : '',
+      });
     }
   }
   for (let i = 0; i < agg.rowCount; i++) {
@@ -99,9 +114,18 @@ function bioavailabilityByArm(src: DG.DataFrame, agg: DG.DataFrame, keys: Readon
     if (!SINGLE_SEX.has(sex)) {out.push(none('sex varies within subject')); continue;}
     const cell = cells.get(cellKey([...matchKeys.map((k) => agg.col(k)!.getString(i)), sex],
       route.getString(i), numAt(dose, i)));
-    if (cell === undefined) out.push(none('no AUCinf/dose in this arm'));
-    else if (!Number.isFinite(cell.f)) out.push({f: NaN, reason: 'no IV reference', ivN: cell.ivN});
-    else out.push({f: cell.f, reason: '', ivN: cell.ivN});
+    if (cell === undefined) {out.push(none('no AUCinf/dose in this arm')); continue;}
+    // The reason comes from the row's OWN cause (D2), never from the nullness of %F: a null
+    // %F on an arm that HAS an IV arm used to read 'no IV reference', which was false. Cause 1
+    // keeps that string byte-identical, so flow consumers matching it still match.
+    if (!Number.isFinite(cell.f)) {
+      out.push({
+        f: NaN, ivN: cell.ivN,
+        reason: cell.cause !== '' ? IV_REF_CAUSES[cell.cause as IvRefCause].reason : EV_NOT_ESTIMABLE_REASON,
+      });
+      continue;
+    }
+    out.push({f: cell.f, reason: '', ivN: cell.ivN});
   }
   return out;
 }

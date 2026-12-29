@@ -472,6 +472,108 @@ category('Occasion: F% and cell summaries (F2)', () => {
     for (let i = 0; i < t.rowCount; i++)
       expect(s(t, 'IV_OCCASION', i), '1', `row ${i}: the Day-1 IV reference`);
   });
+
+  test('AC-1.7 (D7): an own-occasion IV arm that exists but is not estimable does NOT borrow', async () => {
+    // Day 1: a healthy IV arm + a PO arm. Day 28: an IV arm whose only animal has no AUC∞
+    // (λz not estimated, or excluded by review) + a PO arm.
+    //
+    // Before D7 the Day-28 PO row borrowed the Day-1 IV reference and showed a number. It
+    // must not: Day-1 clearance need not equal Day-28 clearance under accumulation or
+    // induction, and an analyst's Exclude λz on the Day-28 IV arm must not be silently
+    // replaced by another day's reference. Declared number change (user decision D7).
+    const rows: [string, string, string, number, number][] = [
+      // day, subject, route, dose, aucinf
+      ['1', 'A1', 'IV-bolus', 1, 4],
+      ['1', 'A2', 'PO', 1, 2],
+      ['28', 'B1', 'IV-bolus', 1, NaN],
+      ['28', 'B2', 'PO', 1, 2],
+    ];
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('StudyDay', rows.map((r) => r[0])),
+      DG.Column.fromStrings('SUBJECT', rows.map((r) => r[1])),
+      DG.Column.fromStrings('Route', rows.map((r) => r[2])),
+      DG.Column.fromStrings('Sex', rows.map(() => 'F')),
+      DG.Column.fromFloat64Array('Dose_mg_kg', Float64Array.from(rows.map((r) => r[3]))),
+      DG.Column.fromFloat64Array('aucinf.obs', Float64Array.from(rows.map((r) => r[4]))),
+    ]);
+    const res = computeBioavailability(df, {doseCol: 'Dose_mg_kg', aucInfCol: 'aucinf.obs', routeCol: 'Route',
+      stratifyCols: ['StudyDay', 'Sex'], occasionCol: 'StudyDay', denominatorStat: 'mean'});
+    const t = res.table;
+    let day28 = -1; let day1 = -1;
+    for (let i = 0; i < t.rowCount; i++) {
+      if (s(t, 'StudyDay', i) === '28') day28 = i;
+      if (s(t, 'StudyDay', i) === '1') day1 = i;
+    }
+    expect(day28 >= 0 && day1 >= 0, true, 'both PO rows present');
+    expect(t.col('F_PCT')!.isNone(day28), true, 'Day 28 %F is not estimable (no borrow)');
+    expect(s(t, 'IV_REF_CAUSE', day28), 'IV_REFERENCE_NOT_ESTIMABLE', 'Day 28 reports its OWN cause');
+    expect(res.warnings.some((x) => x.code === 'CROSS_OCCASION_IV_REFERENCE'), false,
+      'no cross-occasion borrowing for a cause-2 occasion');
+    // Day 1 is untouched: its own IV arm is fine.
+    expect(t.col('F_PCT')!.isNone(day1), false, 'Day 1 %F unchanged');
+    expect(Math.abs((t.col('F_PCT')!.get(day1) as number) - 50) < 1e-9, true, 'Day 1 = 2 / 4 × 100');
+  });
+
+  test('AC-1.8 (R2-4): a cause on a BORROWED reference names the occasion it was borrowed from', async () => {
+    // Day 28 has NO IV row at all (census 0), so D7 lets it borrow Day 1's reference. When
+    // that borrowed reference is itself unusable, the cause and its sentence must speak about
+    // the occasion the row actually took the reference FROM: a message naming Day 28 would
+    // send the analyst to an arm that does not exist.
+    const frame = (rows: ReadonlyArray<[string, string, string, number, number]>): DG.DataFrame =>
+      DG.DataFrame.fromColumns([
+        DG.Column.fromStrings('StudyDay', rows.map((r) => r[0])),
+        DG.Column.fromStrings('SUBJECT', rows.map((r) => r[1])),
+        DG.Column.fromStrings('Route', rows.map((r) => r[2])),
+        DG.Column.fromStrings('Sex', rows.map(() => 'F')),
+        DG.Column.fromFloat64Array('Dose_mg_kg', Float64Array.from(rows.map((r) => r[3]))),
+        DG.Column.fromFloat64Array('aucinf.obs', Float64Array.from(rows.map((r) => r[4]))),
+      ]);
+    const run = (df: DG.DataFrame): ReturnType<typeof computeBioavailability> =>
+      computeBioavailability(df, {doseCol: 'Dose_mg_kg', aucInfCol: 'aucinf.obs', routeCol: 'Route',
+        stratifyCols: ['StudyDay', 'Sex'], occasionCol: 'StudyDay', denominatorStat: 'mean'});
+    const dayOf = (t: DG.DataFrame, day: string): number => {
+      for (let i = 0; i < t.rowCount; i++) if (s(t, 'StudyDay', i) === day) return i;
+      return -1;
+    };
+
+    // (a) The borrow SUCCEEDS and the donor's reference is non-positive: a zero-AUC IV arm is
+    // admitted (finite AUC∞, usable dose), so it forms a reference — one that cannot divide.
+    const borrowed = run(frame([
+      ['1', 'A1', 'IV-bolus', 1, 0],
+      ['1', 'A2', 'PO', 1, 2],
+      ['28', 'B2', 'PO', 1, 2],
+    ]));
+    const bt = borrowed.table;
+    const d28 = dayOf(bt, '28');
+    expect(d28 >= 0, true, 'the Day-28 PO row is present');
+    expect(bt.col('F_PCT')!.isNone(d28), true, 'Day 28 %F is not estimable');
+    expect(s(bt, 'IV_REF_CAUSE', d28), 'IV_REFERENCE_NOT_POSITIVE',
+      'the cause is the BORROWED reference`s, not Day 28`s own absence');
+    expect(borrowed.warnings.some((x) => x.code === 'CROSS_OCCASION_IV_REFERENCE'), true,
+      'the borrow itself is disclosed');
+    const w = borrowed.warnings.find((x) => x.code === 'IV_REFERENCE_NOT_POSITIVE');
+    expect(w !== undefined, true, 'the cause-3 warning is raised');
+    expect(w!.message.includes('StudyDay=1'), true,
+      `the sentence names the occasion the reference came from: ${w?.message}`);
+    expect(s(bt, 'IV_OCCASION', d28), '1', 'and the row records which occasion it used');
+
+    // (b) No donor exists at all (the only IV arm has no estimable AUC∞, so nothing was
+    // admitted anywhere): Day 28 keeps its OWN cause 1, which is true — it has no IV arm —
+    // while Day 1 reports cause 2 for the arm it does have. MEASURED: an unusable donor is
+    // not borrowed, so the two days give DIFFERENT causes, each true of its own stratum.
+    const noDonor = run(frame([
+      ['1', 'A1', 'IV-bolus', 1, NaN],
+      ['1', 'A2', 'PO', 1, 2],
+      ['28', 'B2', 'PO', 1, 2],
+    ]));
+    const nt = noDonor.table;
+    expect(s(nt, 'IV_REF_CAUSE', dayOf(nt, '1')), 'IV_REFERENCE_NOT_ESTIMABLE',
+      'Day 1 HAS an IV arm nobody could estimate');
+    expect(s(nt, 'IV_REF_CAUSE', dayOf(nt, '28')), 'NO_IV_REFERENCE_FOR_STRATUM',
+      'Day 28 genuinely has no IV arm, and no borrow was possible');
+    expect(noDonor.warnings.some((x) => x.code === 'CROSS_OCCASION_IV_REFERENCE'), false,
+      'nothing was borrowed, so nothing claims a borrow');
+  });
 });
 
 // ── F5 — Pipeline F% pairing ────────────────────────────────────────────────────
@@ -543,5 +645,19 @@ category('Occasion: derived-basis staleness (F6)', () => {
     // The ONE predicate every reader calls: isEntryStale carries the new term.
     expect(isEntryStale({engineVersion: 'x', resultsBasis: 'y', groupByCols: ['StudyDay'], columns: {} as never,
       passthroughCols: [], summaryCache: tier(52)} as never), true, 'isEntryStale reads it');
+  });
+
+  test('AC-3.5: an entry stamped with the PREVIOUS basis reads stale (the bump is pinned)', async () => {
+    // The literal `'occasion-1'`, not `undefined`: an entry written before the three-cause fix
+    // carries that stamp, and its multi-occasion %F can move (D7 stopped the cross-occasion
+    // borrow). Pinning the literal is what makes the F3b bump a contract — with only an
+    // unstamped case asserted, reverting DERIVED_BASIS to 'occasion-1' would fail no test.
+    const stamped = (basis: string): boolean => isDerivedBasisStale({...base,
+      groupByCols: ['Dose_mg_kg', 'StudyDay'], summaryCache: tier(52), derivedBasis: basis});
+    expect(stamped('occasion-1'), true, 'the pre-fix stamp is stale');
+    expect(stamped(DERIVED_BASIS), false, 'the current stamp is fresh');
+    // "DERIVED_BASIS is no longer 'occasion-1'" needs no assertion: the constant is a literal
+    // type, so a revert makes `stamped(DERIVED_BASIS)` above read the stale branch AND the
+    // comparison a compile error (measured: TS2367 when it was written as a runtime check).
   });
 });

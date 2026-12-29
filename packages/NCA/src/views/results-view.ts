@@ -51,9 +51,10 @@ import {DEFAULT_RULES, DEFAULT_ACCEPTANCE_RSQUARED, numAt, isLzServiceColumn,
   REVIEW_ACTION_LABEL, isSparseLzDependentCol, REVIEW_COL, REVIEW_EXCLUDED,
   LZ_REVIEW_INFO_COL, REVIEW_TO_REVIEW, upsertStringColumn,
   ACCEPT_REASONS_COL, ACCEPTANCE_FLAG_CODES, criterionShortLabel, reasonsCellValue, ACCEPTANCE_COL, FLAG_COLS,
-  tagReasonPillsColumn, BW_UNIT, fPctMeaningFor} from '../adapter';
+  tagReasonPillsColumn, BW_UNIT, fPctMeaningFor, IV_REF_CAUSES, IV_REF_CAUSE_COL, F_STRATIFY_TAG} from '../adapter';
 import type {
   AcceptanceReading, AcceptanceFlagCode, FlagState, ReviewDecisionRecord, PipelineFlag, AnalysisOrigin, ReviewInfo,
+  IvRefCause,
 } from '../adapter';
 import {richTipEl} from './rich-tooltip';
 import type {RichTipSpec} from './rich-tooltip';
@@ -3019,19 +3020,34 @@ const BIOAVAIL_FIXED:
       IV_DN_AUC: {
         header: 'dn-AUC_0–∞ (IV ref.)', width: 156,
         desc: 'Matched IV-arm dose-normalized AUC_0–∞ — the %F reference ' +
-        'denominator for the same stratum. NaN when the dataset has no IV arm ' +
-        'for the stratum (never a pooled / cross-stratum fallback).',
+        'denominator for the same stratum (never a pooled / cross-stratum fallback). Blank ' +
+        'when the stratum has no IV arm, or when no IV animal has both an estimable ' +
+        'AUC_0–∞ and a usable dose; a value ≤ 0 is shown as computed, and %F stays blank ' +
+        'against it (a non-positive reference cannot carry a ratio).',
         format: '0.000',
       },
       IV_N: {
         header: 'N (IV ref.)', width: 80, format: '0',
         desc: 'IV-arm subjects contributing to the reference dn-AUC_0–∞ of the same stratum.',
       },
+      IV_N_TOTAL: {
+        header: 'N (IV arm)', width: 80, format: '0',
+        desc: 'IV subjects the stratum HAS, estimable or not. Fewer contributing (N (IV ref.)) ' +
+        'than present means the reference rests on part of the IV arm — the others have no ' +
+        'estimable AUC_0–∞ or no usable dose.',
+      },
+      [IV_REF_CAUSE_COL]: {
+        header: 'Why not estimable', width: 180,
+        desc: 'Why %F could not be estimated for this stratum. Hidden: the reason is shown ' +
+        'on the %F cell tooltip, in words.',
+      },
       F_PCT: {
         header: '%F', width: 64,
         desc: 'Absolute bioavailability F = 100 × dn-AUC(EV) / dn-AUC(IV ref.). ' +
-        'Uncapped — values above 100% are reported, not clamped. NaN when no ' +
-        'IV reference exists for the stratum.',
+        'Uncapped — values above 100% are reported, not clamped. Not estimable (blank) when ' +
+        'the stratum has no IV arm, when its IV arm has no animal with both an estimable ' +
+        'AUC_0–∞ and a usable dose, or when the IV reference is not positive — the cell ' +
+        'tooltip says which.',
         format: '0.0',
       },
     };
@@ -3045,16 +3061,48 @@ const BIOAVAIL_FIXED:
  * re-Compute (tags / format live on the fresh frame).
  */
 export function configureBioavailabilityGrid(grid: DG.Grid): void {
+  // The cause rides the frame for the readers, not the eye: its words are on the %F cell
+  // tooltip below. Idempotent, and re-applied after the re-Compute `dataFrame =` swap.
+  const causeGc = grid.col(IV_REF_CAUSE_COL);
+  if (causeGc !== null) causeGc.visible = false;
   // Friendly headers / formats / widths (the long `dn-AUC_0–∞ (…)` labels
   // truncate at the default width) + header tooltips — shared with the dose-
   // proportionality grids via {@link applyFixedGridSpec}. The %F cell of an i.p. row carries what
   // %F means after i.p. dosing (nca-ip-route F4) — in this grid's ONE tooltip handler.
   applyFixedGridSpec(grid, BIOAVAIL_FIXED, {cellTip: (name, row) => {
     if (name !== 'F_PCT') return null;
-    const route = grid.dataFrame.col('ROUTE');
+    const df = grid.dataFrame;
+    const route = df.col('ROUTE');
     const meaning = route !== null && !route.isNone(row) ? fPctMeaningFor(route.getString(row)) : null;
-    return meaning !== null ? {title: '%F', summary: meaning} : null;
+    // A blank %F cell says WHY, in the producer's own words (IV_REF_CAUSES) — read from the
+    // row's hidden cause column, never re-derived here, so this tooltip, the pipeline reason
+    // and the study-grid tier cannot disagree. Beside the i.p. meaning line, in the grid's
+    // ONE tooltip handler.
+    const causeCol = df.col(IV_REF_CAUSE_COL);
+    const code = causeCol !== null && !causeCol.isNone(row) ? causeCol.getString(row) : '';
+    const why = code !== '' && code in IV_REF_CAUSES ?
+      IV_REF_CAUSES[code as IvRefCause].message(stratumLabelOf(df, row)) : null;
+    if (why === null) return meaning !== null ? {title: '%F', summary: meaning} : null;
+    return {title: '%F not estimable', summary: why, ...(meaning !== null ? {detail: meaning} : {})};
   }});
+}
+
+/** The stratum label of an F%-table row for a cause sentence: the stratify columns as
+ *  `SEX=M|DAY=8`, the same shape `computeBioavailability` puts in its warnings — so the
+ *  tooltip and the banner name the stratum identically. The key columns come from the
+ *  producer's own {@link F_STRATIFY_TAG} stamp, NOT from the column order: reconstructing
+ *  them positionally ("everything before `DOSE` except `ROUTE`") is the drift this cause
+ *  vocabulary exists to remove. Unstratified analysis ⇒ `null` (the compound-level wording). */
+function stratumLabelOf(df: DG.DataFrame, row: number): string | null {
+  const stamped = df.getTag(F_STRATIFY_TAG) ?? '';
+  if (stamped === '') return null;
+  const parts: string[] = [];
+  for (const name of stamped.split('|')) {
+    const col = df.col(name);
+    if (col === null) return null;
+    parts.push(`${name}=${col.isNone(row) ? '' : col.getString(row)}`);
+  }
+  return parts.length > 0 ? parts.join('|') : null;
 }
 
 // ── Dose proportionality (Smith power model) grids ─────────────────────────

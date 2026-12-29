@@ -83,8 +83,16 @@ export {
 } from './route-normalize';
 export type {RouteNormalization, RouteColumnResult} from './route-normalize';
 
-export {computeBioavailability, isIntravascular, IP_F_MEANING, fPctMeaningFor} from './bioavailability';
-export type {BioavailabilityOptions, BioavailabilityResult, BioavailabilityWarning} from './bioavailability';
+export {
+  computeBioavailability, isIntravascular, IP_F_MEANING, fPctMeaningFor,
+  IV_REF_CAUSES, IV_REF_CAUSE_COL, IV_REFERENCE_PARTIAL, F_STRATIFY_TAG,
+} from './bioavailability';
+export type {
+  BioavailabilityOptions, BioavailabilityResult, BioavailabilityWarning,
+  // `IvRefText` / `IvRefDetail` / `IvRefMissing` stay module-private: they shape the
+  // vocabulary's own `message(stratum, detail?)` signature, which no consumer constructs.
+  IvRefCause,
+} from './bioavailability';
 
 export {
   computeAccumulationRatios,

@@ -21,7 +21,8 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect, expectFloat, before} from '@datagrok-libraries/test/src/test';
 
-import {computeBioavailability} from '../adapter/bioavailability';
+import {computeBioavailability, IV_REF_CAUSE_COL, F_STRATIFY_TAG} from '../adapter/bioavailability';
+import type {DenominatorStat} from '../adapter/bioavailability';
 import {aggregateNcaResults} from '../adapter/results-aggregator';
 import {unmappedGridColumns} from '../views/results-view';
 
@@ -190,6 +191,183 @@ category('Adapter: bioavailability (F%)', () => {
     expect(arith.denominatorStat, 'mean', 'arith stat surfaced');
     expect(geo.denominatorStat, 'gmean', 'geo stat surfaced');
   });
+
+  // ── The three causes of a not-estimable %F (bioavailability-zero-iv-reference F1) ──
+  //
+  // Oracle: PKNCA 0.12.1 `pk.calc.f` (R/pk.calc.simple.R), printed from the installed
+  // package during research:
+  //   mask_zero <- is.na(auc1) | (auc1 <= 0) | is.na(dose2) | (dose2 <= 0) |
+  //                is.na(dose1) | (dose1 <= 0)   → NA_real_
+  // Measured probe calls: pk.calc.f(1, auc1=0, 1, auc2=5) = NA (AC-1.1),
+  // pk.calc.f(1, auc1=-2, 1, auc2=5) = NA (AC-1.2), pk.calc.f(1, auc1=5, 1, auc2=0) = 0
+  // (AC-1.6 — the mask has NO auc2 term, so a zero EV exposure is a real F of 0, not a
+  // failure). GROUND_TRUTH, not a re-derivation.
+  //
+  // **Every test here pins `denominatorStat`.** Without the pin a cause-3 assertion passes
+  // VACUOUSLY against unfixed code: under 'gmean' a non-positive IV set already yields NaN
+  // and the pre-existing `!isFinite` guard already caught it, so only 'mean' exercises the
+  // new predicate. `AUC_INF` is written directly here, so no BLQ rule is in the path (the
+  // engine paths are T5 / T5b / T5c in the pipeline-level tests).
+
+  /** A one-stratum frame: IV rows with the given AUC∞ (NaN = not estimable) at dose 1, and
+   *  one PO row with a positive AUC∞ at dose 1 — so the EV numerator is never the variable
+   *  under test. */
+  function ivFrame(ivAucs: ReadonlyArray<number>, opts: {ivDose?: number; evAuc?: number} = {}): DG.DataFrame {
+    const route = [...ivAucs.map(() => 'IV-bolus'), 'PO'];
+    const dose = [...ivAucs.map(() => opts.ivDose ?? 1), 1];
+    const auc = [...ivAucs, opts.evAuc ?? 2];
+    return DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('ROUTE', route),
+      DG.Column.fromStrings('SEX', route.map(() => 'F')),
+      DG.Column.fromFloat64Array('Dose_mg_kg', Float64Array.from(dose)),
+      DG.Column.fromFloat64Array('AUC_INF', Float64Array.from(auc)),
+    ]);
+  }
+
+  const runF = (df: DG.DataFrame, stat: DenominatorStat): ReturnType<typeof computeBioavailability> =>
+    computeBioavailability(df, {doseCol: 'Dose_mg_kg', stratifyCols: ['SEX'], denominatorStat: stat});
+
+  /** The PO row's cause code, '' when %F is a number. */
+  const causeAt = (t: DG.DataFrame, row: number): string => {
+    const c = t.col(IV_REF_CAUSE_COL)!;
+    return c.isNone(row) ? '' : c.getString(row);
+  };
+
+  test('AC-1.1: a ZERO IV reference → %F not estimable, cause IV_REFERENCE_NOT_POSITIVE', async () => {
+    const {table, warnings} = runF(ivFrame([0, 0]), 'mean');
+    expect(table.rowCount, 1, 'one PO stratum row');
+    expect(table.col('F_PCT')!.isNone(0), true, '%F is not estimable (was +Infinity)');
+    expect(causeAt(table, 0), 'IV_REFERENCE_NOT_POSITIVE', 'cause 3');
+    expect(table.col('IV_DN_AUC')!.get(0), 0, 'the reference still shows the 0 it is');
+    expect(warnings.some((w) => w.code === 'IV_REFERENCE_NOT_POSITIVE'), true, 'cause-3 warning raised');
+    expect(warnings.some((w) => w.code === 'NO_IV_REFERENCE_FOR_STRATUM'), false,
+      'NOT reported as a missing IV arm — the arm is present');
+  });
+
+  test('AC-1.2: a NEGATIVE IV reference → the same cause (PKNCA masks auc1 <= 0)', async () => {
+    // Today this row gives a number (a negative %F). Declared change, user decision D4.
+    const {table} = runF(ivFrame([-2]), 'mean');
+    expect(table.col('F_PCT')!.isNone(0), true, '%F not estimable, not a negative number');
+    expect(causeAt(table, 0), 'IV_REFERENCE_NOT_POSITIVE', 'cause 3 covers a negative reference');
+  });
+
+  test('AC-1.2b: IV rows whose dose is missing or ≤ 0 → cause 2, not "no IV arm"', async () => {
+    // D5: the animal WAS dosed IV; the dose value is what is unusable.
+    const {table, warnings} = runF(ivFrame([4, 4], {ivDose: 0}), 'mean');
+    expect(table.col('F_PCT')!.isNone(0), true, '%F not estimable');
+    expect(causeAt(table, 0), 'IV_REFERENCE_NOT_ESTIMABLE', 'cause 2');
+    const w = warnings.find((x) => x.code === 'IV_REFERENCE_NOT_ESTIMABLE');
+    expect(w !== undefined, true, 'cause-2 warning raised');
+    expect(w!.message.includes('usable dose'), true, `the message names the dose: ${w?.message}`);
+  });
+
+  test('AC-1.3: the statistic cannot hide it — a zero reference is cause 3 under gmean too', async () => {
+    const {table} = runF(ivFrame([0, 0]), 'gmean');
+    expect(table.col('F_PCT')!.isNone(0), true, '%F not estimable under gmean');
+    expect(causeAt(table, 0), 'IV_REFERENCE_NOT_POSITIVE', 'same cause as under mean');
+  });
+
+  test('AC-1.4: IV rows present but no estimable AUC∞ → IV_REFERENCE_NOT_ESTIMABLE, IV_N = 0', async () => {
+    const {table, warnings} = runF(ivFrame([NaN, NaN]), 'mean');
+    expect(table.col('F_PCT')!.isNone(0), true, '%F not estimable');
+    expect(causeAt(table, 0), 'IV_REFERENCE_NOT_ESTIMABLE', 'cause 2');
+    expect(table.col('IV_N')!.get(0), 0, 'no IV animal feeds the reference');
+    expect(table.col('IV_N_TOTAL')!.get(0), 2, 'but the stratum HAS two IV animals');
+    const w = warnings.find((x) => x.code === 'IV_REFERENCE_NOT_ESTIMABLE');
+    expect(w!.message.includes('AUC∞'), true, `the message names the AUC: ${w?.message}`);
+  });
+
+  test('AC-1.5: no IV row at all → NO_IV_REFERENCE_FOR_STRATUM (cause 1, unchanged)', async () => {
+    const {table, warnings} = runF(ivFrame([]), 'mean');
+    expect(causeAt(table, 0), 'NO_IV_REFERENCE_FOR_STRATUM', 'cause 1');
+    expect(table.col('IV_N_TOTAL')!.get(0), 0, 'census is zero');
+    const w = warnings.find((x) => x.code === 'NO_IV_REFERENCE_FOR_STRATUM');
+    // Byte-identical to the pre-fix text: persisted caches and flow consumers match it.
+    expect(w!.message.startsWith('No IV arm for stratum'), true, `cause-1 wording kept: ${w?.message}`);
+  });
+
+  test('AC-1.6: a ZERO EV numerator against a live reference → %F = 0, no warning', async () => {
+    // GROUND_TRUTH: pk.calc.f(1, auc1=5, 1, auc2=0) = 0. A zero extravascular exposure is a
+    // real finding (no absorption), NOT a failure — this pins against a "symmetric" guard
+    // being written later.
+    const {table, warnings} = runF(ivFrame([5], {evAuc: 0}), 'mean');
+    expect(table.col('F_PCT')!.isNone(0), false, '%F exists');
+    expect(table.col('F_PCT')!.get(0), 0, '%F is exactly 0');
+    expect(causeAt(table, 0), '', 'no cause');
+    expect(warnings.length, 0, 'no warning for a real zero');
+  });
+
+  test('AC-1.9 (D8): a partly estimable IV arm keeps its %F and says so', async () => {
+    const {table, warnings} = runF(ivFrame([4, NaN, NaN]), 'mean');
+    expect(table.col('F_PCT')!.isNone(0), false, '%F stands on the estimable animal');
+    expect(table.col('F_PCT')!.get(0), 50, '2 / 4 × 100 — the number is unchanged by the disclosure');
+    expect(table.col('IV_N')!.get(0), 1, 'one animal feeds the reference');
+    expect(table.col('IV_N_TOTAL')!.get(0), 3, 'three IV animals in the stratum');
+    expect(causeAt(table, 0), '', 'a qualifier, not a cause — %F exists');
+    const w = warnings.find((x) => x.code === 'IV_REFERENCE_PARTIAL');
+    expect(w !== undefined, true, 'partial-reference warning raised');
+    expect(w!.message.includes('1 of 3'), true, `the message carries N of M: ${w?.message}`);
+    // An all-estimable arm raises none.
+    const full = runF(ivFrame([4, 4]), 'mean');
+    expect(full.table.col('IV_N')!.get(0), full.table.col('IV_N_TOTAL')!.get(0), 'IV_N = IV_N_TOTAL');
+    expect(full.warnings.some((x) => x.code === 'IV_REFERENCE_PARTIAL'), false, 'no partial warning');
+  });
+
+  test('T1b: mixed IV arm, a tiny reference, and an all-zero gmean set', async () => {
+    // A mixed arm: the reference equals the survivor under BOTH statistics (one value).
+    for (const stat of ['mean', 'gmean'] as const) {
+      const {table} = runF(ivFrame([4, NaN]), stat);
+      expect(table.col('IV_N')!.get(0), 1, `${stat}: one contributor`);
+      expect(table.col('IV_N_TOTAL')!.get(0), 2, `${stat}: two IV animals`);
+      expectFloat(table.col('IV_DN_AUC')!.get(0) as number, 4, 1e-9, `${stat}: reference = the survivor`);
+    }
+    // A near-zero reference is ACCEPTED and gives a huge %F — PKNCA does not flag it either
+    // (pk.calc.f with auc1 = 1e-6 returns 5e+06). This documents the gap (REGISTRY P6), it
+    // does not fix it: there is no cited cutoff for "too small to divide by".
+    const tiny = runF(ivFrame([1e-12]), 'mean');
+    expect(tiny.table.col('F_PCT')!.isNone(0), false, 'a tiny positive reference still divides');
+    expect(tiny.table.col('F_PCT')!.get(0) > 1e12, true, 'and yields a huge %F, unflagged');
+    expect(causeAt(tiny.table, 0), '', 'no cause — it is positive and finite');
+    // An all-zero IV set under gmean: cause 3, and never a -Infinity %F.
+    const gz = runF(ivFrame([0, 0]), 'gmean');
+    expect(gz.table.col('F_PCT')!.isNone(0), true, 'gmean all-zero → not estimable');
+    expect(Number.isFinite(gz.table.col('F_PCT')!.get(0) as number) === false ||
+      gz.table.col('F_PCT')!.isNone(0), true, 'never -Infinity');
+  });
+
+  test('AC-2.4 (D6): a gmean EV arm with no positive exposure → %F NE with an EMPTY cause', async () => {
+    // The precondition behind the pipeline's own neutral EV reason. Under 'gmean'
+    // `centralTendency` DROPS non-positive values (research Finding 8), so an EV arm whose
+    // every AUC∞ is 0 has an empty dn pool and no %F — while the IV reference is alive and
+    // well. The failure is on the NUMERATOR side, so NO IV-reference cause may be written:
+    // claiming one would blame a reference that is fine (D6).
+    const {table, warnings} = runF(ivFrame([5], {evAuc: 0}), 'gmean');
+    expect(table.col('F_PCT')!.isNone(0), true, 'no %F: the EV pool has no positive value');
+    expect(causeAt(table, 0), '', 'EMPTY cause — the IV reference is not at fault');
+    expect(warnings.some((w) => w.code.startsWith('IV_REF') || w.code === 'NO_IV_REFERENCE_FOR_STRATUM'),
+      false, `no IV-reference warning: ${warnings.map((w) => w.code).join(', ')}`);
+    // Live, and the geometric form of it: `exp(mean(log x))` of a single 5 measures
+    // 4.999999999999999, so this is a tolerance, not an equality.
+    expectFloat(table.col('IV_DN_AUC')!.get(0) as number, 5, 1e-12, 'the reference itself is live');
+    // Under the shipped default the same frame is a real %F of 0 (AC-1.6) — the two statistics
+    // disagree here, which is why D6 gives this state its own wording instead of a cause code.
+    // `pipeline-summary.ts` maps exactly this state (non-finite %F + empty cause) to
+    // 'extravascular exposure not estimable'; no shipped caller selects 'gmean', so that
+    // mapping has no end-to-end path today (tracked, not silently assumed).
+    expect(runF(ivFrame([5], {evAuc: 0}), 'mean').table.col('F_PCT')!.get(0), 0, 'mean keeps the zero');
+  });
+
+  test('AC-F4b: the stratify keys ride the table, so a reader never guesses them from the column order',
+    async () => {
+      // The %F cell tooltip names a row's stratum. It reads this stamp (`F_STRATIFY_TAG`),
+      // NOT "every column before DOSE except ROUTE" — the positional reconstruction that broke
+      // the moment a column moved, and the drift this whole cause vocabulary exists to remove.
+      const {table} = runF(ivFrame([4]), 'mean');
+      expect(table.getTag(F_STRATIFY_TAG), 'SEX', 'the producer stamps its own stratify keys');
+      // Unstratified: an empty stamp, so the reader falls back to the compound-level wording.
+      const flat = computeBioavailability(ivFrame([4]), {doseCol: 'Dose_mg_kg', stratifyCols: []});
+      expect(flat.table.getTag(F_STRATIFY_TAG), '', 'no keys ⇒ empty stamp, never a guessed label');
+    });
 
   test('AC-D4: aggregateNcaResults unmodified — single-key per-group mean still works', async () => {
     const df = DG.DataFrame.fromColumns([

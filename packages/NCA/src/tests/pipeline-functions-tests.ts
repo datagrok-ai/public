@@ -491,6 +491,262 @@ category('Pipeline functions', () => {
     expect(s(sum, 'F_PCT_REASON', 0), 'no IV reference');
   });
 
+  // ── The F% reason tells the truth (bioavailability-zero-iv-reference F2) ──
+  //
+  // The reason is read from the producer's own cause, not from the nullness of %F. Before the
+  // fix EVERY null %F read 'no IV reference', including arms that HAVE an IV arm — the lie
+  // this pins against. Asserted on the REASON STRING (the FIELD-08 contract), never on
+  // nullness, which a platform null also satisfies.
+
+  test('AC-2.2a: an IV arm with no estimable AUC∞ → "IV reference not estimable", not "no IV reference"',
+    async () => {
+      // Two IV timepoints: λz is not estimable, so the engine writes no AUC∞ for the IV arm,
+      // while the PO arm is fine. The IV arm EXISTS — saying "no IV reference" would be false.
+      // `design: 'serial'` is declared because the two arms then differ in samples per animal
+      // (2 vs 9), which the mixed-design guard would otherwise block.
+      const arms = ivPo('FR-1', 'DGX-1001');
+      arms[0].times = [0.25, 0.5];
+      const res = computePipeline(table(arms), manual({design: 'serial'}), '');
+      const ivRows = rowsWhere(res, 'ROUTE', 'IV-bolus');
+      expect(ivRows.length > 0, true, reasonsOf(res));
+      expect(ivRows.every((i) => res.col('AUC_INF')!.isNone(i)), true,
+        `the IV arm has no AUC∞: ${reasonsOf(res)}`);
+      const sum = summarizePipeline(res);
+      const po = rowsWhere(sum, 'ROUTE', 'PO');
+      expect(po.length, 1, 'one PO arm');
+      expect(sum.col('F_PCT')!.isNone(po[0]), true, '%F not estimable');
+      expect(s(sum, 'F_PCT_REASON', po[0]), 'IV reference not estimable', 'the arm exists; the reason says so');
+      expect(sum.col('F_PCT_IV_N')!.get(po[0]), 0, 'no IV animal feeds the reference');
+    }, {timeout: TIMEOUT});
+
+  test('AC-2.2b / AC-2.1: a non-positive IV reference → "IV reference not positive"; the invariant holds',
+    async () => {
+      // A healthy study, then the IV arm's AUC∞ set to 0 on the results frame: the reference
+      // is FORMED and not positive (cause 3). Before the fix this arm shipped +Infinity as a
+      // real %F on the ranking screen.
+      const res = computePipeline(table(ivPo('FR-2', 'DGX-1001')), '', '');
+      const aucInf = res.col('AUC_INF')!;
+      for (const i of rowsWhere(res, 'ROUTE', 'IV-bolus')) aucInf.set(i, 0);
+      const sum = summarizePipeline(res);
+      for (let i = 0; i < sum.rowCount; i++) {
+        const tag = `${s(sum, 'ROUTE', i)}/${num(sum, 'DOSE', i)}`;
+        const iv = s(sum, 'ROUTE', i) === 'IV-bolus';
+        if (iv) {
+          // AC-2.1: an IV arm carries no reason (F ≡ 1 by definition, not "not estimable").
+          expect(s(sum, 'F_PCT_REASON', i), '', tag);
+          continue;
+        }
+        expect(sum.col('F_PCT')!.isNone(i), true, `${tag}: %F not estimable, never +Infinity`);
+        expect(s(sum, 'F_PCT_REASON', i), 'IV reference not positive', tag);
+      }
+      // AC-2.1, the other half: on the untouched study every EV arm has a number and NO reason.
+      const clean = summarizePipeline(computePipeline(table(ivPo('FR-3', 'DGX-1001')), '', ''));
+      for (let i = 0; i < clean.rowCount; i++) {
+        const empty = s(clean, 'F_PCT_REASON', i) === '';
+        const hasF = !clean.col('F_PCT')!.isNone(i);
+        const iv = s(clean, 'ROUTE', i) === 'IV-bolus';
+        expect(empty, hasF || iv, `${s(clean, 'ROUTE', i)}: reason empty exactly when %F is a number, or on IV`);
+      }
+    }, {timeout: TIMEOUT});
+
+  /** The BLQ rule pinned EXPLICITLY, so these tests do not rest on the default staying
+   *  `set-zero`: under a BLQ→missing rule the IV AUC∞ would be NaN for a different reason and
+   *  the assertions would pass without exercising the path. */
+  const BLQ_ZERO = JSON.stringify({blq: {preFirstMeasurable: 'set-zero', embedded: 'set-zero',
+    afterLast: 'set-zero', consecutiveAfterLast: 'set-zero'}});
+
+  /** An all-BLQ IV arm (`conc < LLOQ` at every time → the builder writes 0 + BLQ = true)
+   *  beside a live PO arm. */
+  const blqIvArms = (study: string, ivConc: number): Arm[] => {
+    const arms = ivPo(study, 'DGX-1001');
+    arms[0].override = Object.fromEntries(arms[0].subjects.map((sub) =>
+      [sub, Object.fromEntries(T_IV.map((t) => [t, ivConc]))]));
+    return arms;
+  };
+
+  test('T5 (the filed TODO scenario): a 100 %-BLQ dense IV arm is BLOCKED upstream, so no %F is produced',
+    async () => {
+      // The TODO entry filed this as "an all-BLQ IV reference arm ships +Infinity in F_PCT".
+      // MEASURED (2026-12-24, both BLQ→zero and BLQ→LLOQ/2): it never reaches %F at all. A
+      // DENSE profile with no measurable sample trips the LLOQ-vs-max-concentration guard
+      // (`LLOQ_OUT_OF_RANGE`, condition (c) in validators.ts) and its study is blocked before
+      // NCA runs, so the summary has no arms to divide. The block is conditional on an LLOQ
+      // being MAPPED at all, and it is skipped for a single-sample profile — T5d and T5e take
+      // those two openings and measure what reaches %F through them (cause 2 in both).
+      //
+      // So the filed `+Infinity` is unreachable through the engine on this path. What the fix
+      // actually corrects for this scenario is the ADAPTER path (a results frame whose IV rows
+      // carry no AUC∞ → cause 2, asserted in `bioavailability-tests` AC-1.4) and the end-to-end
+      // "almost all BLQ" case in T5c below, which the guard lets through.
+      for (const [tag, policy] of [['BLQ→zero', BLQ_ZERO], ['BLQ→LLOQ/2', JSON.stringify({blq:
+        {preFirstMeasurable: 'set-half-lloq', embedded: 'set-half-lloq', afterLast: 'set-half-lloq',
+          consecutiveAfterLast: 'set-half-lloq'}})]] as ReadonlyArray<[string, string]>) {
+        const res = computePipeline(table(blqIvArms(`BQ-${tag}`, 0.5)), manual(), policy);
+        const blocked = rowsWhere(res, 'VERDICT', VERDICT_BLOCKED);
+        expect(blocked.length > 0, true, `${tag}: the study is blocked — ${reasonsOf(res)}`);
+        expect(blocked.some((i) => s(res, 'REASONS', i).includes('LLOQ')), true,
+          `${tag}: the reason names the LLOQ — ${reasonsOf(res)}`);
+        // Nothing is computed, so nothing can ship an Infinity.
+        const sum = summarizePipeline(res);
+        const f = sum.col('F_PCT');
+        for (let i = 0; i < sum.rowCount; i++) {
+          if (f === null) break;
+          expect(f.isNone(i) || Number.isFinite(f.get(i) as number), true, `${tag} row ${i}: no Infinity`);
+        }
+      }
+    }, {timeout: TIMEOUT});
+
+  test('T5d: the LLOQ guard is SKIPPED when no LLOQ is set — what reaches %F then?', async () => {
+    // The guard T5 relies on is gated on an LLOQ being provided at all (`validators.ts:426`:
+    // an unset scalar with no LLOQ column mapped skips the whole sanity check). So a dense IV
+    // arm of literal zeros with NO LLOQ mapped is NOT blocked, and it is the path the T5
+    // comment must not over-claim about. MEASURED here rather than reasoned: whatever the
+    // engine does with a zero-exposure arm, the stratum must land on a declared cause and
+    // never ship an Infinity as a %F.
+    const arms = ivPo('BQ-4', 'DGX-1001');
+    arms[0].override = Object.fromEntries(arms[0].subjects.map((sub) =>
+      [sub, Object.fromEntries(T_IV.map((t) => [t, 0]))]));
+    // The LLOQ role is OMITTED, not nulled: the mapping refuses `lloq: null`
+    // ("'lloq' must be a column name" — measured), and omission is what an unset role is.
+    const noLloqMap = JSON.parse(manual()) as Record<string, unknown>;
+    delete noLloqMap.lloq;
+    const res = computePipeline(without(table(arms), 'LLOQ'), JSON.stringify(noLloqMap), BLQ_ZERO);
+    // Not blocked: the LLOQ conditions never ran.
+    expect(rowsWhere(res, 'VERDICT', VERDICT_BLOCKED).length, 0,
+      `no LLOQ ⇒ no LLOQ block: ${reasonsOf(res)}`);
+    const ivRows = rowsWhere(res, 'ROUTE', 'IV-bolus');
+    expect(ivRows.length > 0, true, reasonsOf(res));
+    const aucInf = res.col('AUC_INF')!;
+    const measured = `IV AUC∞ = [${ivRows.map((i) => aucInf.isNone(i) ? 'null' : String(num(res, 'AUC_INF', i)))
+      .join(', ')}]`;
+    const sum = summarizePipeline(res);
+    const po = rowsWhere(sum, 'ROUTE', 'PO');
+    expect(po.length > 0, true, 'a PO arm to carry the %F');
+    const reason = s(sum, 'F_PCT_REASON', po[0]);
+    // MEASURED: cause 2. With every sample at zero there is no measurable point, so the
+    // engine fits no λz and writes no AUC∞ at all — the arm reaches %F as "present but not
+    // estimable", never as a formed zero reference. A formed non-positive reference (cause 3)
+    // would also be a legitimate outcome of this shape; if this assertion ever flips to it,
+    // that is an engine change to record, not a test to relax.
+    expect(reason, 'IV reference not estimable', `the measured cause (${measured})`);
+    expect(sum.col('F_PCT')!.isNone(po[0]), true, `%F not estimable (${measured})`);
+    const f = sum.col('F_PCT')!;
+    for (let i = 0; i < sum.rowCount; i++)
+      expect(f.isNone(i) || Number.isFinite(f.get(i) as number), true, `row ${i}: no Infinity (${measured})`);
+  }, {timeout: TIMEOUT});
+
+  test('T5e (RG-2, the filed sparse gap): a destructive all-BLQ IV arm — does a zero reference reach %F?',
+    async () => {
+      // The gap filed at build: the LLOQ sanity check skips single-observation profiles
+      // (`validators.ts`: conditions (c) and (e) run only for `rows.length > 1`), so a sparse
+      // all-BLQ arm is NOT blocked the way the dense one in T5 is. This MEASURES whether that
+      // path can put a non-positive value into the %F denominator, instead of reasoning from
+      // the guard. One sample per animal, destructive, IV all-BLQ beside a live PO arm.
+      const arms = ivPo('SP-1', 'DGX-1001');
+      arms[0].times = [T_IV[2]];
+      arms[0].override = Object.fromEntries(arms[0].subjects.map((sub) => [sub, {[T_IV[2]]: 0.5}]));
+      arms[1].times = [T_IV[2]];
+      const res = computePipeline(table(arms), manual({design: 'sparse-destructive'}), BLQ_ZERO);
+      const ivRows = rowsWhere(res, 'ROUTE', 'IV-bolus');
+      const aucInf = res.col('AUC_INF');
+      const ivAuc = aucInf === null ? [] : ivRows.map((i) => aucInf.isNone(i) ? null : num(res, 'AUC_INF', i));
+      const measured = `IV rows = ${ivRows.length}, AUC∞ = [${ivAuc.map((v) => v === null ? 'null' : String(v))
+        .join(', ')}]`;
+      // The decisive invariant, whatever the engine produced: no IV row carries a non-positive
+      // AUC∞ into the reference, and no %F is an Infinity.
+      for (const v of ivAuc) expect(v === null || v > 0, true, `a reference input is null or > 0 (${measured})`);
+      // MEASURED: every IV row reaches %F with NO AUC∞ at all — the sparse composite's own
+      // AUC never lands on the per-animal rows the %F reference is built from (all three
+      // callers of `computeBioavailability` pass the per-subject results frame, not the
+      // composite table). So the skipped LLOQ guard does not open a zero-reference path here.
+      expect(ivAuc.length > 0 && ivAuc.every((v) => v === null), true,
+        `no AUC∞ on any IV row (${measured})`);
+      const sum = summarizePipeline(res);
+      const f = sum.col('F_PCT');
+      for (let i = 0; i < sum.rowCount; i++) {
+        if (f === null) break;
+        expect(f.isNone(i) || Number.isFinite(f.get(i) as number), true, `row ${i}: no Infinity (${measured})`);
+      }
+      // And whatever %F says, it says it through the declared vocabulary — never a blank.
+      for (const i of rowsWhere(sum, 'ROUTE', 'PO')) {
+        const reason = s(sum, 'F_PCT_REASON', i);
+        const ok = f !== null && !f.isNone(i);
+        expect(ok || reason !== '', true, `a missing %F carries a reason — got '${reason}' (${measured})`);
+      }
+    }, {timeout: TIMEOUT});
+
+  test('AC-2.5 (D8): a partial IV reference keeps a numeric %F, an empty reason, and a note', async () => {
+    // The disclosure must never read as a failure: the %F stands, `F_PCT_REASON` stays empty
+    // (the FIELD-08 contract: a reason means "not estimable"), and the partial fact rides
+    // `F_PCT_NOTE` (FIELD-19) on the extravascular arms only.
+    const res = computePipeline(table(ivPo('PR-1', 'DGX-1001')), '', '');
+    // Strike one IV animal's AUC∞: the arm is 2 of 3 estimable.
+    const aucInf = res.col('AUC_INF')!;
+    const ivRows = rowsWhere(res, 'ROUTE', 'IV-bolus');
+    expect(ivRows.length >= 3, true, reasonsOf(res));
+    aucInf.set(ivRows[0], null);
+    const sum = summarizePipeline(res);
+    const po = rowsWhere(sum, 'ROUTE', 'PO');
+    expect(po.length, 1, 'one PO arm');
+    expect(sum.col('F_PCT')!.isNone(po[0]), false, '%F still stands on the estimable animals');
+    expect(s(sum, 'F_PCT_REASON', po[0]), '', 'a qualifier is NOT a not-estimable reason');
+    expect(sum.col('F_PCT_IV_N')!.get(po[0]), ivRows.length - 1, 'N (IV ref.) drops by the struck animal');
+    const noteCol = sum.col('F_PCT_NOTE');
+    expect(noteCol !== null, true, 'the partial fact is disclosed on a note column');
+    expect(noteCol!.getString(po[0]).includes(`${ivRows.length - 1} of ${ivRows.length}`), true,
+      `the note carries N of M: '${noteCol!.getString(po[0])}'`);
+    // IV arms carry no note (nothing to disclose about their own F ≡ 1).
+    for (const i of rowsWhere(sum, 'ROUTE', 'IV-bolus'))
+      expect(noteCol!.getString(i), '', 'no note on the IV arm');
+  }, {timeout: TIMEOUT});
+
+  test('T5c: an IV profile with one positive sample then BLQ → cause 2 (the likeliest real case)', async () => {
+    // One measurable point cannot give λz, so there is no AUC∞ — the "almost all BLQ" arm.
+    const arms = ivPo('BQ-3', 'DGX-1001');
+    arms[0].override = Object.fromEntries(arms[0].subjects.map((sub) =>
+      [sub, Object.fromEntries(T_IV.map((t, k) => [t, k === 0 ? 500 : 0.5]))]));
+    const res = computePipeline(table(arms), manual(), BLQ_ZERO);
+    expect(rowsWhere(res, 'ROUTE', 'IV-bolus').every((i) => res.col('AUC_INF')!.isNone(i)), true,
+      `no AUC∞ from a single measurable point: ${reasonsOf(res)}`);
+    const sum = summarizePipeline(res);
+    const po = rowsWhere(sum, 'ROUTE', 'PO');
+    expect(s(sum, 'F_PCT_REASON', po[0]), 'IV reference not estimable', 'cause 2');
+  }, {timeout: TIMEOUT});
+
+  test('T5b (RG-2): an embedded NEGATIVE concentration — is a non-positive AUC∞ reachable?', async () => {
+    // The ONE engine path to cause 3 that the source reading left open: `collectMeasurable`
+    // drops only the TRAILING non-positive run, so an embedded negative concentration
+    // (baseline-corrected assay) can in principle drag AUClast — and therefore AUC∞ — to ≤ 0.
+    // This test MEASURES the outcome rather than asserting a guess: either the engine yields a
+    // non-positive AUC∞, and then the stratum must report cause 3 with a null %F, or it does
+    // not, and cause 3 is a contract guard on the function's own inputs (PKNCA parity). Both
+    // outcomes are legitimate; neither may be an Infinity on screen.
+    const arms = ivPo('NG-1', 'DGX-1001');
+    arms[0].override = Object.fromEntries(arms[0].subjects.map((sub) =>
+      [sub, {[T_IV[1]]: -5e5, [T_IV[2]]: -5e5, [T_IV[3]]: -5e5}]));
+    const res = computePipeline(table(arms), manual(), BLQ_ZERO);
+    const ivRows = rowsWhere(res, 'ROUTE', 'IV-bolus');
+    const nonPositive = ivRows.filter((i) => !res.col('AUC_INF')!.isNone(i) &&
+      (res.col('AUC_INF')!.get(i) as number) <= 0);
+    const sum = summarizePipeline(res);
+    const po = rowsWhere(sum, 'ROUTE', 'PO');
+    const reason = s(sum, 'F_PCT_REASON', po[0]);
+    const measured = `IV AUC∞ = [${ivRows.map((i) => String(num(res, 'AUC_INF', i))).join(', ')}], ` +
+      `%F reason = '${reason}'`;
+    if (nonPositive.length === ivRows.length && ivRows.length > 0) {
+      expect(sum.col('F_PCT')!.isNone(po[0]), true, `a non-positive reference → %F NE (${measured})`);
+      expect(reason, 'IV reference not positive', measured);
+    } else {
+      // Not reachable this way: the arm is either estimable or has no AUC∞ at all.
+      expect(reason === '' || reason === 'IV reference not estimable', true,
+        `cause 3 not reachable through the engine here — ${measured}`);
+    }
+    // Whatever the engine does, nothing ships an Infinity.
+    const f = sum.col('F_PCT')!;
+    for (let i = 0; i < sum.rowCount; i++)
+      expect(f.isNone(i) || Number.isFinite(f.get(i) as number), true, `row ${i}: no Infinity (${measured})`);
+  }, {timeout: TIMEOUT});
+
   test('AC-3.5: a crossover (IV period 1, PO period 2, same subjects) still gets F%', async () => {
     const arms: Arm[] = [
       {study: 'KL-1', compound: 'DGX-1005', route: 'IV', dose: 0.5, subjects: ['D01', 'D02', 'D03'],
