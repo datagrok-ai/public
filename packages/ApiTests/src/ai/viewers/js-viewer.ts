@@ -49,6 +49,7 @@ category('AI: Viewers: JsViewer', () => {
     const propNames = v!.getProperties().map((p) => p.name);
     expect(propNames.includes('rowSource'), true);
     expect(propNames.includes('filter'), true);
+    expect(v!.getProperties().find((p) => p.name === 'filter')!.editor, 'formula');
   });
 
   test('attach fires onFrameAttached + onTableAttached', async () => {
