@@ -41,6 +41,10 @@ export namespace funcs {
     return await grok.functions.call('SPR:PreviewBiacoreT200', { file });
   }
 
+  export async function previewBiacoreBlr(file: DG.FileInfo ): Promise<DG.View> {
+    return await grok.functions.call('SPR:PreviewBiacoreBlr', { file });
+  }
+
   export async function importBiacoreT200(fileContent: string ): Promise<any> {
     return await grok.functions.call('SPR:ImportBiacoreT200', { fileContent });
   }

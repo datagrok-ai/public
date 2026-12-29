@@ -29,6 +29,9 @@ export const DF_TAG_NAMES = {
   CONCENTRATION_UNITS: 'spr.concentrationUnits',
   /** JSON `{cycle: [molar concentration of each injection]}` of a single-cycle kinetics run's layout. */
   INJECTION_STEPS: 'spr.injectionSteps',
+  /** JSON `{start, end, dataEnd}` (seconds) the file itself states, as a `.blr`'s event log does.
+   *  The kinetics takes it instead of reading the injection off the cycles. */
+  INJECTION_WINDOW: 'spr.injectionWindow',
 } as const;
 
 /** Tags written on long-DF columns to surface SPR-scoped context-panel widgets via `condition`. */
