@@ -360,8 +360,10 @@ export class FuncCall extends Entity {
   get parentCall(): FuncCall { return toJs(api.grok_FuncCall_Get_ParentCall(this.dart)); }
   set parentCall(c: FuncCall) { api.grok_FuncCall_Set_ParentCall(this.dart, c.dart); }
 
-  /** When the call started. */
-  get started(): dayjs.Dayjs { return dayjs(api.grok_FuncCall_Get_Started(this.dart)); }
+  private static _toDayjs(ms: number | null): dayjs.Dayjs { return (ms == null ? null : dayjs(ms))!; }
+
+  /** When the call started, or null when it has not. */
+  get started(): dayjs.Dayjs { return FuncCall._toDayjs(api.grok_FuncCall_Get_Started(this.dart)); }
 
   set started(value: dayjs.Dayjs) {
     if (!(dayjs.isDayjs(value) || value == null))
@@ -369,8 +371,8 @@ export class FuncCall extends Entity {
     api.grok_FuncCall_Set_Started(this.dart, value?.valueOf());
   }
 
-  /** When the call finished. */
-  get finished(): dayjs.Dayjs { return dayjs(api.grok_FuncCall_Get_Finished(this.dart)); }
+  /** When the call finished, or null when it has not. */
+  get finished(): dayjs.Dayjs { return FuncCall._toDayjs(api.grok_FuncCall_Get_Finished(this.dart)); }
 
   /** Execution status: `Created`, `Running`, `Completed`, `Error`, or `Canceled`. */
   get status(): string { return api.grok_FuncCall_Get_Status(this.dart); }
