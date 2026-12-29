@@ -53,7 +53,7 @@ export namespace funcs {
    * Global kinetic fit of a sensorgram: ka, kd, KD with its 95% interval, Rmax and QC per analyte
    * @param {DG.DataFrame} sensorgram - A sensorgram long table (Time, Response, Cycle, Concentration, Analyte)
    * @param {string} model
-   *   choices: ["one_to_one","one_to_one_mtl","one_to_one_if","two_to_one","heterogeneous_ligand"]
+   *   choices: ["one_to_one","one_to_one_mtl","one_to_one_if","heterogeneous_ligand"]
    * @param {number} injectionStart - Injection start, s (detected if empty)
    * @param {number} injectionEnd - Injection end, s (detected if empty)
    */
