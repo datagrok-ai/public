@@ -145,7 +145,7 @@ export function createUniqueCountDataframe(df: DG.DataFrame, groupCol: string[],
 export function addColumnWithDrugPlusDosage(df: DG.DataFrame, drugCol: string, dosageCol: string,
   unitsCol: string, newCol: string) {
   df.columns.addNewString(newCol)
-    .init((i) => `${df.col(drugCol) ? df.get(drugCol, i).toString() : ''} ${df.col(dosageCol) ?
+    .init((i) => `${df.col(drugCol) ? df.get(drugCol, i).toString() : ''} ${df.col(dosageCol)?.isNone(i) === false ?
       df.get(dosageCol, i).toString() : ''}${df.col(unitsCol) ? df.get(unitsCol, i).toString() : ''}`);
   return df;
 }

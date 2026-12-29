@@ -196,7 +196,7 @@ export class DataFrame {
     return new Row(this, rowIndex);
   }
 
-  /** Returns idx-th value of the specified columns.
+  /** Returns idx-th value of the specified columns. An empty number is not null, see {@link Column.get}.
    * @param name - Column name.
    * @param idx - Row index. */
   get(name: string, idx: number): any {

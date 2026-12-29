@@ -301,9 +301,11 @@ export class Column<T = any, TInit = T> {
     api.grok_Column_SetRawData(this.dart, rawData, notify);
   }
 
-  /** Gets i-th value
-   * @param row - row index
-   * @returns or null if isNone(i) */
+  /** Gets i-th value.
+   * An empty cell of an int, float or qnum column gives its internal marker ({@link INT_NULL}, {@link FLOAT_NULL}),
+   * not null: check {@link isNone} first, or read text with {@link getString}. Other columns give null, or `''` for a
+   * string column.
+   * @param row - row index */
   get(row: number): T | null {
     return api.grok_Column_GetValue(this.dart, row);
   }
@@ -374,7 +376,8 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Copies column values to an array.
-   * Avoid using this method for performance-critical routines; consider using {@link getRawData} */
+   * Avoid using this method for performance-critical routines; consider using {@link getRawData}.
+   * Dates and bigints come as platform objects: read them with {@link get} to have a `dayjs` or a `BigInt`. */
   toList(): Array<any> {
     return api.grok_Column_ToList(this.dart);
   }
