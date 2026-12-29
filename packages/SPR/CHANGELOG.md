@@ -24,6 +24,9 @@
 - Fixed: an X100 run opened without its layout drew every cycle in the same gray; it is colored by cycle until a layout gives the concentrations.
 - Fixed: with an X100 file opened twice, a layout attached to the second sensorgram went to the first one's wide table.
 - Fixed: `SPR:fitKinetics` ignored an injection start or end given alone; the missing one is now detected.
+- Fixed: for a `.blr`, an injection start or end given alone to `SPR:fitKinetics` takes the other from the file's event log.
+- Fixed: a regeneration logged before the injection no longer ends a `.blr` cycle's data.
+- Fixed: a `.blr` that states no concentration unit is no longer read as micromolar; the import warns and keeps the values as written.
 - The Biacore X100 demo runs are synthetic (`files/demo-data/biacore-x100/generate.py`).
 - `CREDITS.md`: the pyKinGenie licence notice and the source of the Biacore T200 demo data.
 - `SPR:fitKinetics` returns the per-analyte table for a sensorgram long table; BDD features under `bdd/`.
