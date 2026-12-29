@@ -450,9 +450,9 @@ export class FuncCall extends Entity {
     return this;
   }
 
-  /** Requests cancellation of a running call. */
-  cancel(): Promise<void> {
-    return api.grok_FuncCall_Cancel(this.dart);
+  /** Requests cancellation of a running call; does not wait for the server to stop it. */
+  async cancel(): Promise<void> {
+    api.grok_FuncCall_Cancel(this.dart);
   }
 
   /** Executes the function call synchronously*/
