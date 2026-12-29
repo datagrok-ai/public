@@ -2,6 +2,11 @@
 
 ## v.next
 
+* core#3454: Domains: Fixed `DomainFrameEditor` taking a cell that was changed, put back and changed again for clean, so it was not saved
+* core#3454: Domains: `DomainFrameEditor.discard()` restores a cell that was edited again without leaving it; it used to keep the typed value on screen
+* core#3454: Domains: `DomainFrameEditor.refresh()` keeps the current frame when an edit, a save, a newer `refresh()` or `detach()` came while the rows were loading; it used to replace the frame and drop the edit
+* core#3454: Domains: `DomainFrameEditor.isDirty` is up to date inside `onChanged`, and `DomainSession.onDirtyChanged` no longer misses the last change
+* core#3454: Domains: Fixed rows after the first 100 of a save missing their server values, an editor removed from a `DomainSession` during its save staying locked, an emptied cell staying changed after a paste, and datetime columns added in the session read as strings
 * core#3405: Grid: Pasted cells in a grid with an attached editor (`Grid.attachEditor`) keep the values they replaced, so discarding the changes restores every pasted row; `IFrameEditor.commitEdit` gets the replaced value as an optional third argument
 * core#3406: Dialogs: Added the `awaitHandler` option of `Dialog.onOK`: the dialog waits for the promise of its handler, closes when it resolves and stays open when it is rejected
 * core#392: Viewers: The Filter property of a `DG.JsViewer` that calls `addRowSourceAndFormula()` is edited in the platform's formula editor, as in the built-in viewers; it used to be a plain text field
