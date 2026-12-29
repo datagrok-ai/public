@@ -70,7 +70,9 @@ const FuncCallParamMapProxy = new Proxy(class {
       return new Proxy(new target(...args), {
         get: function (target: any, prop: string) {
           const val = target[prop];
-          if (typeof val === 'function') {
+          const isMethod = typeof val === 'function' &&
+            (typeof prop !== 'string' || ['get', 'set', 'has', 'keys'].includes(prop) || !target.has(prop));
+          if (isMethod) {
             return function (...args :string[]) {
               return val.apply(target, args);
             };
