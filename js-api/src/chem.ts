@@ -330,6 +330,7 @@ export namespace chem {
       this._smiles = x;
       this._molfile = null;
       this._smarts = null;
+      this.molFileUnits = Notation.MolBlock;
       if (this.sketcher?.isInitialized)
         this.sketcher!.smiles = x;
     }
@@ -374,6 +375,7 @@ export namespace chem {
       this._smarts = x;
       this._molfile = null;
       this._smiles = null;
+      this.molFileUnits = Notation.MolBlock;
       if (this.sketcher?.isInitialized)
         this.sketcher!.smarts = x;
     }
@@ -937,8 +939,7 @@ export namespace chem {
       this._smiles = notation === 'smiles' ? value : null;
       this._smarts = notation === 'smarts' ? value : null;
       this._molfile = notation === 'molblock' || notation === 'molblockV3000' ? value : null;
-      if (this._molfile !== null)
-        this.molFileUnits = value && value.includes('V3000') ? Notation.V3KMolBlock : Notation.MolBlock;
+      this.molFileUnits = this._molfile !== null && value && value.includes('V3000') ? Notation.V3KMolBlock : Notation.MolBlock;
     }
 
     private _setSketcherSize() {
