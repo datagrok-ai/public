@@ -38,7 +38,7 @@ Feature: The OK button of the Formula Lines dialog follows the validity of the i
     And the ".formula-lines" tag of the table should contain "Tall people"
     And no errors should have been logged
 
-  Scenario: A line the user fixes in the list's Formula cell can be saved
+  Scenario: A click on a formula in the list goes to its field, where the fixed line can be saved
     Given user adds a scatter plot viewer with:
       | xColumnName | WEIGHT |
       | yColumnName | HEIGHT |
@@ -47,11 +47,17 @@ Feature: The OK button of the Formula Lines dialog follows the validity of the i
     And user picks "Line" from the open menu
     And user pastes "${HEIGHT} - ${WEIGHT} = 1" into "Formula" input in "Formula Lines" dialog
     Then OK button in "Formula Lines" dialog should be disabled
-    When user double-clicks on the "cell 1 of formula" area of grid in "Formula Lines" dialog
-    Then cell editor should be visible
-    When user presses Control+A in cell editor
-    And user types "${HEIGHT} = ${WEIGHT} + 1" into cell editor
-    And user presses Enter
+    When user clicks on "ADD NEW" button in "Formula Lines" dialog
+    And user picks "Line - Horizontal" from the open menu
+    And user clicks on the "cell 1 of formula" area of grid in "Formula Lines" dialog
+    Then editor of Value input in "Formula Lines" dialog should be focused
+    When user clicks on the "cell 2 of formula" area of grid in "Formula Lines" dialog
+    Then the "current row" reading of grid in "Formula Lines" dialog should be 2
+    When user types "0" at the caret
+    Then "Formula" input in "Formula Lines" dialog should have value "${HEIGHT} - ${WEIGHT} = 10"
+    When user double-clicks on the "cell 2 of formula" area of grid in "Formula Lines" dialog
+    Then cell editor should be absent
+    When user pastes "${HEIGHT} = ${WEIGHT} + 1" into "Formula" input in "Formula Lines" dialog
     Then OK button in "Formula Lines" dialog should be enabled
     When user clicks OK button in "Formula Lines" dialog
     Then the "Formula Lines" dialog should close

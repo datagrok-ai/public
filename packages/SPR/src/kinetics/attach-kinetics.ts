@@ -3,7 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import {button, computed, divH, signal, statusLine} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
 
-import {COLUMN_NAMES} from '../parsers/constants';
+import {COLUMN_NAMES, DF_TAG_NAMES} from '../parsers/constants';
 import {showFitDialog} from './fit-dialog';
 import {decayedEnd} from './fit-input';
 import {detectInjectionWindow, windowProblem} from './injection-window';
@@ -61,11 +61,28 @@ export function kineticsOptions(df: DG.DataFrame): KineticsOptions {
   return {...DEFAULT_KINETICS_OPTIONS, window: detectedWindow(df)};
 }
 
-/** The injection window read off `df`'s cycles, its data end at the regeneration or where the
- * dissociations have lost their analyte, whichever comes first. */
+/** The injection window of `df`: the one the file states, if it does (a `.blr` logs every valve
+ * switch), else read off its cycles; its data end at the regeneration or where the dissociations
+ * have lost their analyte, whichever comes first. */
 function detectedWindow(df: DG.DataFrame): InjectionWindow {
   const cycles = cyclesFromLongDf(df);
-  return cutDecayed(cycles, detectInjectionWindow(cycles));
+  return cutDecayed(cycles, statedWindow(df) ?? detectInjectionWindow(cycles));
+}
+
+/** The injection window the file itself states ({@link DF_TAG_NAMES.INJECTION_WINDOW}), or null. */
+function statedWindow(df: DG.DataFrame): InjectionWindow | null {
+  const tag = df.getTag(DF_TAG_NAMES.INJECTION_WINDOW);
+  if (!tag)
+    return null;
+  try {
+    const {start, end, dataEnd} = JSON.parse(tag);
+    if (typeof start !== 'number' || typeof end !== 'number' || !(end > start))
+      return null;
+    return {start, end, dataEnd: typeof dataEnd === 'number' ? dataEnd : null, source: 'event-log'};
+  } catch {
+    // a malformed tag falls back to detection
+    return null;
+  }
 }
 
 function cutDecayed(cycles: CycleSeries[], window: InjectionWindow): InjectionWindow {

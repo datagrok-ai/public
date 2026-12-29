@@ -117,23 +117,15 @@ async function plotCentre(page: Page): Promise<{x: number; y: number; box: any}>
   return {x: box.x + box.width / 2, y: box.y + box.height / 2, box};
 }
 
-// The point to hover on the bar chart is read from its pixels: the bars are the only saturated
-// colour on that canvas, so their centroid lands on a bar whatever the split column draws.
-const barCentroid = (page: Page) => page.evaluate(() => {
-  const cv = document.querySelector('[name="viewer-Bar-chart"] canvas') as HTMLCanvasElement | null;
-  const ctx = cv?.getContext('2d');
-  if (!cv || !ctx) return null;
-  const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
-  let sx = 0, sy = 0, n = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (Math.max(r, g, b) - Math.min(r, g, b) < 60) continue;
-    const px = (i / 4) % cv.width;
-    sx += px; sy += (i / 4 - px) / cv.width; n++;
-  }
-  if (n === 0) return null;
-  const rect = cv.getBoundingClientRect();
-  return {x: rect.x + (sx / n) * rect.width / cv.width, y: rect.y + (sy / n) * rect.height / cv.height};
+// The point to hover is the middle of a bar the chart reports. The centroid of the bars' pixels,
+// used before, can fall into the gap between two bars, where a hover highlights nothing.
+const barPoint = (page: Page) => page.evaluate(() => {
+  const chart = Array.from((window as any).grok.shell.tv.viewers).find((x: any) => x.type === 'Bar chart') as any;
+  const areas = chart?.getWidgetStatus().hitAreas ?? {};
+  const bar = areas[Object.keys(areas).find((k) => k.startsWith('bar ') && areas[k]?.width > 0) ?? ''];
+  if (!bar) return null;
+  const rect = chart.root.querySelector('canvas').getBoundingClientRect();
+  return {x: rect.x + bar.x + bar.width / 2, y: rect.y + bar.y + bar.height / 2};
 });
 
 const clickMenuItem = (page: Page, label: string) => page.evaluate((text) => {
@@ -339,7 +331,7 @@ test('3D scatter plot', async ({page}) => {
       (await v.countCanvasPixels(page, 'Bar chart')).total, {timeout: 30_000}).toBeGreaterThan(1000);
 
     const bar = (await page.locator('[name="viewer-Bar-chart"]').boundingBox())!;
-    const target = (await barCentroid(page))!;
+    const target = (await barPoint(page))!;
     expect(target).not.toBeNull();
     const idle = await signature(page);
     await page.mouse.move(target.x, target.y);

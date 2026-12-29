@@ -21,10 +21,10 @@ export interface InjectionWindow {
   /** Single-cycle kinetics: each injection of the cycle, in order (`start` is the first one's start
    * and `end` the last one's end); absent or null for one injection per cycle. */
   injections?: Injection[] | null;
-  /** How the window was found: an export aligned at the injection start, the injection read off
-   * unaligned cycles (`cycle-contrast`), a single-cycle run's injections read off the flow spikes all
-   * cycles share (`flow-spikes`), the user, or not found. */
-  source: 'aligned-export' | 'cycle-contrast' | 'flow-spikes' | 'user' | 'none';
+  /** How the window was found: the file's own event log (`event-log`, a `.blr`), an export aligned at
+   * the injection start, the injection read off unaligned cycles (`cycle-contrast`), a single-cycle
+   * run's injections read off the flow spikes all cycles share (`flow-spikes`), the user, or not found. */
+  source: 'event-log' | 'aligned-export' | 'cycle-contrast' | 'flow-spikes' | 'user' | 'none';
 }
 
 export interface Injection {

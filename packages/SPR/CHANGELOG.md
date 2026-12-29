@@ -3,6 +3,8 @@
 ## 0.0.1 (WIP)
 
 ### Added
+- Biacore T200 Control result files (`.blr`) open as sensorgrams: the native file of the instrument's control software, read in the browser (an OLE2 compound file, through `cfb`). Every cycle's curves go into the wide table and the reference-subtracted one into the sensorgram, with the analyte and the concentration the run recorded, so a `.blr` needs no layout workbook and is fitted on import. Concentrations are read in the unit the file states (`ConcUnit`); Benchling's allotropy, which other readers build on, labels them nanomolar whatever the file says.
+- A measured Biacore T200 run as demo data (`files/demo-data/biacore-blr/`, CC BY 4.0, credited in `CREDITS.md`): 18 cycles of two peptide analytes against streptavidin, with their buffer blanks.
 - Kinetic fitting on Crux: opening an aligned Biacore export (T200) fits every analyte's concentration series globally in a browser worker and opens a Kinetics view with ka, kd, KD and its 95% interval, Rmax, the QC status and why, and a per-cycle table. The fit is pyKinGenie's (1:1, mass transport, induced fit, heterogeneous ligand), ported to Rust in crux-core and bundled as a 3 MB wasm module.
 - Fit Kinetics dialog (u2) on the sensorgram ribbon: model, fitted phases, shared Rmax, 95% intervals, the injection window and the cycles in the fit. Runs whose injection cannot be read off the data (single-cycle kinetics) ask for the window here.
 - Attaching a layout re-fits at once when the Kinetics view is open, and otherwise marks the fit stale with a Re-fit button.

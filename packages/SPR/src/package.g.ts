@@ -49,6 +49,14 @@ export function previewBiacoreT200(file: DG.FileInfo) : any {
   return SPRPackage.previewBiacoreT200(file);
 }
 
+//input: file file 
+//output: view result
+//meta.role: fileViewer
+//meta.fileViewer: blr
+export function previewBiacoreBlr(file: DG.FileInfo) : any {
+  return SPRPackage.previewBiacoreBlr(file);
+}
+
 //input: string fileContent 
 //output: list<dataframe> result
 //meta.role: fileHandler

@@ -9,6 +9,7 @@ setBindingPackage(_package);
 // Register test categories
 import './tests/x100-parser-test';
 import './tests/t200-parser-test';
+import './tests/blr-parser-test';
 import './tests/layout-reader-test';
 import './tests/kinetics-test';
 import './tests/layout-attach-test';

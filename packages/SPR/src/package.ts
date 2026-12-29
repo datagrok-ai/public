@@ -2,8 +2,10 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
+import {DF_TAG_NAMES} from './parsers/constants';
 import {isX100Content, parseX100Content} from './parsers/x100-parser';
 import {isT200Content, parseT200Content} from './parsers/t200-parser';
+import {isBlrBytes, parseBlrContent} from './parsers/blr-parser';
 import {discoverLayoutFile, LayoutDiscoveryResult, readLayoutXlsx, mergeLayoutMetadata} from './parsers/layout-reader';
 import {attachSensorgram} from './sensorgram-viewer';
 import {
@@ -169,6 +171,28 @@ export class SPRPackage {
     runInPlaceholder(view, 'T200', async () => {
       const content = await file.readAsString();
       const {longDf, wideDf} = parseT200Content(content);
+      openSensorgramViews(longDf, wideDf, fileStem(file.name));
+    });
+    return view;
+  }
+
+  // fileViewer: Alt-O and file share for a Biacore T200 Control result file (.blr). Binary, so
+  // there is no fileHandler: drag-and-drop hands the handler a string. The extension is Biacore's
+  // own, and `isBlrBytes` still guards the parse.
+  @grok.decorators.fileViewer({fileViewer: 'blr'})
+  static previewBiacoreBlr(file: DG.FileInfo): DG.View {
+    const view = DG.View.create();
+    view.name = 'SPR Sensorgram';
+    runInPlaceholder(view, 'Biacore .blr', async () => {
+      const bytes = new Uint8Array(await file.readAsBytes());
+      if (!isBlrBytes(bytes))
+        throw new Error('not a Biacore result file (no compound-file signature)');
+      const {longDf, wideDf} = parseBlrContent(bytes);
+      const units = longDf.getTag(DF_TAG_NAMES.CONCENTRATION_UNITS);
+      if (units !== 'M') {
+        grok.shell.warning(`SPR: ${file.name} states its concentrations in "${units}", which is not a molar unit. ` +
+          'They are kept as written, and KD is reported in that unit.');
+      }
       openSensorgramViews(longDf, wideDf, fileStem(file.name));
     });
     return view;
