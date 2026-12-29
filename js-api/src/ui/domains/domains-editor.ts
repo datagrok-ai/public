@@ -370,6 +370,10 @@ export class DomainFrameEditor implements IFrameEditor {
   private _changeCount = 0;
   private _suspend = false;
   private _saving = false;
+  /** Grows with every change of the batch or the frame; a {@link refresh} that sees it grow while loading is out of date. */
+  private _revision = 0;
+  /** Grows with every {@link refresh} and {@link detach}: only the last refresh lands. */
+  private _refreshes = 0;
   private _dirty = false;
   /** Ids of the rows whose NEXT update goes out without an `expected` guard — an Overwrite
    * answer, scoped to the save it was given in (see {@link resolveConflict}). */
@@ -1445,6 +1449,7 @@ export class DomainFrameEditor implements IFrameEditor {
    * {@link DomainSession} sets it on every participant. Closing is the end of the save, landed or
    * refused: an Overwrite given during it does not outlive it. */
   setSaving(saving: boolean): void {
+    this._revision++;
     this._saving = saving;
     if (!saving)
       this._unguarded.clear();
@@ -1465,14 +1470,23 @@ export class DomainFrameEditor implements IFrameEditor {
    * bound to the old one must rebind. Refused (resolving to the CURRENT frame,
    * with a warning) while a {@link save} is in flight — the resolved value alone
    * does not tell a refusal from a rebuild, so check {@link isSaving} first (or
-   * compare the frame identity) when it matters.
+   * compare the frame identity) when it matters. It also resolves to the current frame when an edit, a
+   * save, a newer refresh or {@link detach} came while the rows were loading: the loaded rows are dropped,
+   * and read again when nothing is pending or being saved by then.
    */
   async refresh(query?: DomainQuerySpec): Promise<DataFrame> {
     if (this._busy('refreshing'))
       return this._df;
-    const spec = query ?? this._query;
-    const df = await this.client.queryDf(spec ?? {});
-    this._query = spec;
+    this._query = query ?? this._query;
+    const refresh = ++this._refreshes;
+    let revision: number;
+    let df: DataFrame;
+    do {
+      revision = this._revision;
+      df = await this.client.queryDf(this._query ?? {});
+      if (refresh !== this._refreshes || revision !== this._revision && (this.isDirty || this._saving))
+        return this._df;
+    } while (revision !== this._revision);
     this._unsubscribe();
     this._df = df;
     this._bind(df);
@@ -1484,6 +1498,7 @@ export class DomainFrameEditor implements IFrameEditor {
   /** Releases the frame subscriptions. The service columns stay on the frame —
    * drop the frame, or remove them, if it outlives the editor. */
   detach(): void {
+    this._refreshes++;
     this._unsubscribe();
     this._snapshots.clear();
   }
@@ -1836,6 +1851,7 @@ export class DomainFrameEditor implements IFrameEditor {
   }
 
   private _fire(): void {
+    this._revision++;
     this._onChanged.next(this);
     const dirty = this.changeCount > 0;
     if (dirty !== this._dirty) {

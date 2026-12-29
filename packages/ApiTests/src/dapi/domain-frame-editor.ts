@@ -755,6 +755,30 @@ category('Dapi: domain frame editor', () => {
     }
   });
 
+  test('refresh: rows that arrive after an edit or a newer refresh are dropped', async () => {
+    const prefix = `fe-late-${stamp()}`;
+    await seed(prefix, 2);
+    try {
+      const editor = await editorFor(prefix);
+      const before = editor.dataFrame;
+      const late = editor.refresh();
+      editor.setValue(0, 'name', 'Mine');
+      expect(await late === before, true, 'the frame was replaced under the edit');
+      expect(before.get('name', 0), 'Mine');
+      expect(editor.changeCount, 1);
+      const frames = await Promise.all([editor.refresh({...specFor(prefix), limit: 1}), editor.refresh()]);
+      expect(frames[1] === before, false, 'the last refresh did not land');
+      expect(editor.dataFrame === frames[1], true, 'an older refresh won');
+      expect(frames[1].rowCount, 1, 'the query of the superseded refresh is forgotten');
+      const checked = editor.refresh();
+      editor.validate();
+      expect(await checked === frames[1], false, 'a refresh with nothing pending dropped its rows');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
   test('onDirtyChanged: every transition, refresh() included', async () => {
     const prefix = `fe-dirty-${stamp()}`;
     await seed(prefix, 2);
