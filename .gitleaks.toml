@@ -27,7 +27,7 @@ description = "Datagrok data fixtures and placeholder values"
 # local-dev test config, and personal scratch dirs. Never a home for real
 # secrets (Datagrok policy forbids secrets in fixtures), high false-positive rate.
 paths = [
-  '''.*\.(csv|tsv|d42|parquet)$''',
+  '''.*\.(csv|tsv|d42|parquet|blr)$''',
   '''.*\.min\.js$''',
   '''(^|/)ApiSamples/''',
   '''(^|/)ApiTests/''',

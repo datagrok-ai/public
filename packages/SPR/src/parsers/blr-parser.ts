@@ -259,6 +259,8 @@ function sensorgramCurve(curves: BlrCurve[]): BlrCurve {
  *
  * @returns longDf (Time, Response, Cycle, Concentration, Analyte) of the subtracted curve of each
  * cycle, wideDf (every curve of every cycle, named as an X100 export's columns), and cycleNumbers.
+ * Concentrations are molar, unless the file states them in a unit that is not (`mg/ml`): those stay
+ * as written and the long DF is tagged with the file's unit.
  */
 export function parseBlrContent(bytes: Uint8Array): {
   longDf: DG.DataFrame; wideDf: DG.DataFrame; cycleNumbers: number[];
@@ -266,8 +268,6 @@ export function parseBlrContent(bytes: Uint8Array): {
   const streams = readStreams(bytes);
   const concUnit = keyValues(streams.get('FileTag'))['ConcUnit'] ?? '\u00b5M';
   const toMolar = CONC_TO_MOLAR[concUnit];
-  if (toMolar === undefined)
-    console.warn(`SPR: unknown Biacore concentration unit "${concUnit}"; read as molar.`);
 
   const cycles = readCycles(streams, toMolar ?? 1);
   if (cycles.length === 0)
@@ -281,12 +281,16 @@ export function parseBlrContent(bytes: Uint8Array): {
   const wideColumns: DG.Column[] = [];
 
   // the cycles of a run differ in length by a few samples; a DataFrame's columns do not, so the
-  // wide table is as long as its longest curve and the rest trail off in NaN, as an X100 CSV does
+  // wide table is as long as its longest curve and the rest trail off in nulls
   const rows = Math.max(...cycles.flatMap((c) => c.curves.map((v) => v.t.length)));
   const padded = (name: string, values: Float64Array): DG.Column => {
-    const out = new Float32Array(rows).fill(NaN);
-    out.set(Float32Array.from(values));
-    return DG.Column.fromFloat32Array(name, out);
+    const out = new Float32Array(rows);
+    out.set(values);
+    const col = DG.Column.fromFloat32Array(name, out);
+    // null, not NaN: a raw NaN bypasses the null bitmask and crashes a scatter plot of the column
+    for (let r = values.length; r < rows; r++)
+      col.set(r, null);
+    return col;
   };
 
   for (const cycle of cycles) {
@@ -326,8 +330,9 @@ export function parseBlrContent(bytes: Uint8Array): {
     concCol,
     DG.Column.fromStrings(COLUMN_NAMES.ANALYTE, allAnalyte),
   ]);
-  // the keywords' concentrations are converted to molar above; the fit reads this tag to scale them
-  longDf.tags[DF_TAG_NAMES.CONCENTRATION_UNITS] = 'M';
+  // the fit scales by this tag: molar as converted above, else the file's own unit, which it fits
+  // as given and reports KD in
+  longDf.tags[DF_TAG_NAMES.CONCENTRATION_UNITS] = toMolar === undefined ? concUnit : 'M';
   const flowCells = new Set(cycles.map((c) => sensorgramCurve(c.curves).flowCell));
   if (flowCells.size === 1)
     longDf.setTag(TAG_NAMES.FLOW_CELL, [...flowCells][0]);

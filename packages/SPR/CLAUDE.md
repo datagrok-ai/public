@@ -48,7 +48,7 @@ X100 has only a fileViewer registered, intentionally — registering a CSV fileH
 | Wide format | `wideDf` | Original column layout from the instrument export. For raw inspection / debugging. Concentration + analyte are stored as column *tags* on the Y columns, not as data. |
 | X100 vs T200 | parsers | Different Biacore instruments with different export formats. T200 embeds metadata in headers; X100 needs a sidecar layout XLSX. |
 | `.blr` | `blr-parser.ts` | The T200 Control software's own result file: an OLE2 compound file holding every cycle's curves, its keywords (analyte, concentration, flow cell) and its event log. Not an export — nothing is written in text. |
-| `ConcUnit` | `blr-parser.ts`, `FileTag` stream | The unit a `.blr`'s `Sample_N_Conc#` values are in (`µM`, `nM`, ...), stated once per file; the parser converts to molar with it. Benchling's allotropy, which Crux and other readers build on, hard-codes nanomolar and never reads it — do not use Crux's `.blr` concentrations as an oracle. |
+| `ConcUnit` | `blr-parser.ts`, `FileTag` stream | The unit a `.blr`'s `Sample_N_Conc#` values are in (`µM`, `nM`, ...), stated once per file; the parser converts to molar with it. A unit that is not molar (`mg/ml`) is never read as molar: the values stay as written, the long DF is tagged with that unit, and the import warns. Benchling's allotropy, which Crux and other readers build on, hard-codes nanomolar and never reads it — do not use Crux's `.blr` concentrations as an oracle. |
 
 ## Conventions specific to this package
 

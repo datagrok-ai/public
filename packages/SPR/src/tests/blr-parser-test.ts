@@ -75,6 +75,32 @@ category('SPR: BLR Parser', () => {
       '0.0000 1.8750 3.7500 7.5000 15.0000 30.0000');
   });
 
+  test('Parse: a unit that is not molar is kept as the file states it', async () => {
+    const molar = parseBlrContent(await demoWithUnit('nM')).longDf;
+    expect(molar.getTag(DF_TAG_NAMES.CONCENTRATION_UNITS), 'M');
+    expect(near(cyclesFromLongDf(molar).find((c) => c.cycle === 4)!.concentration, 0.9375e-9), true);
+    // never tagged molar: the fit would report a KD in nM that is off by orders of magnitude
+    const other = parseBlrContent(await demoWithUnit('%w')).longDf;
+    expect(other.getTag(DF_TAG_NAMES.CONCENTRATION_UNITS), '%w');
+    expect(near(cyclesFromLongDf(other).find((c) => c.cycle === 4)!.concentration, 0.9375), true);
+  });
+
+  test('Parse: the wide table pads its shorter cycles with nulls', async () => {
+    const {wideDf} = await demo();
+    let padded = 0;
+    for (const col of wideDf.columns.toList()) {
+      const raw = col.getRawData();
+      for (let i = 0; i < wideDf.rowCount; i++) {
+        // a raw NaN that is not null crashes the scatter plot
+        if (isNaN(raw[i]))
+          throw new Error(`${col.name} has a raw NaN in row ${i}`);
+      }
+      if (col.isNone(wideDf.rowCount - 1))
+        padded++;
+    }
+    expect(padded > 0, true);
+  });
+
   test('Parse: the injection window comes from the event log', async () => {
     const {longDf} = await demo();
     // every cycle logs its valve switches: a 120 s sample injection about 63 s in, the
@@ -129,7 +155,18 @@ category('SPR: BLR Parser', () => {
   });
 });
 
-/** Equal to within `tol` (relative, unless `a` is 0). */
+/** Equal to within `tol` of `b`, relative (absolute when `b` is 0). */
 function near(a: number, b: number, tol = 1e-6): boolean {
-  return Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+  return Math.abs(a - b) <= tol * (Math.abs(b) || 1);
+}
+
+/** The demo file with its `ConcUnit` (`\u00b5M`) overwritten by another unit of two characters. */
+async function demoWithUnit(unit: string): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await _package.files.readAsBytes(BLR));
+  const key = Array.from('ConcUnit=\u00b5M', (c) => c.charCodeAt(0));
+  const at = bytes.findIndex((_, i) => key.every((b, k) => bytes[i + k] === b));
+  if (at < 0 || unit.length !== 2)
+    throw new Error('cannot restate the unit of the demo file');
+  bytes.set(Array.from(unit, (c) => c.charCodeAt(0)), at + key.length - 2);
+  return bytes;
 }
