@@ -926,7 +926,7 @@ export interface IFrameEditor {
   beginEdit(row: number): void;
   /** [original] is the value the edit replaced, when the grid knows it (typing and pasting);
    * a paste also writes into rows {@link beginEdit} was never called for. */
-  commitEdit(row: number, column: string, original?: any): void;
+  commitEdit(row: number, column: string, original?: unknown): void;
   isChanged(row: number, column: string): boolean;
   errorOf(row: number, column: string): {message: string; kind: 'error' | 'refused' | 'conflict'} | null;
   /** Whether this one cell may be edited — the row dimension {@link writableColumns}

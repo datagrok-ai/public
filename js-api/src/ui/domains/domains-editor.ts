@@ -701,7 +701,7 @@ export class DomainFrameEditor implements IFrameEditor {
 
   /** Tracks a cell the GRID already wrote (its `onCellValueEdited` path); the
    * original comes from the {@link beginEdit} snapshot, or is [original] when there is none. */
-  commitEdit(row: number, column: string, original?: any): void {
+  commitEdit(row: number, column: string, original?: unknown): void {
     if (this._suspend || this._busy('editing'))
       return;
     const snapshot = this._snapshots.get(row);
