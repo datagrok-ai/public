@@ -156,10 +156,17 @@ export class Functions {
    * An output declared with `action: join(table)` is joined into that input table, and the call returns it
    * emptied. To get the result and leave the input unchanged, prepare the call, set
    * `call.setAuxValue('addColumn', false)`, and read `call.getOutputParamValue()` after `await call.call()`.
+   * With [showProgress], the call is shown in the task bar until it ends, unless [progress] is given.
    * @example
    * const mw = await grok.functions.call('Chem:SmilesToMw', {smiles: 'CCO'}); */
   async call(name: string, parameters: object = {}, showProgress: boolean = false, progress: ProgressIndicator | null = null): Promise<any> {
-    return toJs(await api.grok_CallFunc(name, parameters, showProgress, toDart(progress)));
+    const taskBar = showProgress && !progress ? DG.TaskBarProgressIndicator?.create(name) ?? null : null;
+    try {
+      return toJs(await api.grok_CallFunc(name, parameters, showProgress, toDart(progress ?? taskBar)));
+    }
+    finally {
+      taskBar?.close();
+    }
   }
 
   /** Evaluates a GrokScript expression (or a bare function name) in [context] and returns the result;
