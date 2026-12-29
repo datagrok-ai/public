@@ -14,14 +14,7 @@
 - Double referencing: each cycle has a buffer blank of its analyte subtracted before the fit (Subtract blanks in the Fit Kinetics dialog; the Cycles table shows which blank).
 - The fit stops where each analyte's strongest cycle has lost its bound analyte (5 % of its injection-end response) instead of at the regeneration: on X100 capture runs the surface settles below the baseline after that, which no binding model follows. Cycles with no response above the baseline after the injection stay out of the fit, and a KD over 10× the highest concentration reads as no binding. So does a fitted Rmax under 3× the fit's residual RMS: a ligand that shows only bulk shifts (a control aptamer in a single-cycle run) no longer gets a sub-nanomolar KD.
 - The other binding models report their own parameters in the Kinetics table, in its units: the two sites' KD, ka and kd and site 1's share (heterogeneous ligand), kc and krev with the overall KD (induced fit), ktr (mass transport).
-- Removed the `two_to_one` model, which the dialog offered as "Bivalent analyte". It is pyKinGenie's two-site
-  model — one divalent *ligand* with two equivalent independent sites, not a bivalent analyte bridging two
-  ligands — and with the physical response ratio it is mathematically identical to 1:1 Langmuir: the shipped
-  wasm's `binding.simulate` returns the same curve for both to within 4e-16 of signal. Its only freedom beyond
-  1:1 is an Rmax ratio with no physical reading for two identical sites, and the cooperativity term that would
-  give the model content was never exposed. On simulated true bivalent-analyte data it fits no better than 1:1
-  (residual RMSE 1.85 vs 0.28 for the real model) while reporting an apparent KD 11x off. A genuine bivalent
-  analyte model (pyKinGenie 1.2.1 `bivalent_analyte`) is a separate port, not yet done.
+- Removed the `two_to_one` model, mislabelled "Bivalent analyte": it is a two-site ligand model that simulates exactly as 1:1 here.
 - Sensorgram cells (Curves) in the Kinetics and Cycles tables: each analyte's cycles, or each cycle, measured and fitted.
 - Sensorgrams are colored from light to dark blue: on the default blue-white-red scale a mid-range concentration was drawn white on white.
 - Fixed: after a re-fit, the Cycles table's Sensorgram cells kept showing the previous fit.
