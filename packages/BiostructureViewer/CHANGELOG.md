@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2678: File preview: .map and .dxbin open with Mol*, .xplor with NGL, instead of failing with 'Unsupported format'; .parm7 has no preview (neither viewer renders it); an unsupported file is reported through the preview's loading error instead of a thrown exception
 * core#2972: Biostructure cells: without WebGL, cell renders fail once with 'WebGL is not available' instead of breaking all later renders
 * core#3007: Proteins demo stops with a warning when its data file cannot be read instead of failing on an empty table
 * core#2571: Proteins and Docking Conformations demos no longer fail with 'timeout' when the grid or 3D structures render slowly; the late render is logged

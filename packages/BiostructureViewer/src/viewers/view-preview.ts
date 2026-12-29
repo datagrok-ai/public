@@ -25,7 +25,7 @@ export function previewBiostructure(file: DG.FileInfo): DG.View {
   const {view, loadingPromise} = previewMolstarUI(file);
   loadingPromise.catch((err) => {
     const errMsg: string = err instanceof Error ? err.message : err.toString();
-    grok.shell.error(`Preview file '' error:\n  ${errMsg}`);
+    grok.shell.error(`Preview file '${file.name}' error:\n  ${errMsg}`);
   });
   return view;
 }
