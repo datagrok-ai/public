@@ -592,6 +592,16 @@ export const appendToEditor = When('user appends {string} to {element}', async (
   await expect.poll(() => codeOf(page, target), {message: `the code of ${target.phrase} after the text was appended`}).toContain(text);
 }, {tier: 'ui', description: 'a new last line typed into a code editor, so its dirty flag sees a real edit'});
 
+const COMPLETION_INTERACTION_DELAY_MS = 75;
+
+export const acceptCompletion = When('user accepts the highlighted completion with {key}', async (page: Page, key: string) => {
+  const list = page.locator('.cm-tooltip-autocomplete').filter({visible: true});
+  await expect(list, 'the autocomplete popup').toHaveCount(1);
+  // CodeMirror's `interactionDelay` (@codemirror/autocomplete): keys pressed sooner do not go to the popup.
+  await page.waitForTimeout(COMPLETION_INTERACTION_DELAY_MS);
+  await g.press(page, key);
+}, {tier: 'ui', description: 'the key pressed in the focused editor once the popup is shown and past its 75 ms interaction delay, as a person would; pressed once'});
+
 /** A Dart text area (`ui.textInput` multiline) is a bare `<textarea class="ui-input-editor">` that
  * no input kind reaches, and its text is its value. */
 export const textAreaHolds = Then('the text area of {element} should hold {string}', async (page: Page, target: ElementRef, text: string) => {

@@ -71,7 +71,7 @@ test.describe("Scatter plot: color by a gradient or by bins, size by a column, a
     await session.step(55, "And user enters \">60\" into \"Pattern 3\" text input in \"Color-coding: AGE\" dialog", () => enterInto(page, ">60", el("\"Pattern 3\" text input in \"Color-coding: AGE\" dialog")));
     await session.step(56, "And user clicks on \"Color 3\" button in \"Color-coding: AGE\" dialog", () => clickOn(page, el("\"Color 3\" button in \"Color-coding: AGE\" dialog")));
     await session.step(57, "And user picks the color \"#9467BD\" in the color picker dialog", () => pickColorSwatch(page, "#9467BD"));
-    await session.step(58, "And user clicks on OK button in \"65.33 - 89\" dialog", () => clickOn(page, el("OK button in \"65.33 - 89\" dialog")));
+    await session.step(58, "And user clicks on OK button in \">60\" dialog", () => clickOn(page, el("OK button in \">60\" dialog")));
     await session.step(59, "And user clicks on CLOSE button in \"Color-coding: AGE\" dialog", () => clickOn(page, el("CLOSE button in \"Color-coding: AGE\" dialog")));
     await session.step(60, "Then the legend of scatter plot viewer should list 3 items", () => legendLists(page, el("scatter plot viewer"), 3));
     await session.step(61, "And the \">60\" item in the legend of scatter plot viewer should be colored \"#9467BD\"", () => legendItemColor(page, ">60", el("scatter plot viewer"), "#9467BD"));
