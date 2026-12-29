@@ -98,7 +98,7 @@ const DEMOS: Demo[] = [
   { path: ['Apps', 'Demo', 'Visualization', 'General', 'Word Cloud'], view: 'Word Cloud' },
   { path: ['Apps', 'Demo', 'Visualization', 'General', 'Data Annotations'], view: 'Data Annotations' },
   { path: ['Apps', 'Demo', 'Visualization', 'Geographical', 'Map'], view: 'Map', tags: ['heavy'] },
-  { path: ['Apps', 'Demo', 'Visualization', 'Input and Edit', 'Grid'], view: 'Grid' },
+  { path: ['Apps', 'Demo', 'Visualization', 'Grid', 'Grid'], view: 'Grid' },
   { path: ['Apps', 'Demo', 'Visualization', 'Input and Edit', 'Form'], view: 'Form' },
   { path: ['Apps', 'Demo', 'Visualization', 'Statistical', 'Box Plot'], view: 'Box Plot' },
   { path: ['Apps', 'Demo', 'Visualization', 'Statistical', 'Correlation Plot'], view: 'Correlation Plot' },

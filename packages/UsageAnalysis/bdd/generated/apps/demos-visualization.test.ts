@@ -258,7 +258,7 @@ test.describe("The Visualization demos open from Browse > Apps > Demo with their
     await session.step(34, "And no errors should have been logged", () => noErrors(page));
     await session.step(35, "And no error or warning balloon should have been shown", () => noBalloons(page));
   });
-  test("The Grid demo opens with its grid viewer [package=Tutorials, group=Input-and-Edit, section=Input and Edit, demo=Grid, node=Grid, viewer=grid, rows=100]", {tag: ["@apps", "@demos", "@realizes:views.browse"]}, async ({browser}) => {
+  test("The Grid demo opens with its grid viewer [package=Tutorials, group=Grid, section=Grid, demo=Grid, node=Grid, viewer=grid, rows=100]", {tag: ["@apps", "@demos", "@realizes:views.browse"]}, async ({browser}) => {
     const page = await session.page(browser);
     await session.step(18, "Given user is logged in", () => loggedIn(page));
     await session.step(19, "And the browse panel is open", () => browsePanelOpen(page));
@@ -267,10 +267,10 @@ test.describe("The Visualization demos open from Browse > Apps > Demo with their
     await session.step(22, "And Apps---Demo tree node inside browse tree is expanded", () => isExpanded(page, el("Apps---Demo tree node inside browse tree")));
     await session.step(23, "And Apps---Demo---Visualization tree node inside browse tree is expanded", () => isExpanded(page, el("Apps---Demo---Visualization tree node inside browse tree")));
     await session.step(26, "Given the \"Tutorials\" package is installed", () => packageInstalled(page, "Tutorials"));
-    await session.step(27, "And Apps---Demo---Visualization---Input-and-Edit tree node inside browse tree is expanded", () => isExpanded(page, el("Apps---Demo---Visualization---Input-and-Edit tree node inside browse tree")));
+    await session.step(27, "And Apps---Demo---Visualization---Grid tree node inside browse tree is expanded", () => isExpanded(page, el("Apps---Demo---Visualization---Grid tree node inside browse tree")));
     await session.step(28, "And user listens for \"demo-loaded\" custom event", () => listenCustom(page, "demo-loaded"));
-    await session.step(29, "When user clicks on Apps---Demo---Visualization---Input-and-Edit---Grid tree node inside browse tree", () => clickOn(page, el("Apps---Demo---Visualization---Input-and-Edit---Grid tree node inside browse tree")));
-    await session.step(30, "Then the \"demo-loaded\" custom event should have fired with path \"Visualization | Input and Edit | Grid\"", () => customFiredWith(page, "demo-loaded", "path", "Visualization | Input and Edit | Grid"));
+    await session.step(29, "When user clicks on Apps---Demo---Visualization---Grid---Grid tree node inside browse tree", () => clickOn(page, el("Apps---Demo---Visualization---Grid---Grid tree node inside browse tree")));
+    await session.step(30, "Then the \"demo-loaded\" custom event should have fired with path \"Visualization | Grid | Grid\"", () => customFiredWith(page, "demo-loaded", "path", "Visualization | Grid | Grid"));
     await session.step(31, "And the \"Grid\" view should be current", () => viewIsCurrent(page, "Grid"));
     await session.step(32, "And grid viewer should be visible", () => shouldBe(page, el("grid viewer"), "visible"));
     await session.step(33, "And the table should have 100 rows", () => rowCount(page, 100));

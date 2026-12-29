@@ -3973,6 +3973,19 @@ export interface ITrellisPlotSettings {
 
   tilesPerRow: number;
 
+  /** Shows the number of rows in every cell. */
+  showCount: boolean;
+
+  /** Columns whose aggregated values every cell shows, each with its type from *Aggregate Agg Types*. */
+  aggregateColumnNames: Array<string>;
+
+  /** Aggregation types of *Aggregate Column Names*, such as `avg`. */
+  aggregateAggTypes: Array<string>;
+
+  /** Where the cells show the aggregated values: in the top corners over the viewer, or in a header above it.
+   * Auto puts one or two values in the corners of a viewer that leaves them empty, such as a pie chart. */
+  aggregatesPosition: string;
+
   autoLayout: boolean;
 
   backColor: number;

@@ -138,8 +138,6 @@ export interface SettingsInterface {
 
   enableIndexedDBTablesCache: boolean;
 
-  viewersToTrellis: boolean;
-
   enableDomainDatabases: boolean;
 
   /** Opens CSV files of 8 MB or more with the Crux CSV reader (WebAssembly) in the CSV worker, falling back
