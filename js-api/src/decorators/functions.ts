@@ -234,6 +234,7 @@ export namespace decorators {
   }
 
   interface FileHandlerOptions extends FunctionOptions {
+    /** Comma-separated extensions. The handler gets the opened file's extension in its optional `ext` input, if it has one */
     ext: string;
     fileViewerCheck?: string;
   }

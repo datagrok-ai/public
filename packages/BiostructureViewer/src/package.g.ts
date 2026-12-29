@@ -68,12 +68,13 @@ export async function importXYZ(fileContent: string) : Promise<any> {
 
 //name: Import Structure (NGL)
 //description: Opens biostructure files supported with NGL
-//input: string fileContent 
+//input: list bytes 
+//input: string ext { optional: true }
 //output: list<dataframe> result
 //meta.role: fileHandler
 //meta.ext: mmtf, cns, top, prmtop, ply, obj, ccp4
-export async function importWithNgl(fileContent: string) : Promise<any> {
-  return await PackageFunctions.importWithNgl(fileContent);
+export async function importWithNgl(bytes: Uint8Array, ext?: string) : Promise<any> {
+  return await PackageFunctions.importWithNgl(bytes, ext);
 }
 
 //name: Import PDBQT (Docking Poses)

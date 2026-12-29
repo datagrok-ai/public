@@ -6,15 +6,15 @@ import * as ngl from 'NGL';
 import {Unsubscribable} from 'rxjs';
 import {awaitNgl} from './ngl-viewer-utils';
 
-export async function viewNglUI(fileContent: string): Promise<void> {
+export async function viewNglUI(data: Uint8Array, ext: string): Promise<void> {
   const view = grok.shell.newView('NGL');
   const host = ui.div([], 'd4-ngl-viewer');
   host.setAttribute('data-u2-name', 'ngl-host');
   view.append(host);
   const stage = new ngl.Stage(host);
   await awaitNgl(stage, `viewNglUI()`);
-  const blob = new Blob([fileContent], {type: 'application/octet-binary'});
-  await stage.loadFile(blob, {defaultRepresentation: true});
+  const blob = new Blob([data as BlobPart], {type: 'application/octet-binary'});
+  await stage.loadFile(blob, {defaultRepresentation: true, ext: ext});
   handleResize(host, stage);
   const subs: Unsubscribable[] = [];
   subs.push(grok.events.onViewRemoved.subscribe((evtView) => {

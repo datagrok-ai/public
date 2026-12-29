@@ -205,9 +205,9 @@ test('BiostructureViewer — NGL viewer extension (mount + props + file-routing 
       });
 
       expect(res.importWithNglRegistered).toBe(true);
-      expect(res.importWithNglInputCount).toBe(1);
-      expect(res.importWithNglFirstInputName).toBe('fileContent');
-      expect(res.importWithNglFirstInputType).toBe('string');
+      expect(res.importWithNglInputCount).toBe(2);
+      expect(res.importWithNglFirstInputName).toBe('bytes');
+      expect(res.importWithNglFirstInputType).toBe('list');
 
       for (const ext of ['mmtf', 'cns', 'prmtop', 'ccp4']) {
         const r = res.routingResults[ext];

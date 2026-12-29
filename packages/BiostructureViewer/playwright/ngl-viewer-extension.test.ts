@@ -258,9 +258,9 @@ test('BiostructureViewer / NGL viewer extension (mount + props + file-routing + 
 
       // importWithNgl must be registered with the canonical fileHandler signature.
       expect(res.importWithNglRegistered).toBe(true);
-      expect(res.importWithNglInputCount).toBe(1);
-      expect(res.importWithNglFirstInputName).toBe('fileContent');
-      expect(res.importWithNglFirstInputType).toBe('string');
+      expect(res.importWithNglInputCount).toBe(2);
+      expect(res.importWithNglFirstInputName).toBe('bytes');
+      expect(res.importWithNglFirstInputType).toBe('list');
 
       // Each extension must route only to importWithNgl (no collision with importPdb/Pdbqt/XYZ).
       for (const ext of ['mmtf', 'cns', 'prmtop', 'ccp4']) {
