@@ -195,8 +195,14 @@ export class Functions {
   /** Returns a function with the specified name, or null if not found.
    * See also {@link find}. */
   async find(name: string): Promise<Func | null> {
-    let f = await this.eval(name);
-    return (f instanceof Func) ? f : null;
+    try {
+      const f = await this.eval(name);
+      return (f instanceof Func) ? f : null;
+    }
+    catch (e) {
+      console.warn(`Function "${name}" is not found:`, e);
+      return null;
+    }
   }
 
   /** Synchronously evaluates a GrokScript expression.
