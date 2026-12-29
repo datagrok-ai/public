@@ -1733,6 +1733,7 @@ export class DomainsDataSource {
    * truth. Grant changes made through this client invalidate automatically; call
    * this after out-of-band grant changes (another session, `grok s`, server-side). */
   invalidateUiCaches(): void {
+    DomainTableClient.clearDatetimeCache();
     api.grok_Domains_InvalidateUiCaches();
   }
 }
@@ -1869,7 +1870,9 @@ export class DomainSchemaClient {
   apply(body: DomainApplyBody, options?: {dryRun?: boolean}): Promise<DomainApplyPlan | DomainApplied>;
   /** @hidden */
   apply(body: DomainApplyBody, options?: {dryRun?: boolean}): Promise<DomainApplyPlan | DomainApplied> {
-    return domainCall(api.grok_Dapi_Domains_ApplySchema(this.dart, this.name, body, options?.dryRun ?? false));
+    return domainCall<DomainApplyPlan | DomainApplied>(
+      api.grok_Dapi_Domains_ApplySchema(this.dart, this.name, body, options?.dryRun ?? false))
+      .finally(() => DomainTableClient.clearDatetimeCache());
   }
 
   /** Whole-schema history: all tables' events + 'ddl' registry events, newest first. */
@@ -1882,7 +1885,8 @@ export class DomainSchemaClient {
    * {@link access}) pins the delete to the schema the caller reviewed: a name deleted and
    * re-created since rejects with a {@link DomainVersionConflictError} and the new schema is kept. */
   delete(options?: {ifIncarnation?: string}): Promise<void> {
-    return domainCall(api.grok_Dapi_Domains_DeleteSchema(this.dart, this.name, options?.ifIncarnation ?? null));
+    return domainCall<void>(api.grok_Dapi_Domains_DeleteSchema(this.dart, this.name, options?.ifIncarnation ?? null))
+      .finally(() => DomainTableClient.clearDatetimeCache());
   }
 
   /** Direct permission rows on this schema's registry entity (schema-level operation
@@ -1927,6 +1931,9 @@ export class DomainTableClient<TRow = any, TInsert = DomainRowInsert<TRow>,
    * instances (the generated client map creates a fresh client per property access).
    * Holds promises so concurrent resolutions coalesce; failures are not cached. */
   private static _datetimeCache = new Map<string, Promise<DomainDatetimeColumns>>();
+
+  /** @hidden A schema change can add or drop datetime columns of any table that refers to it. */
+  static clearDatetimeCache(): void { DomainTableClient._datetimeCache.clear(); }
 
   constructor(dart: any, public readonly schema: string, public readonly table: string,
               options?: DomainTableClientOptions) {
