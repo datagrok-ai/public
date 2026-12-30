@@ -361,14 +361,16 @@ form('number metadata rides the property into the generated editor', () => {
     prop('free', 'int'),
     prop('dose', 'double', {min: 0, max: 1000, units: 'mg'}),
     prop('ratio', 'double'),
+    prop('bound', 'double', {min: 0, max: 10, showSlider: false}),
     prop('manual', 'int', {min: 1, max: 10, showPlusMinus: false, showSlider: true}),
   ];
-  const f = mount(propertyForm(props, {count: 3, free: 1, dose: 250, ratio: 0.5, manual: 2}));
+  const f = mount(propertyForm(props, {count: 3, free: 1, dose: 250, ratio: 0.5, bound: 1, manual: 2}));
   assert.equal(clickers(inputOf(f, 'count')).length, 2, 'a bounded int gets the platform default clicker');
   assert.equal(clickers(inputOf(f, 'free')).length, 0, 'an unbounded one does not');
   assert.notEqual(sliderOf(inputOf(f, 'dose')), null, 'a bounded float gets the slider');
   assert.equal(inputOf(f, 'dose').root.querySelector('.u2-input-postfix').textContent, 'mg');
   assert.equal(sliderOf(inputOf(f, 'ratio')), null, 'no bounds, no slider');
+  assert.equal(sliderOf(inputOf(f, 'bound')), null, 'showSlider: false wins over the default');
   assert.equal(clickers(inputOf(f, 'manual')).length, 0, 'showPlusMinus: false wins over the default');
   assert.notEqual(sliderOf(inputOf(f, 'manual')), null, 'showSlider: true reaches an int too');
   f.dispose();
