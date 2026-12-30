@@ -272,7 +272,7 @@ contain colons (the namespace separator).
 grok s files list "System:AppData" -r                          # recursive
 grok s files list "System:AppData/MyPlugin"                    # path, kind (file|dir), size, updatedOn
 grok s files list "System:DemoFiles" --output quiet            # paths only, pipe-friendly
-grok s files get  "System:AppData/MyPlugin/config.json"
+grok s files get  "System:AppData/MyPlugin/logo.png" > logo.png  # the exact bytes, whatever --output says
 grok s files put  ./smiles.csv "System:DemoFiles/smiles.csv"   # upload local file
 grok s files delete "System:AppData/MyPlugin/old.csv"
 ```

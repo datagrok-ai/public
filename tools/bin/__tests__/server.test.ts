@@ -1,8 +1,24 @@
-import {describe, it, expect, beforeEach, afterEach} from 'vitest';
+import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import * as os from 'os';
 import * as fs from 'fs';
 import * as path from 'path';
-import {parseFuncCall, buildInlineManifest, resolveManifestSources} from '../commands/server';
+import {server, parseFuncCall, buildInlineManifest, resolveManifestSources} from '../commands/server';
+import {createClient} from '../utils/server-client';
+
+vi.mock('../utils/server-client', async (original) => ({...await original<object>(), createClient: vi.fn()}));
+
+describe('server', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('files get writes the exact bytes', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0xff, 0xfe, 0x00]);
+    vi.mocked(createClient).mockResolvedValue({getBytes: async () => bytes, get: async () => bytes.toString()} as any);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    await server({_: ['s', 'files', 'get', 'System:DemoFiles/a.png']});
+    expect(write.mock.calls).toEqual([[bytes]]);
+  });
+});
 
 describe('parseFuncCall', () => {
   it('parses a single string argument', () => {

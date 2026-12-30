@@ -100,8 +100,7 @@ export async function server(argv: any): Promise<boolean> {
       return true;
     }
     if (entity === 'files' && verb === 'get') {
-      const result = await dapi.files.get(rest[0]);
-      printOutput(result, output);
+      process.stdout.write(await dapi.files.readBytes(rest[0]));
       return true;
     }
     if (entity === 'files' && verb === 'delete') {
