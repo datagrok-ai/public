@@ -53,11 +53,9 @@ export class Entity {
     return d ? dayjs(d) : null;
   }
 
-  /** Who created entity **/
+  /** The {@link User} who created the entity; null when it is not known or was not loaded. */
   get author(): any {
-    // Import User dynamically to avoid circular dependency
-    const {User} = require('./user');
-    return new User(api.grok_Entity_Get_Author(this.dart));
+    return toJs(api.grok_Entity_Get_Author(this.dart));
   }
 
   /** Entity type name **/

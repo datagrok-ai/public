@@ -2,6 +2,15 @@
 
 ## v.next
 
+* core#3468: Groups: `groups.first()` loads the members and memberships again and `projects.first()` the children (`list()` does not); `groups.saveRelations` of a group read from a list keeps the members it was read without; membership changes made at the same time are all saved
+* core#3468: Files: `createDirectory` with a path makes that folder; `write`, `rename` and `move` of a source with a root (`_package.files`) stay inside it, and `move` no longer changes the list it is given; `readFilesAs...` read a folder with `#` or `%` in its name
+* core#3468: `fetchProxy` takes a `Headers` object and a method in lower case, and no longer changes the parameters it is given
+* core#3468: `admin.sendEmail` rejects when the server could not send the email; `readFilesAs...` reject with the message of the server
+* core#3468: `dapi.impersonationToken` also covers `readFilesAs...`, `admin.getMetrics` and `admin.sendEmail`; not the two `fetchProxy` methods, whose `Authorization` header is for the target
+* core#3468: `Entity.author` is null when there is no author; it used to be a `User` that failed on every read
+* core#3468: A source can be used again after `find` and `delete`; `log.where` and `log.activity.where` keep the filter, order and page size set before them
+* core#3468: `User.fromId` keeps the id; `spaces.count()` counts the spaces, and `rootSpaceExists` and `subspaceExists` find a name with spaces
+* core#3468: User settings: a save of `grok.userSettings` sends only the changed keys, so it no longer removes what another tab or user saved; `userDataStorage` takes any text as a name and a key
 * core#3454: Domains: Fixed `DomainFrameEditor` taking a cell that was changed, put back and changed again for clean, so it was not saved
 * core#3454: Domains: `DomainFrameEditor.discard()` restores a cell that was edited again without leaving it; it used to keep the typed value on screen
 * core#3454: Domains: `DomainFrameEditor.refresh()` keeps the current frame when an edit, a save, a newer `refresh()` or `detach()` came while the rows were loading; it used to replace the frame and drop the edit

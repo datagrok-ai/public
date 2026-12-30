@@ -61,6 +61,27 @@ category('UserSettingsStorage', () => {
     }
   });
 
+  test('a save keeps the keys another tab saved', async () => {
+    const name = `js-api-storage-tabs-${DG.Utils.randomString(6)}`;
+    try {
+      grok.userSettings.addAll(name, {'a %': '1', 'b': '1'});
+      await grok.userSettings.flush();
+      await grok.dapi.userDataStorage.postValue(name, 'other', '1');
+      await grok.dapi.userDataStorage.postValue(name, 'b', 'newer');
+      grok.userSettings.addAll(name, {...grok.userSettings.get(name), 'c Ω': '1'});
+      grok.userSettings.delete(name, 'a %');
+      await grok.userSettings.flush();
+      expectObject(await grok.dapi.userDataStorage.get(name), {'b': 'newer', 'c Ω': '1', 'other': '1'});
+      expect('a %' in await grok.dapi.userDataStorage.get(name), false);
+      grok.userSettings.put(name, {'only': '1'});
+      await grok.userSettings.flush();
+      expect(Object.keys(await grok.dapi.userDataStorage.get(name)).join(), 'only');
+    } finally {
+      grok.userSettings.delete(name, null as any);
+      await grok.userSettings.flush();
+    }
+  });
+
   test('credentials', async () => {
     try {
       const url = `${grok.dapi.root}/credentials/for/${_package.name}`;

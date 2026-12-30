@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3468: Server API: Added tests of group members read from a list and changed at the same time, files of a rooted source, `fetchProxy` with `Headers`, and user settings saved from two tabs
 * core#3454: Domains: Added `Dapi: domain frame editor` and `Dapi: domain session` tests for repeated edits, late refreshes and `onDirtyChanged`
 * core#3457: Data, Functions: Added tests of `fromObjects` with uneven objects, `Column.init`, `BitSet.init`, parameters named as map methods, and `where` with an undefined value
 * core#3225: Filters: Added `FilterGroup` 'a filter returned by a function is a JS filter'

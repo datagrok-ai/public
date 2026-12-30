@@ -128,7 +128,8 @@ export class Dapi {
    * neither read nor overwrite, so assigning {@link token} same-origin changes nothing.
    * Set this to a token you already hold — a signup response, a service token — and it
    * travels in the `Authorization` header, which the server prefers over the cookie.
-   * Always clear it in a `finally`; while it is set, every call runs as that user. */
+   * Always clear it in a `finally`; while it is set, every call runs as that user, except {@link fetchProxy}
+   * and {@link DockerContainersDataSource.fetchProxy}: their `Authorization` header is for the target. */
   get impersonationToken(): string | null { return api.grok_Dapi_Get_ImpersonationToken(); }
   set impersonationToken(token: string | null) { api.grok_Dapi_Set_ImpersonationToken(token); }
 
@@ -279,27 +280,22 @@ export class Dapi {
    * @see [sample](../../../../../packages/ApiSamples/scripts/dapi/fetch.js)
    * @param maxAge - forces server to send Cache-Control in response with configured max-age directive */
   async fetchProxy(url: string, params?: RequestInit, maxAge?: number): Promise<Response> {
-    params ??= {};
-    params.headers ??= {};
-    params.method ??= 'GET';
-    // @ts-ignore
-    params.headers['original-url'] = `${url}`;
-    // @ts-ignore
-    params.headers['original-method'] = params.method;
-    if (params.redirect === 'follow')
-      (params.headers as any)['follow-redirects'] = true;
+    const method = (params?.method ?? 'GET').toUpperCase();
+    const headers = new Headers(params?.headers);
+    const request: RequestInit = {...params, headers, method: method === 'GET' ? 'GET' : 'POST'};
+    headers.set('original-url', `${url}`);
+    headers.set('original-method', method);
+    if (params?.redirect === 'follow')
+      headers.set('follow-redirects', 'true');
     let proxyUrl = `${this.root}/connectors/proxy`;
-    if (params.method == 'GET' || params.method == 'HEAD') {
+    if (method === 'GET' || method === 'HEAD') {
       if (maxAge) {
-        // @ts-ignore
-        params.headers['dg-cache-control'] = `max-age=${maxAge}`;
-        params.cache = 'default';
+        headers.set('dg-cache-control', `max-age=${maxAge}`);
+        request.cache = 'default';
       }
       proxyUrl = `${proxyUrl}?url=${encodeURI(url)}`;
     }
-    if (params.method !== 'GET')
-      params.method = 'POST';
-    return fetch(proxyUrl, params);
+    return fetch(proxyUrl, request);
   }
 
   /** Administering API endpoint */
@@ -323,6 +319,27 @@ export class Dapi {
   }
 
   stickyMeta = new StickyMeta();
+}
+
+
+/** A `fetch` of [path] under the API root, as the impersonated user when {@link Dapi.impersonationToken} is set.
+ * The server answers an error with 200 and the api-error-code header: it rejects with an Error whose `status` is that code. */
+async function fetchApi(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = api.grok_Dapi_Get_ImpersonationToken();
+  if (token)
+    headers.set('Authorization', token);
+  const r = await fetch(`${api.grok_Dapi_Root()}${path}`, {credentials: 'include', ...init, headers});
+  const code = r.headers.get('api-error-code') ?? (r.ok ? null : `${r.status}`);
+  if (code === null)
+    return r;
+  const text = await r.text();
+  let message: string | undefined;
+  try {
+    message = JSON.parse(text)?.message;
+  }
+  catch {}
+  throw Object.assign(new Error(message ?? (text || `HTTP ${code}`)), {status: Number(code)});
 }
 
 
@@ -570,23 +587,16 @@ export class AdminDataSource {
     return found[0] ?? null;
   }
 
-  /** GET of [path] under the API root; null for a 404 when [nullIfMissing]. The server answers an error with 200
-   *  and the api-error-code header; it rejects with an Error whose `status` is that code. */
+  /** GET of [path] under the API root; null for a 404 when [nullIfMissing]. */
   private static async getJson(path: string, nullIfMissing: boolean = false): Promise<any> {
-    const r = await fetch(`${api.grok_Dapi_Root()}${path}`, {credentials: 'include'});
-    const code = r.headers.get('api-error-code') ?? (r.ok ? null : `${r.status}`);
-    if (code === '404' && nullIfMissing)
-      return null;
-    if (code !== null) {
-      const text = await r.text();
-      let message: string | undefined;
-      try {
-        message = JSON.parse(text)?.message;
-      }
-      catch {}
-      throw Object.assign(new Error(message ?? (text || `HTTP ${code}`)), {status: Number(code)});
+    try {
+      return await (await fetchApi(path)).json();
     }
-    return r.json();
+    catch (e: any) {
+      if (nullIfMissing && e?.status === 404)
+        return null;
+      throw e;
+    }
   }
 
   /** Returns the configured report email address from admin settings.
@@ -596,7 +606,7 @@ export class AdminDataSource {
   }
 
   /**
-   * Sends email
+   * Sends email; rejects when the server could not send it.
    * @param email - message that will be sent using configured SMTP service */
   async sendEmail(email: Email): Promise<void> {
     if (email.to.length === 0)
@@ -613,10 +623,7 @@ export class AdminDataSource {
     const toBlob = (a: EmailAttachment) => a.data instanceof Blob ? a.data : new Blob([a.data as BlobPart], { type: a.contentType ?? 'application/octet-stream' });
     for (const a of email.attachments ?? [])
       fd.append('attachment', toBlob(a), a.name);
-    const r = await fetch(`${api.grok_Dapi_Root()}/admin/email`,
-        { method: 'POST', body: fd, credentials: 'include' });
-    if (!r.ok)
-      throw new Error(await r.text());
+    await fetchApi('/admin/email', {method: 'POST', body: fd});
   }
 
   /** Sends a message to the specified browser client
@@ -942,12 +949,27 @@ export interface GrowthMetrics {
 
 /**
  * Functionality for handling groups collection from server
- * Allows to manage {@link Group} */
+ * Allows to manage {@link Group}.
+ *
+ * {@link find} and {@link first} load the members and memberships of a group; {@link list} does not. */
 export class GroupsDataSource extends HttpDataSource<Group> {
-  constructor(s: any, clsName: string) {
-    super(s, clsName);
-    this.include('members');
-    this.include('memberships');
+  /** The last membership change: each saves all relations of a group, so they run one after another. */
+  private static lastChange: Promise<void> = Promise.resolve();
+
+  /** Returns the first group that satisfies the filtering criteria, with its members and memberships. */
+  async first(): Promise<Group> {
+    const g = await super.first();
+    return g ? await this.find(g.id) ?? g : g;
+  }
+
+  private change(id: string, edit: (g: Group) => void): Promise<void> {
+    const change = GroupsDataSource.lastChange.then(async () => {
+      const g = await this.find(id);
+      edit(g);
+      await this.saveRelations(g);
+    });
+    GroupsDataSource.lastChange = change.catch(() => {});
+    return change;
   }
 
   /** Creates a new group
@@ -964,48 +986,37 @@ export class GroupsDataSource extends HttpDataSource<Group> {
 
   /** Adds a member to the group */
   async addMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.addMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.addMember(m));
   }
 
   /** Adds an admin member to the group */
   async addAdminMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.addAdminMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.addAdminMember(m));
   }
 
   /** Removes a member from the group */
   async removeMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.removeMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.removeMember(m));
   }
 
   /** Adds the group to another one */
   async includeTo(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.includeTo(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.includeTo(parent));
   }
 
 
   /** Adds the group to another one as admin */
   async includeAdminTo(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.includeAdminTo(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.includeAdminTo(parent));
   }
 
   /** Removes a membership from the group */
   async excludeFrom(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.excludeFrom(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.excludeFrom(parent));
   }
 
-  /** Saves a group with relations
+  /** Saves a group with its members and memberships. The ones on the server are kept when the group was read
+   *  without them (from {@link list}); read it with {@link find} to remove some.
    *  @returns Group. */
   saveRelations(e: Group): Promise<Group> {
     return api.grok_GroupsDataSource_Save(this.dart, e.dart);
@@ -1432,9 +1443,9 @@ export class UserDataStorage {
 /**
  * Functionality for working with remote projects */
 export class ProjectsDataSource extends HttpDataSource<Project> {
-  constructor(s: any, clsName: string) {
-    super(s, clsName);
-    this.include('children');
+  /** Returns the first project that satisfies the filtering criteria, with its children; {@link list} does not load them. */
+  first(): Promise<Project> {
+    return super.first.call(this.include('children')) as Promise<Project>;
   }
 
   /** Gets recent projects datasource */
@@ -2986,7 +2997,9 @@ export class LogDataSource extends HttpDataSource<LogEvent> {
   }
 
   where(options?: {entityId?: string, start?: dayjs.Dayjs, end?: dayjs.Dayjs, favoritesOnly?: boolean}): LogDataSource {
-    return new LogDataSource(api.grok_Dapi_Log_Where(this.dart, options?.entityId ?? '', toDart(options?.start), toDart(options?.end), options?.favoritesOnly ?? false));
+    const source = this.with({});
+    source.dart = api.grok_Dapi_Log_Where(this.dart, options?.entityId ?? '', toDart(options?.start), toDart(options?.end), options?.favoritesOnly ?? false);
+    return source;
   }
 
   /**
@@ -3069,7 +3082,9 @@ export class ActivityDataSource extends HttpDataSource<LogEvent> {
   }
 
   where(options?: {userId?: string, start?: dayjs.Dayjs, end?: dayjs.Dayjs}): ActivityDataSource {
-    return new ActivityDataSource(api.grok_Dapi_Activity_Where(this.dart, options?.userId ?? '', toDart(options?.start), toDart(options?.end)));
+    const source = this.with({});
+    source.dart = api.grok_Dapi_Activity_Where(this.dart, options?.userId ?? '', toDart(options?.start), toDart(options?.end));
+    return source;
   }
 }
 
@@ -3113,6 +3128,12 @@ export class FilesDataSource {
     }
   }
 
+  /** [path] from the root of the connection, as the server takes the new path of a file. */
+  private setNewRoot(path: string): string {
+    const slash = this.root.indexOf('/');
+    return slash < 0 ? path : `${this.root.substring(slash + 1)}/${path}`;
+  }
+
   /** Deletes a file.
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   delete(file: FileInfo | string): Promise<void> {
@@ -3120,23 +3141,16 @@ export class FilesDataSource {
     return api.grok_Dapi_UserFiles_Delete(file);
   }
 
-  /** Moves a file.
+  /** Moves files to the folder [newPath], a path from the root of the connection (of the package for `_package.files`).
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   move(files: FileInfo[] | string[], newPath: string): Promise<void> {
-    for (let i = 0; i < files.length; i++)
-      files[i] = this.setRoot(files[i]);
-    newPath = this.setRoot(newPath);
-
-    return api.grok_Dapi_UserFiles_Move(files, newPath);
+    return api.grok_Dapi_UserFiles_Move(files.map((f) => this.setRoot(f)), this.setNewRoot(newPath));
   }
 
-  /** Renames a file.
+  /** Renames a file; it stays in its folder, only the last part of [newName] is used.
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   rename(file: FileInfo | string, newName: string): Promise<void> {
-    file = this.setRoot(file);
-    newName = this.setRoot(newName);
-
-    return api.grok_Dapi_UserFiles_Rename(file, newName);
+    return api.grok_Dapi_UserFiles_Rename(this.setRoot(file), this.setNewRoot(newName));
   }
 
   /** Lists files according to a search pattern.
@@ -3161,14 +3175,14 @@ export class FilesDataSource {
     const folderPath = this.setRoot(folder);
     const conn = folderPath.replace(":", ".").split('/')[0];
     const slash = folderPath.indexOf('/');
-    const dir = slash < 0 ? '' : folderPath.substring(slash + 1);
-    let url = `${api.grok_Dapi_Root()}/connectors/connections/${conn}/folder/${dir}?recursive=${recursive}`;
+    const dir = slash < 0 ? '' : folderPath.substring(slash + 1).split('/').map(encodeURIComponent).join('/');
+    let url = `/connectors/connections/${conn}/folder/${dir}?recursive=${recursive}`;
     if (ext) {
       if (!ext.startsWith('.'))
         ext = `.${ext}`;
       url += `&ext=${ext}`;
     }
-    const response = await fetch(url);
+    const response = await fetchApi(url);
     if (response.status == 204)
       return {};
     const formData: FormData = await response.formData();
@@ -3261,7 +3275,9 @@ export class FilesDataSource {
   write(file: FileInfo | string, blob?: Uint8Array | number[]): Promise<void> {
     if (!blob && ((file instanceof FileInfo && !file.data) || typeof file === 'string'))
       throw new Error('blob parameter should be presented');
-    return api.grok_Dapi_UserFiles_Write(toDart(file), blob ?? (file as FileInfo).data);
+    // A full path or a file id is taken as it is, also by a source with a root.
+    const target = typeof file !== 'string' || /^([^/]*:[^/]*\/|[\da-f]{8}-[\da-f-]{27}(\/|$))/i.test(file) ? toDart(file) : this.setRoot(file);
+    return api.grok_Dapi_UserFiles_Write(target, blob ?? (file as FileInfo).data);
   }
 
   /** Writes a text file.
