@@ -134,8 +134,13 @@ export function dfBindings(df: ReadonlySignal<DataFrameLike | undefined>, scope:
         bump(dataVersion);
         refreshColumns();
       });
-      subs.push(d.onValuesChanged.subscribe(changed), d.onRowsAdded.subscribe(changed),
-        d.onRowsRemoved.subscribe(changed));
+      // the frame moves its current row along with the data and fires no current-row event for it
+      const rowsChanged = () => batch(() => {
+        rowIdx.value = d.currentRowIdx;
+        changed();
+      });
+      subs.push(d.onValuesChanged.subscribe(changed), d.onRowsAdded.subscribe(rowsChanged),
+        d.onRowsRemoved.subscribe(rowsChanged));
       subs.push(d.onSelectionChanged.subscribe(() => selection.set(d.selection)));
       subs.push(d.onFilterChanged.subscribe(() => filter.set(d.filter)));
       subs.push(d.onColumnsChanged.subscribe(() => bump(columnsVersion)));

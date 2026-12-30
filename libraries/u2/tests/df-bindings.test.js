@@ -46,6 +46,20 @@ smoke('rowCount follows rows added and removed, which fire their own events (the
   assert.equal(df.liveSubscriptions(), 0, 'nothing left subscribed');
 });
 
+smoke('a row removed above the current one: the cells stay on the row the frame moved along', () => {
+  const scope = new Scope();
+  const df = orders();
+  df.currentRowIdx = 1;
+  const name = dfBindings(signal(df), scope).bindStep('currentRow').bindStep('name');
+  df.dart.rows.splice(0, 1);
+  df.dart.currentRowIdx = 0; // the platform moves it without a current-row event
+  df.onRowsRemoved.fire({});
+  assert.equal(name.value, 'ibuprofen');
+  name.value = 'edited';
+  assert.equal(df.dart.rows[0].name, 'edited');
+  scope.dispose();
+});
+
 smoke('fixed steps: df identity, rowCount, columns, and "" defaults to df', async () => {
   const scope = new Scope();
   const df = orders();
