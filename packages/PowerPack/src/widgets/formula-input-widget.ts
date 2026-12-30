@@ -1,5 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import {Scope} from '@datagrok-libraries/u2';
+import {builderButton} from './formula-builder';
 import {formulaCompletion} from './formula-completion';
 import {FormulaInput, joinLines} from './formula-input';
 import type {Validate} from './formula-input';
@@ -14,12 +15,15 @@ export class FormulaInputWidget extends DG.Widget {
 
   constructor(table: DG.DataFrame | null) {
     super(document.createElement('div'));
-    this.root.className = 'power-pack-formula-input-widget';
+    this.root.className = 'power-pack-formula-input-widget power-pack-formula-row d4-flex-row';
     // the Dart property editor creates and disposes this widget, so the input lives on a tree of its own
     const owner = Scope.root('formula input');
     this.input = owner.build(() => new FormulaInput({name: 'Formula', inline: true, fill: true,
       completion: formulaCompletion(() => table), validate: (formula) => this.validate(formula)}));
     this.root.append(this.input.root);
+    // beside the field and not on its rail, which is underlined while this field is not
+    if (table)
+      this.root.append(owner.build(() => builderButton(table, this.input, undefined, () => this.enter())));
     this.root.addEventListener('focusout', () => this.enter());
     this.root.addEventListener('keydown', (e) => {
       if (e.key === 'Enter')
