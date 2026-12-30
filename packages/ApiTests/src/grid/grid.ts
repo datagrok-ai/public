@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
+import dayjs from 'dayjs';
 import { before, category, expect, test } from '@datagrok-libraries/test/src/test';
 
 
@@ -167,6 +168,12 @@ category('Grid', () => {
     expect(value.grid, null);
     expect(value.tableColumn, null);
     expect(value.tableRow, null);
+  });
+
+  test('setValue takes a date', async () => {
+    const cell = DG.Viewer.grid(grok.data.demo.demog(5)).cell('started', 0);
+    cell.setValue(dayjs('2026-06-06'), false);
+    expect(cell.cell.value.format('YYYY-MM-DD'), '2026-06-06');
   });
 
   test('getOptions', async () => {

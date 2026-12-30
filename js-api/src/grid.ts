@@ -14,6 +14,7 @@ import {IFormSettings, IGridSettings} from "./interfaces/d4";
 import {IDartApi} from "./api/grok_api.g";
 import {Balloon} from './widgets/menu';
 import {tooltip} from './widgets/tooltip';
+import dayjs from 'dayjs';
 
 
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -470,6 +471,11 @@ export class Rect {
   }
 }
 
+/** Other values pass as they are: a plain object would come back as a copy. */
+function cellValueToDart(x: any): any {
+  return x instanceof dayjs || typeof x === 'bigint' ? toDart(x) : x;
+}
+
 /** Represents a grid cell */
 export class GridCell<TData = any> {
   dart: any;
@@ -485,7 +491,7 @@ export class GridCell<TData = any> {
 
   /** Returns a synthecic GridCell that only contains value but no row/col. Useful for rendering values. */
   static fromValue(value: any): GridCell {
-    return new GridCell(api.grok_GridCell_FromValue(value));
+    return new GridCell(api.grok_GridCell_FromValue(cellValueToDart(value)));
   }
 
   static createColHeader(gridColumn: GridColumn): GridCell {
@@ -608,7 +614,7 @@ export class GridCell<TData = any> {
   set element(e: HTMLElement) { api.grok_GridCell_Set_Element(this.dart, e); }
 
   /** Sets the grid cell value and fires onCellValueEdited if notify is true */
-  setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, x, notify); }
+  setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, cellValueToDart(x), notify); }
 }
 
 /** Renders the content of the specified [gridCell], and provides interactivity as well.
