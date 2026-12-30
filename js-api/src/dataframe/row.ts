@@ -186,10 +186,12 @@ export class ValueMatcher {
 
   /** Whether [x] passes the filter specified by the [expression].
    * See also {@link validate} for the explanation. */
-  match(value: any): boolean { return api.grok_ValueMatcher_Match(this.dart, value); }
+  match(value: any): boolean { return api.grok_ValueMatcher_Match(this.dart, ValueMatcher._toDart(value)); }
 
   /** Validates the specified conditions. Returns null, if valid, error string otherwise */
-  validate(value: any): string | null { return api.grok_ValueMatcher_Validate(this.dart, value); }
+  validate(value: any): string | null { return api.grok_ValueMatcher_Validate(this.dart, ValueMatcher._toDart(value)); }
+
+  private static _toDart(value: unknown): unknown { return typeof value === 'bigint' ? Number(value) : toDart(value); }
 }
 
 /**
