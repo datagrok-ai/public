@@ -30,6 +30,8 @@ export function hamming(args: Partial<mmDistanceFunctionArgs> = {}): mmDistanceF
   const distanceF = getDistanceF();
 
   const threshold = args?.threshold ?? 0;
+  /** -1 when the encoding has no gap character: every position counts, as before */
+  const gapCode = args?.gapChar ? args.gapChar.charCodeAt(0) : -1;
 
   return (seq1: string, seq2: string) => {
     // hamming distance should only be used with same size strings,
@@ -42,15 +44,24 @@ export function hamming(args: Partial<mmDistanceFunctionArgs> = {}): mmDistanceF
       diff = Math.abs(s1l - s2l);
 
     let result = 0;
-    for (let i = 0; i < Math.min(s1l, s2l); i++) {
-      if (seq1[i] !== seq2[i]) {
-        result += distanceF(seq1[i], seq2[i]);
-        if (result > thresholdLimit)
-          return 1;
+    /** Positions both sequences are empty at: no monomer pair, so they count neither here nor in the length */
+    let bothGaps = 0;
+    const minLength = Math.min(s1l, s2l);
+    for (let i = 0; i < minLength; i++) {
+      const c1 = seq1.charCodeAt(i);
+      const c2 = seq2.charCodeAt(i);
+      if (c1 === c2) {
+        if (c1 === gapCode)
+          ++bothGaps;
+        continue;
       }
+      // The gap is no monomer of the scoring matrix: against a monomer it is a full difference
+      result += (c1 === gapCode || c2 === gapCode) ? 1 : distanceF(seq1[i], seq2[i]);
+      if (result > thresholdLimit)
+        return 1;
     }
     result += diff;
-    result /= Math.max(s1l, s2l);
-    return result;
+    const length = Math.max(s1l, s2l) - bothGaps;
+    return length > 0 ? result / length : 0;
   };
 }
