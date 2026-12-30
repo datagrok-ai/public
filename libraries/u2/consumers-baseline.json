@@ -846,8 +846,8 @@
       }
     },
     "packages/PowerPack": {
-      "files": 75,
-      "u2Files": 9,
+      "files": 77,
+      "u2Files": 11,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -868,15 +868,15 @@
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1888,
+      "cssLines": 1889,
       "cssInternalLines": 0,
       "cssImportant": 38,
-      "commentLines": 1108,
+      "commentLines": 1129,
       "fileHeaders": 15,
       "privateDocs": 27,
       "classes": {
         "subclassU2": [
-          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 14)",
+          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 16)",
           "packages/PowerPack/src/widgets/formula-input.ts: FormulaInput (line 24)"
         ],
         "subclassEms": [],
@@ -1385,6 +1385,13 @@
       "reason": "PowerPack's one-line formula field moved out of the conditional coloring rules into FormulaInput, now also used by the Formula Lines dialog and viewers' Filter property; the new lines size it for the two",
       "grown": [
         "packages/PowerPack cssLines: 1870 → 1888"
+      ]
+    },
+    {
+      "date": "2026-12-30",
+      "reason": "PowerPack: one CSS line sizes the builder button of the Filter property row to the row",
+      "grown": [
+        "packages/PowerPack cssLines: 1888 → 1889"
       ]
     }
   ]

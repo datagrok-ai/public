@@ -10,6 +10,7 @@ import './tests/filter';
 import './tests/enrichment';
 import './tests/chat-input';
 import './tests/conditional-colors';
+import './tests/formula-builder';
 import './tests/space-save-row';
 import './tests/db-explorer';
 

@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import {iconButton, Input, RecordsInput, Scope} from '@datagrok-libraries/u2';
 import type {InputOptions} from '@datagrok-libraries/u2';
 import type {CompletionSource} from '@codemirror/autocomplete';
+import {builderButton} from './formula-builder';
 import {ruleCompletion} from './formula-completion';
 import {FormulaInput} from './formula-input';
 import type {Validate} from './formula-input';
@@ -48,7 +49,7 @@ export class ConditionalColorsWidget extends DG.Widget {
   bindColorPicker: BindColorPicker = () => {};
   private readonly input: RecordsInput<Rule>;
 
-  constructor(column: DG.Column) {
+  constructor(private readonly column: DG.Column) {
     super(document.createElement('div'));
     this.root.className = 'power-pack-color-rules';
     // the Dart section creates and disposes this widget, so the input lives on a tree of its own
@@ -106,6 +107,8 @@ export class ConditionalColorsWidget extends DG.Widget {
       validate: (pattern) => this.validate(pattern)});
     input.addOptions(iconButton('ellipsis-h', () => this.editFormula(input.peek(), (formula) => input.value = formula),
       {tooltip: 'Edit as a formula'}) as HTMLButtonElement, {edits: true});
+    if (this.column.dataFrame)
+      input.addOptions(builderButton(this.column.dataFrame, input, this.column.name), {edits: true});
     return input;
   }
 

@@ -1864,6 +1864,7 @@ div.power-pack-formula-input:not(:has([aria-invalid])) {
 .power-pack-formula-input-widget {
     flex: 1;
     min-width: 0;
+    --dg-button-height: 16px;
 }
 
 .power-pack-formula-input-widget div.power-pack-formula-input.power-pack-formula-input {

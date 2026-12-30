@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Conditional color coding and the Filter property of viewers: Added a builder of conditions beside the formula field. It picks a column, an operator and a value, joins conditions by and/or with groups and `not`, and writes them as a formula. A formula it wrote opens in it again; any other formula stays text
 * core#392: Formula Lines and the Filter property of viewers: The formula fields complete columns, functions and the statistics of a band, and show an error under the formula. A click on a formula in the list of Formula Lines goes to its field in the form; it is no longer edited in the list
 * core#392: Conditional color coding: Added a rules editor that completes columns, functions and values, shows an error under its rule, and reorders rules
 * core#3213: Add New Column: The formula editor is created before the dialog shows, so an early OK no longer fails reading the editor
