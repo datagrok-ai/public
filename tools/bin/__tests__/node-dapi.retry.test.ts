@@ -74,6 +74,16 @@ describe('fetchOrRetry', () => {
     expect(client.token).toBe('fresh');
   });
 
+  it.each([['getBytes'], ['putBytes'], ['postForBytes']] as const)('takes a new session once for %s too', async (method) => {
+    const denied = () => new Response('{"message":"Invalid session"}', {status: 401});
+    const spy = stub(denied, () => ok({token: 'fresh'}), () => new Response('data'));
+    expect(String(await new NodeApiClient(URL, 'stale', 'dev-key')[method]('/x', Buffer.from('b')))).toBe('data');
+    expect(spy).toHaveBeenCalledTimes(3);
+    const refused = stub(denied, () => ok({token: 'fresh'}), denied);
+    await expect(new NodeApiClient(URL, 'stale', 'dev-key')[method]('/x', Buffer.from('b'))).rejects.toThrow('Invalid session');
+    expect(refused).toHaveBeenCalledTimes(3);
+  });
+
   it('gives up when it has no key to re-authenticate with', async () => {
     stub(() => new Response('{"message":"Invalid session"}', {status: 401, headers: {'content-type': 'application/json'}}));
     const client = new NodeApiClient(URL, 'stale');
