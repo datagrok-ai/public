@@ -186,7 +186,7 @@ export async function connectToDb(
   const dataSource = await alationApi.getDataSourceById(dataSrouceId);
   const connName = dataSource.title || dataSource.qualified_name || dataSource.dbname;
   const thisUser = await grok.dapi.users.current();
-  const dsConnections = (await grok.dapi.connections.filter(connName).list()).filter((c) => c.author.id == thisUser.id);
+  const dsConnections = (await grok.dapi.connections.filter(connName).list()).filter((c) => c.author?.id == thisUser.id);
 
   for (const conn of dsConnections) {
     if (await grok.dapi.permissions.check(conn, "Edit"))
