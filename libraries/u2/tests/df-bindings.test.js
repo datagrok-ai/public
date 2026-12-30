@@ -60,6 +60,20 @@ smoke('a row removed above the current one: the cells stay on the row the frame 
   scope.dispose();
 });
 
+smoke('an empty number cell reads as null, not as the sentinel get answers', () => {
+  const scope = new Scope();
+  const df = orders();
+  const get = df.get.bind(df);
+  df.get = (column, row) => get(column, row) ?? -2147483648;
+  df.dart.rows[0].total = null;
+  const total = dfBindings(signal(df), scope).bindStep('currentRow').bindStep('total');
+  assert.equal(total.value, null);
+  total.value = 5;
+  total.value = null;
+  assert.equal(df.dart.rows[0].total, null);
+  scope.dispose();
+});
+
 smoke('fixed steps: df identity, rowCount, columns, and "" defaults to df', async () => {
   const scope = new Scope();
   const df = orders();
