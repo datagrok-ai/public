@@ -167,7 +167,7 @@ export class Logger {
   }
 
   static interceptConsoleOutput(): void {
-    const regex = new RegExp('(?:\\d{4}-\\d{2}-\\d{2})?(?:[ T]\\d{2}:\\d{2}:\\d{2})?[.,]\\d{3}');
+    const regex = /\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}[.,]\d{3,}Z?/;
     const intercept = (f: (message?: any, ...optionalParams: any[]) => void) => {
       const std = f.bind(console);
       return (...args: any[]) => {
@@ -177,7 +177,7 @@ export class Logger {
           if (regex.test(message)) {
             const result = regex.exec(message);
             if (result && result.length > 0) {
-              time = dayjs(result[0]).utc().valueOf();
+              time = dayjs(result[0].replace(',', '.')).utc().valueOf();
               message = message.replace(regex, '');
             }
           }

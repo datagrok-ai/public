@@ -22,13 +22,14 @@ category('Logger', () => {
       logAt(-8000, 'late');
       logAt(1000, 'after');
       logAt(60000, 'later');
+      console.log(`${id} 12,345 rows in 1.234 s`);
 
-      expect(names(slice.lines), 'before,late,after', 'the slice');
+      expect(names(slice.lines), 'before,late,after,12,345 rows in 1.234 s', 'the slice');
       expect(names(expired.lines), 'before', 'a slice whose end has passed');
-      expect(kept(), 'old,before,late,after,later', 'the lines logged in the last 30 s, whatever their time');
+      expect(kept(), 'old,before,late,after,later,12,345 rows in 1.234 s', 'the lines logged in the last 30 s, whatever their time');
       DG.Logger.useErrorSlices(0);
       expect(kept(), '', 'the kept lines once none are kept');
-      expect(names(slice.lines), 'before,late,after', 'the slice once its lines left the console capture');
+      expect(names(slice.lines), 'before,late,after,12,345 rows in 1.234 s', 'the slice once its lines left the console capture');
     }
     finally {
       DG.Logger.useErrorSlices(previous);
