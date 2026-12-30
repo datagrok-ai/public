@@ -69,6 +69,7 @@ import './viewers/roc-curve-js-api';
 import './viewers/scatter-plot-auto-detect';
 import './viewers/scatter-plot-extras';
 import './viewers/scatter-plot-js-api';
+import './viewers/summaries';
 import './viewers/tile-viewer-js-api';
 import './viewers/tree-map-js-api';
 import './viewers/trellis-plot-js-api';
