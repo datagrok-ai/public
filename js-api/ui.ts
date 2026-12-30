@@ -2532,7 +2532,9 @@ export function setDisabled(element: HTMLElement, disabled:boolean, tooltip?: st
   }, 100);
 
   overlay.addEventListener('mousemove', (e: MouseEvent)=> {
-    api.grok_Tooltip_Show(tooltip, e.clientX+10, e.clientY+10);
+    const content = typeof tooltip === 'function' ? tooltip() : tooltip;
+    if (content != null)
+      api.grok_Tooltip_Show(content, e.clientX+10, e.clientY+10);
   });
 
   overlay.addEventListener('mouseleave', (e: MouseEvent) => {
