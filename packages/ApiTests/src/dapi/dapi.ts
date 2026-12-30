@@ -36,6 +36,22 @@ category('Dapi', () => {
         expect((await source.find(id as any)) == null, true, `${JSON.stringify(id) ?? 'undefined'}`);
   });
 
+  test('log.where keeps the filter and the page size', async () => {
+    const start = (await grok.dapi.users.current()).joined;
+    const log = grok.dapi.log;
+    const before = await log.by(1).list();
+    await log.where({entityId: '00000000-0000-0000-0000-000000000001'}).by(1).list();
+    expect((await log.by(1).list()).length, before.length, 'the source itself');
+    expect((await grok.dapi.log.by(2).where({start}).list()).length <= 2, true);
+    expect((await grok.dapi.log.activity.by(2).where({start}).list()).length <= 2, true);
+  });
+
+  test('User.fromId keeps the id', async () => {
+    const id = (await grok.dapi.users.current()).id;
+    expect(DG.User.fromId(id).id, id);
+    expect(!!DG.User.create().id, true, 'a new user gets an id');
+  });
+
   test('admin.getMetrics', async () => {
     const isIso = (s: string) => typeof s === 'string' && !isNaN(Date.parse(s));
     const m = await grok.dapi.admin.getMetrics({date: 'last 7 days', limit: 5});

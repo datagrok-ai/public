@@ -2997,7 +2997,9 @@ export class LogDataSource extends HttpDataSource<LogEvent> {
   }
 
   where(options?: {entityId?: string, start?: dayjs.Dayjs, end?: dayjs.Dayjs, favoritesOnly?: boolean}): LogDataSource {
-    return new LogDataSource(api.grok_Dapi_Log_Where(this.dart, options?.entityId ?? '', toDart(options?.start), toDart(options?.end), options?.favoritesOnly ?? false));
+    const source = this.with({});
+    source.dart = api.grok_Dapi_Log_Where(this.dart, options?.entityId ?? '', toDart(options?.start), toDart(options?.end), options?.favoritesOnly ?? false);
+    return source;
   }
 
   /**
@@ -3080,7 +3082,9 @@ export class ActivityDataSource extends HttpDataSource<LogEvent> {
   }
 
   where(options?: {userId?: string, start?: dayjs.Dayjs, end?: dayjs.Dayjs}): ActivityDataSource {
-    return new ActivityDataSource(api.grok_Dapi_Activity_Where(this.dart, options?.userId ?? '', toDart(options?.start), toDart(options?.end)));
+    const source = this.with({});
+    source.dart = api.grok_Dapi_Activity_Where(this.dart, options?.userId ?? '', toDart(options?.start), toDart(options?.end));
+    return source;
   }
 }
 
