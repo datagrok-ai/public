@@ -279,27 +279,22 @@ export class Dapi {
    * @see [sample](../../../../../packages/ApiSamples/scripts/dapi/fetch.js)
    * @param maxAge - forces server to send Cache-Control in response with configured max-age directive */
   async fetchProxy(url: string, params?: RequestInit, maxAge?: number): Promise<Response> {
-    params ??= {};
-    params.headers ??= {};
-    params.method ??= 'GET';
-    // @ts-ignore
-    params.headers['original-url'] = `${url}`;
-    // @ts-ignore
-    params.headers['original-method'] = params.method;
-    if (params.redirect === 'follow')
-      (params.headers as any)['follow-redirects'] = true;
+    const method = (params?.method ?? 'GET').toUpperCase();
+    const headers = new Headers(params?.headers);
+    const request: RequestInit = {...params, headers, method: method === 'GET' ? 'GET' : 'POST'};
+    headers.set('original-url', `${url}`);
+    headers.set('original-method', method);
+    if (params?.redirect === 'follow')
+      headers.set('follow-redirects', 'true');
     let proxyUrl = `${this.root}/connectors/proxy`;
-    if (params.method == 'GET' || params.method == 'HEAD') {
+    if (method === 'GET' || method === 'HEAD') {
       if (maxAge) {
-        // @ts-ignore
-        params.headers['dg-cache-control'] = `max-age=${maxAge}`;
-        params.cache = 'default';
+        headers.set('dg-cache-control', `max-age=${maxAge}`);
+        request.cache = 'default';
       }
       proxyUrl = `${proxyUrl}?url=${encodeURI(url)}`;
     }
-    if (params.method !== 'GET')
-      params.method = 'POST';
-    return fetch(proxyUrl, params);
+    return fetch(proxyUrl, request);
   }
 
   /** Administering API endpoint */
