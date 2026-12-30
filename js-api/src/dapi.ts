@@ -3117,6 +3117,12 @@ export class FilesDataSource {
     }
   }
 
+  /** [path] from the root of the connection, as the server takes the new path of a file. */
+  private setNewRoot(path: string): string {
+    const slash = this.root.indexOf('/');
+    return slash < 0 ? path : `${this.root.substring(slash + 1)}/${path}`;
+  }
+
   /** Deletes a file.
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   delete(file: FileInfo | string): Promise<void> {
@@ -3124,23 +3130,16 @@ export class FilesDataSource {
     return api.grok_Dapi_UserFiles_Delete(file);
   }
 
-  /** Moves a file.
+  /** Moves files to the folder [newPath], a path from the root of the connection (of the package for `_package.files`).
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   move(files: FileInfo[] | string[], newPath: string): Promise<void> {
-    for (let i = 0; i < files.length; i++)
-      files[i] = this.setRoot(files[i]);
-    newPath = this.setRoot(newPath);
-
-    return api.grok_Dapi_UserFiles_Move(files, newPath);
+    return api.grok_Dapi_UserFiles_Move(files.map((f) => this.setRoot(f)), this.setNewRoot(newPath));
   }
 
-  /** Renames a file.
+  /** Renames a file; it stays in its folder, only the last part of [newName] is used.
    * Sample: {@link https://public.datagrok.ai/js/samples/dapi/files} */
   rename(file: FileInfo | string, newName: string): Promise<void> {
-    file = this.setRoot(file);
-    newName = this.setRoot(newName);
-
-    return api.grok_Dapi_UserFiles_Rename(file, newName);
+    return api.grok_Dapi_UserFiles_Rename(this.setRoot(file), this.setNewRoot(newName));
   }
 
   /** Lists files according to a search pattern.
@@ -3265,7 +3264,9 @@ export class FilesDataSource {
   write(file: FileInfo | string, blob?: Uint8Array | number[]): Promise<void> {
     if (!blob && ((file instanceof FileInfo && !file.data) || typeof file === 'string'))
       throw new Error('blob parameter should be presented');
-    return api.grok_Dapi_UserFiles_Write(toDart(file), blob ?? (file as FileInfo).data);
+    // A full path or a file id is taken as it is, also by a source with a root.
+    const target = typeof file !== 'string' || /^([^/]*:[^/]*\/|[\da-f]{8}-[\da-f-]{27}(\/|$))/i.test(file) ? toDart(file) : this.setRoot(file);
+    return api.grok_Dapi_UserFiles_Write(target, blob ?? (file as FileInfo).data);
   }
 
   /** Writes a text file.
