@@ -111,6 +111,13 @@ export namespace funcs {
   }
 
   /**
+   * The rows of a table that match a query of the filter builder, given as the JSON of its condition tree
+   */
+  export async function rowQuery(table: DG.DataFrame , query: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:RowQuery', { table, query });
+  }
+
+  /**
    * A one-line formula field with completion (u2)
    */
   export async function formulaInput(table?: DG.DataFrame ): Promise<any> {

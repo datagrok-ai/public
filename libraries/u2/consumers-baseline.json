@@ -846,8 +846,8 @@
       }
     },
     "packages/PowerPack": {
-      "files": 75,
-      "u2Files": 9,
+      "files": 78,
+      "u2Files": 12,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -864,20 +864,21 @@
       "newAppHeader": 0,
       "rawSubscribe": 6,
       "tsInternalSelectors": 0,
-      "subclassU2": 2,
+      "subclassU2": 3,
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1888,
+      "cssLines": 1908,
       "cssInternalLines": 0,
       "cssImportant": 38,
-      "commentLines": 1108,
+      "commentLines": 1128,
       "fileHeaders": 15,
       "privateDocs": 27,
       "classes": {
         "subclassU2": [
-          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 14)",
-          "packages/PowerPack/src/widgets/formula-input.ts: FormulaInput (line 24)"
+          "packages/PowerPack/src/widgets/conditional-colors.ts: SwatchInput (line 17)",
+          "packages/PowerPack/src/widgets/formula-input.ts: FormulaInput (line 24)",
+          "packages/PowerPack/src/widgets/query-rule.ts: QueryInput (line 92)"
         ],
         "subclassEms": [],
         "classBuildsUi": []
@@ -1385,6 +1386,14 @@
       "reason": "PowerPack's one-line formula field moved out of the conditional coloring rules into FormulaInput, now also used by the Formula Lines dialog and viewers' Filter property; the new lines size it for the two",
       "grown": [
         "packages/PowerPack cssLines: 1870 → 1888"
+      ]
+    },
+    {
+      "date": "2026-12-30",
+      "reason": "PowerPack's query rules: the field of a rule that opens the filter builder is a cell of RecordsInput, so it must be a u2 Input; its styles reset a button to look like the text fields beside it",
+      "grown": [
+        "packages/PowerPack subclassU2: 2 → 3",
+        "packages/PowerPack cssLines: 1888 → 1908"
       ]
     }
   ]

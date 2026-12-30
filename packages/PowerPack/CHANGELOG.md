@@ -3,6 +3,7 @@
 ## v.next
 
 * core#392: Formula Lines and the Filter property of viewers: The formula fields complete columns, functions and the statistics of a band, and show an error under the formula. A click on a formula in the list of Formula Lines goes to its field in the form; it is no longer edited in the list
+* Conditional color coding: Added query rules: a rule built from conditions like those of the Filter builder filter, including substructures and relative dates. They need a platform that evaluates them; elsewhere the button is not shown
 * core#392: Conditional color coding: Added a rules editor that completes columns, functions and values, shows an error under its rule, and reorders rules
 * core#3213: Add New Column: The formula editor is created before the dialog shows, so an early OK no longer fails reading the editor
 

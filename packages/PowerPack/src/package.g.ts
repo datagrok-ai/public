@@ -118,6 +118,15 @@ export async function conditionalColorEditor(column: DG.Column) : Promise<any> {
   return await PackageFunctions.conditionalColorEditor(column);
 }
 
+//description: The rows of a table that match a query of the filter builder, given as the JSON of its condition tree
+//tags: rowQuery
+//input: dataframe table 
+//input: string query 
+//output: bitset result
+export async function rowQuery(table: DG.DataFrame, query: string) : Promise<any> {
+  return await PackageFunctions.rowQuery(table, query);
+}
+
 //description: A one-line formula field with completion (u2)
 //tags: formulaInput, ignorePanel
 //input: dataframe table { optional: true }
