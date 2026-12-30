@@ -139,10 +139,13 @@ export async function server(argv: any): Promise<boolean> {
     }
 
     if (verb === 'list') {
-      const results = source instanceof InternalDataSource
-        ? await source.list({text: filter || undefined, limit, page: Math.floor(offset / limit) + 1})
-        : await source.filter(filter).by(limit).page(Math.floor(offset / limit)).list();
-      printOutput(results, output);
+      const listPage = (page: number): Promise<any[]> => source instanceof InternalDataSource
+        ? source.list({text: filter || undefined, limit, page: page + 1})
+        : source.filter(filter).by(limit).page(page).list();
+      const page = Math.floor(offset / limit);
+      const skip = offset % limit;
+      const results = await listPage(page);
+      printOutput(skip ? [...results, ...await listPage(page + 1)].slice(skip, skip + limit) : results, output);
       return true;
     }
     if (verb === 'count') {

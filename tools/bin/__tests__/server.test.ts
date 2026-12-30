@@ -18,6 +18,18 @@ describe('server', () => {
     await server({_: ['s', 'files', 'get', 'System:DemoFiles/a.png']});
     expect(write.mock.calls).toEqual([[bytes]]);
   });
+
+  it.each(['users', 'scripts'])('%s list --offset between two pages returns the asked rows', async (entity) => {
+    const get = async (url: string) => {
+      const query = new URLSearchParams(url.split('?')[1]);
+      const limit = Number(query.get('limit'));
+      return [0, 1, 2, 3, 4, 5, 6].slice((Number(query.get('page')) - 1) * limit).slice(0, limit);
+    };
+    vi.mocked(createClient).mockResolvedValue({get, request: (_: string, url: string) => get(url)} as any);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await server({_: ['s', entity, 'list'], limit: 3, offset: 2, output: 'json'});
+    expect(JSON.parse(log.mock.calls[0][0])).toEqual([2, 3, 4]);
+  });
 });
 
 describe('parseFuncCall', () => {
