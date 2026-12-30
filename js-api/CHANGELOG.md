@@ -2,6 +2,15 @@
 
 ## v.next
 
+* core#3479: Views: `View.create`, `View.fromRoot` and `shell.newView` give the same object the platform hands back, so `grok.shell.v === view` works
+* core#3479: Views and viewers: subscriptions put in `subs` of a platform view or viewer are cancelled when it is closed (for a view, after `onViewRemoved`)
+* core#3479: `grok.shell.tables` lists each table once when two tables have the same name
+* core#3479: Grid: `gridCell.grid` is the grid itself, not a new wrapper on each read; `grid`, `tableColumn` and `tableRow` are null for a cell without them; `gridCell.setValue` takes dates and bigints, so a refused edit gives a date cell its value back
+* core#3479: UI: A resizable `ui.splitV` keeps its sizes while it is hidden; `ui.setDisabled` shows the text of a tooltip given as a function; a late answer no longer reopens the list of a `TypeAhead`
+* core#3479: `Property.fromOptions` uses `caption` when there is no `friendlyName`
+* core#3479: `formulaLines.removeWhere` and `annotationRegions.removeWhere` remove the items that match; they used to remove all the others. **A plugin that inverted its condition to work around this has to change it back**
+* core#3479: Error reports: Console lines with a number such as `12,345`, `1.234` or an IP address are kept as they are
+* core#3479: u2: A form bound to the current row stays on it when a row above is added or removed (it used to edit the next row); an empty number cell reads as null
 * core#3468: Groups: `groups.first()` loads the members and memberships again and `projects.first()` the children (`list()` does not); `groups.saveRelations` of a group read from a list keeps the members it was read without; membership changes made at the same time are all saved
 * core#3468: Files: `createDirectory` with a path makes that folder; `write`, `rename` and `move` of a source with a root (`_package.files`) stay inside it, and `move` no longer changes the list it is given; `readFilesAs...` read a folder with `#` or `%` in its name
 * core#3468: `fetchProxy` takes a `Headers` object and a method in lower case, and no longer changes the parameters it is given
