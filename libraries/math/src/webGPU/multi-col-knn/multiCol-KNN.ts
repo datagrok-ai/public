@@ -120,7 +120,7 @@ export async function multiColWebGPUKNN(
 
   const globalThreadDimSize = workgroupsDim * workGroupDivision; // how many threads per 2d dimension
 
-  // console.log(getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), knnSize, aggregationFunction));
+  // console.log(getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), knnSize, aggregationFunction, options));
   // return;
   const resultIndexes = new Array(listSize)
     .fill(null)
@@ -192,7 +192,7 @@ export async function multiColWebGPUKNN(
             
           }
           // this will generate the distance script for each distance metric and then combine them into one
-          ${getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), knnSize, aggregationFunction)}
+          ${getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), knnSize, aggregationFunction, options)}
     
           fn insertKnn(knnIndex: u32, dist: f32, index: u32) {
             // small optimization, if the distance is larger than the last element in the knnDistances, we can skip
@@ -460,7 +460,7 @@ export async function multiColWebGPUKNN(
   return {knnIndexes: resultIndexes, knnDistances: resultDistances};
 }
 
-function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLens: number[], knnSize: number, aggregation: WEBGSLAGGREGATION) {
+function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLens: number[], knnSize: number, aggregation: WEBGSLAGGREGATION, options: {[key: string]: any}[]) {
   const distanceWgsls = distanceMetrics.map((metric, i) => {
     return `
         fn distanceScript${i}(aIndex: u32, bIndex: u32) -> f32 {
@@ -468,7 +468,7 @@ function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLe
           let a = &computeInfo.data${i}[aIndex];
           let b = &computeInfo.data${i}[bIndex];
           let maxDistance: f32 = knnDistances[aIndex - computeInfo.startAtEndAt.x][${knnSize} - 1u];
-          ${webGPUFunctions[metric](maxEntryLens[i], i)}
+          ${webGPUFunctions[metric](maxEntryLens[i], i, options[i])}
         }
       `;
   });

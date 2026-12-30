@@ -1,5 +1,9 @@
 # math changelog
 
+## 1.3.3 (2026-12-30)
+
+* WebGPU Hamming and Monomer chemical distance: Positions where both entries have a gap no longer count, neither as a match nor in the length, and a gap against a monomer is a full difference. Applies when the column's options name the gap character (`gapChar`); without it the distances are as before
+
 ## 1.3.2 (2026-12-09)
 
 * multiColWebGPUKNN, multiColWebGPUSparseMatrix: The distance shaders read the two entries where they lie instead of copying both for every pair, and the bit-array distances (Tanimoto, Cosine, Sokal, Asymmetric) take each entry's set bits from `suppInfo.onBits<i>`, counted once (`ON_BITS_DISTANCES`), instead of counting both entries' bits for every pair. The same neighbors and pairs for every metric (Metal and SwiftShader); the KNN of 100K Morgan fingerprints 15.9 s → 1.9 s on an Apple M5 Pro (20K: 11.3 s → 5.8 s on SwiftShader), the sparse matrix of 30K 0.9 s → 0.3 s

@@ -13,51 +13,92 @@
 // scope of the function, in case of knn it is the distance in the last postion of knn on this index,
 // in case of sparse matrix, it can be just the threshold for the distance.
 
+/** The code of the gap character of an aligned column, when the entries were encoded with one (`gapChar` of the
+ * distance function's options): a position both entries are empty at is left out of the distance and of the length.
+ * -1 (no gap in the encoding) keeps the plain code, so nothing changes where gaps do not exist.
+ * For entries passed as strings only, which are compared by char code; `gapChar` is a single character. */
+function gapCodeOf(options?: BioDistanceFnOptions & {[key: string]: any}): number {
+  const gapChar = options?.gapChar;
+  return typeof gapChar === 'string' && gapChar.length > 0 ? gapChar.charCodeAt(0) : -1;
+}
+
 // hamming distance for sequnences of uint32 arrays of max length ${maxArraySize}
-export function webGPUHamming(_maxArraySize: number, entryIndex: number) {
+export function webGPUHamming(_maxArraySize: number, entryIndex: number, options?: BioDistanceFnOptions & {[key: string]: any}) {
+  const gapCode = gapCodeOf(options);
   return `
   let aLength: u32 = computeInfo.entrySizes[${entryIndex}][aIndex];
   let bLength: u32 = computeInfo.entrySizes[${entryIndex}][bIndex];
   let maxLength: u32 = max(aLength, bLength);
   let minLength: u32 = min(aLength, bLength);
   let sizeDiff: u32 = maxLength - minLength;
-  
+
   let maxIntDistance = ceil(maxDistance * f32(maxLength)) - f32(sizeDiff);
 
   var diff: f32 = 0.0;
+  var bothGaps: u32 = 0u;
   for (var i = 0u; i < ${_maxArraySize}; i = i + 1u) {
-      diff = diff + f32((*a)[i] != (*b)[i]);
+      ${gapCode < 0 ? `diff = diff + f32((*a)[i] != (*b)[i]);` : `
+      let av = (*a)[i];
+      let bv = (*b)[i];
+      if (av == bv) {
+            if (av == ${gapCode}u) {
+                  bothGaps = bothGaps + 1u;
+              }
+            continue;
+        }
+      diff = diff + 1.0;`}
       if (diff > maxIntDistance) {
             return 1.0;
         }
   }
   diff += f32(sizeDiff);
-  return diff / ${_maxArraySize};
+  let comparedLength: f32 = f32(${_maxArraySize}u - bothGaps);
+  if (comparedLength <= 0.0) {
+        return 0.0;
+    }
+  return diff / comparedLength;
   `;
 }
 
-export function webGPUMonomerChemicalDistance(_maxArraySize: number, entryIndex: number) {
+export function webGPUMonomerChemicalDistance(_maxArraySize: number, entryIndex: number, options?: BioDistanceFnOptions & {[key: string]: any}) {
   // it is assumet that suppInfo struct contains correct matrix called similarityMatrix${entryIndex}, (similarityMatrix0, similarityMatrix1, etc)
   // this should be guaranteed by the getProcessInfo function.
+  const gapCode = gapCodeOf(options);
   return `
   let aLength: u32 = computeInfo.entrySizes[${entryIndex}][aIndex];
   let bLength: u32 = computeInfo.entrySizes[${entryIndex}][bIndex];
   let maxLength: u32 = max(aLength, bLength);
   let minLength: u32 = min(aLength, bLength);
   let sizeDiff: u32 = maxLength - minLength;
-  
+
   let maxIntDistance = ceil(maxDistance * f32(maxLength)) - f32(sizeDiff);
 
   let simMatrix = &(suppInfo.similarityMatrix${entryIndex}); // using pointers make things faster
   var diff: f32 = 0.0;
+  var bothGaps: u32 = 0u;
   for (var i = 0u; i < ${_maxArraySize}; i = i + 1u) {
-      diff = diff + 1.0 - (*simMatrix)[u32((*a)[i])][u32((*b)[i])];
+      ${gapCode < 0 ? `diff = diff + 1.0 - (*simMatrix)[u32((*a)[i])][u32((*b)[i])];` : `
+      let av = (*a)[i];
+      let bv = (*b)[i];
+      if (av == ${gapCode}u || bv == ${gapCode}u) {
+            if (av == bv) {
+                  bothGaps = bothGaps + 1u;
+                  continue;
+              }
+            diff = diff + 1.0; // the gap is no monomer of the matrix: against a monomer it is a full difference
+        } else {
+            diff = diff + 1.0 - (*simMatrix)[u32(av)][u32(bv)];
+        }`}
       if (diff > maxIntDistance) {
             return 1.0;
         }
   }
   diff += f32(sizeDiff);
-  return diff / ${_maxArraySize};
+  let comparedLength: f32 = f32(${_maxArraySize}u - bothGaps);
+  if (comparedLength <= 0.0) {
+        return 0.0;
+    }
+  return diff / comparedLength;
   `;
 }
 
@@ -358,7 +399,9 @@ export enum WEBGPUDISTANCE {
   OneHot = 'One-Hot',
 }
 
-export const webGPUFunctions:{ [key in WEBGPUDISTANCE]: (maxArraySize: number, entryIndex: number) => string } = {
+export const webGPUFunctions:{
+  [key in WEBGPUDISTANCE]: (maxArraySize: number, entryIndex: number, options?: {[key: string]: any}) => string
+} = {
   [WEBGPUDISTANCE.HAMMING]: webGPUHamming,
   [WEBGPUDISTANCE.EUCLIDEAN]: webGPUEuclidean,
   [WEBGPUDISTANCE.MANHATTAN]: webGPUManhattan,
