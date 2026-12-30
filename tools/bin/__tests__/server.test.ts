@@ -61,6 +61,16 @@ describe('parseFuncCall', () => {
     });
   });
 
+  it('keeps a comma inside quotes, and a quote or a backslash inside an argument', () => {
+    expect(parseFuncCall(`fn("2,4-dinitrophenol", 'a, b', 5'-ACGT, "C/C=C\\C", 3)`).params)
+      .toEqual({'0': '2,4-dinitrophenol', '1': 'a, b', '2': '5\'-ACGT', '3': 'C/C=C\\C', '4': 3});
+  });
+
+  it('leaves the strings of an object as they are, and refuses one that does not parse', () => {
+    expect(parseFuncCall('fn({s: "a, b: 1"})').params).toEqual({s: 'a, b: 1'});
+    expect(() => parseFuncCall(`fn({s: 'x'})`)).toThrow('Cannot parse the arguments');
+  });
+
   it('parses an object argument with quoted keys', () => {
     expect(parseFuncCall('Pkg:fn({"a":5,"b":22})')).toEqual({
       name: 'Pkg:fn',

@@ -981,20 +981,17 @@ export function parseFuncCall(expr: string): {name: string; params: Record<strin
 
   if (inner.startsWith('{')) {
     try {
-      const params = JSON.parse(inner.replace(/([{,]\s*)([a-zA-Z_]\w*)(\s*:)/g, '$1"$2"$3'));
-      return {name, params};
-    } catch {
-      return {name, params: {}};
+      return {name, params: JSON.parse(inner.replace(/"(?:[^"\\]|\\.)*"|([{,]\s*)([a-zA-Z_]\w*)(\s*:)/g,
+        (text, before, key, after) => key ? `${before}"${key}"${after}` : text))};
+    }
+    catch (err: any) {
+      throw new Error(`Cannot parse the arguments ${inner}: ${err.message}. Expected JSON with double quotes: {name: "value"}`);
     }
   }
 
-  const positional = inner.split(',').map((s) => {
-    s = s.trim();
-    if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))
-      return s.slice(1, -1);
-    const n = Number(s);
-    return isNaN(n) ? s : n;
-  });
+  // A quote opens a string only at the start of an argument, and a backslash is an ordinary character: 5'-ACGT, C/C=C\C
+  const args = `${inner},`.matchAll(/\s*(?:"(.*?)"|'(.*?)'|([^,]*?))\s*,/gs);
+  const positional = [...args].map(([, double, single, bare]) => double ?? single ?? (isNaN(Number(bare)) ? bare : Number(bare)));
   return {name, params: Object.fromEntries(positional.map((v, i) => [String(i), v]))};
 }
 
