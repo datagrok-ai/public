@@ -136,8 +136,9 @@ export abstract class FormulaLinesHelper {
     this.items = items;
   }
 
+  /** Removes the lines [predicate] returns true for. */
   removeWhere(predicate: (value: FormulaLine, index: number, array: FormulaLine[]) => boolean) {
-    this.items = this.items.filter(predicate);
+    this.items = this.items.filter((value, index, array) => !predicate(value, index, array));
   }
 
   clear(): FormulaLinesHelper {
@@ -190,8 +191,9 @@ export abstract class AnnotationRegionsHelper {
     this.items = items;
   }
 
+  /** Removes the regions [predicate] returns true for. */
   removeWhere(predicate: (value: AnnotationRegion, index: number, array: AnnotationRegion[]) => boolean) {
-    this.items = this.items.filter(predicate);
+    this.items = this.items.filter((value, index, array) => !predicate(value, index, array));
   }
 
   clear(): AnnotationRegionsHelper {

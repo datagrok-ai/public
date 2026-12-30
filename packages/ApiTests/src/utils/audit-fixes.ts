@@ -44,6 +44,16 @@ category('JS API: audit fixes', () => {
     expect(lines.items.length, 0);
   });
 
+  test('removeWhere of formula lines and annotation regions removes the matching ones', async () => {
+    const {formulaLines, annotationRegions} = grok.data.demo.demog(10).meta;
+    formulaLines.addAll([{title: 'a'}, {title: 'b'}]);
+    formulaLines.removeWhere((l) => l.title === 'a');
+    expectArray(formulaLines.items.map((l) => l.title), ['b']);
+    annotationRegions.addAll([{header: 'a'}, {header: 'b'}] as DG.AnnotationRegion[]);
+    annotationRegions.removeWhere((r) => r.header === 'a');
+    expectArray(annotationRegions.items.map((r) => r.header), ['b']);
+  });
+
   test('Property.fromOptions uses caption unless there is a friendlyName', async () => {
     const caption = (options: object) =>
       ui.input.forProperty(DG.Property.fromOptions({name: 'x', type: DG.TYPE.STRING, ...options})).caption;
