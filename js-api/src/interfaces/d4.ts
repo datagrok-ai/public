@@ -2040,6 +2040,9 @@ export interface ILineChartSettings {
 
   categoryCustomColors: Array<number>;
 
+  /** The categories of *Category Custom Colors*, which keep their colors when a new category renumbers them. */
+  categoryCustomColorNames: Array<string>;
+
   innerChartMarginTop: number;
 
   innerChartMarginBottom: number;
@@ -3981,10 +3984,6 @@ export interface ITrellisPlotSettings {
 
   /** Aggregation types of *Aggregate Column Names*, such as `avg`. */
   aggregateAggTypes: Array<string>;
-
-  /** Where the cells show the aggregated values: in the top corners over the viewer, or in a header above it.
-   * Auto puts one or two values in the corners of a viewer that leaves them empty, such as a pie chart. */
-  aggregatesPosition: string;
 
   autoLayout: boolean;
 

@@ -49,6 +49,14 @@ export function previewBiacoreT200(file: DG.FileInfo) : any {
   return SPRPackage.previewBiacoreT200(file);
 }
 
+//input: file file 
+//output: view result
+//meta.role: fileViewer
+//meta.fileViewer: blr
+export function previewBiacoreBlr(file: DG.FileInfo) : any {
+  return SPRPackage.previewBiacoreBlr(file);
+}
+
 //input: string fileContent 
 //output: list<dataframe> result
 //meta.role: fileHandler
@@ -60,7 +68,7 @@ export async function importBiacoreT200(fileContent: string) : Promise<any> {
 
 //description: Global kinetic fit of a sensorgram: ka, kd, KD with its 95% interval, Rmax and QC per analyte
 //input: dataframe sensorgram { description: A sensorgram long table (Time, Response, Cycle, Concentration, Analyte) }
-//input: string model = 'one_to_one' { choices: ["one_to_one","one_to_one_mtl","one_to_one_if","two_to_one","heterogeneous_ligand"] }
+//input: string model = 'one_to_one' { choices: ["one_to_one","one_to_one_mtl","one_to_one_if","heterogeneous_ligand"] }
 //input: double injectionStart { optional: true; description: Injection start, s (detected if empty) }
 //input: double injectionEnd { optional: true; description: Injection end, s (detected if empty) }
 //output: dataframe result

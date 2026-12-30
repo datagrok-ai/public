@@ -207,7 +207,8 @@ export class DomainSession implements IEditorHost {
       return true;
     }
     const schema = this.schema!;
-    for (const editor of this.editors)
+    const locked = [...this.editors];
+    for (const editor of locked)
       editor.setSaving(true);
     try {
       const gone = new Map<DomainFrameEditor, DomainPendingOp[]>();
@@ -279,7 +280,7 @@ export class DomainSession implements IEditorHost {
         return true;
       }
     } finally {
-      for (const editor of this.editors)
+      for (const editor of locked)
         editor.setSaving(false);
     }
   }

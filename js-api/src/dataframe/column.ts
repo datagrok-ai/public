@@ -93,7 +93,7 @@ export class Column<T = any, TInit = T> {
    * @param list - list of values */
   static fromList(type: ColumnType, name: string, list: any[]): Column {
     const values = type === TYPE.DATE_TIME ? list.map((v: any) => v?.valueOf())
-      : type === TYPE.BIG_INT ? list.map((v: any) => typeof v === 'bigint' ? api.grok_BigIntJs_To_BigInt(v.toString()) : v)
+      : type === TYPE.BIG_INT ? list.map(BigIntColumn.toDartValue)
       : list;
     return toJs(api.grok_Column_FromList(type, name, values));
   }
@@ -243,7 +243,7 @@ export class Column<T = any, TInit = T> {
   /**
    * Initializes all values in the column to [columnInitializer].
    * @param valueInitializer - value, or a function that returns value by index */
-  init(valueInitializer: string | number | boolean | Date | dayjs.Dayjs | null | ((ind: number) => any)): Column {
+  init(valueInitializer: string | number | bigint | boolean | Date | dayjs.Dayjs | null | ((ind: number) => any)): Column {
     let initType = typeof valueInitializer;
     if (initType === 'function' && this.type === DG.TYPE.DATA_FRAME) {
       // @ts-ignore
@@ -254,6 +254,8 @@ export class Column<T = any, TInit = T> {
 
     else if (initType === 'number' || initType === 'string' || initType === 'boolean')
       api.grok_Column_SetAllValues(this.dart, valueInitializer);
+    else if (valueInitializer === null)
+      api.grok_Column_Init(this.dart, () => null);
     return this;
   }
 
@@ -299,9 +301,11 @@ export class Column<T = any, TInit = T> {
     api.grok_Column_SetRawData(this.dart, rawData, notify);
   }
 
-  /** Gets i-th value
-   * @param row - row index
-   * @returns or null if isNone(i) */
+  /** Gets i-th value.
+   * An empty cell of an int, float or qnum column gives its internal marker ({@link INT_NULL}, {@link FLOAT_NULL}),
+   * not null: check {@link isNone} first, or read text with {@link getString}. Other columns give null, or `''` for a
+   * string column.
+   * @param row - row index */
   get(row: number): T | null {
     return api.grok_Column_GetValue(this.dart, row);
   }
@@ -372,7 +376,8 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Copies column values to an array.
-   * Avoid using this method for performance-critical routines; consider using {@link getRawData} */
+   * Avoid using this method for performance-critical routines; consider using {@link getRawData}.
+   * Dates and bigints come as platform objects: read them with {@link get} to have a `dayjs` or a `BigInt`. */
   toList(): Array<any> {
     return api.grok_Column_ToList(this.dart);
   }
@@ -526,6 +531,21 @@ export class BigIntColumn extends Column<BigInt> {
   set(i: number, value: BigInt | null, notify: boolean = true): void {
     api.grok_BigIntColumn_SetValue(this.dart, i, value?.toString(), notify);
   }
+
+  init(valueInitializer: BigInt | string | number | boolean | Date | dayjs.Dayjs | null | ((ind: number) => unknown)): Column {
+    if (typeof valueInitializer === 'function')
+      return super.init((i) => BigIntColumn.toDartValue(valueInitializer(i)));
+    if (typeof valueInitializer === 'bigint') {
+      const value = BigIntColumn.toDartValue(valueInitializer);
+      return super.init(() => value);
+    }
+    return super.init(valueInitializer as number | string | null);
+  }
+
+  /** @hidden */
+  static toDartValue(v: unknown): unknown {
+    return typeof v === 'bigint' ? api.grok_BigIntJs_To_BigInt(v.toString()) : v;
+  }
 }
 
 
@@ -535,7 +555,7 @@ export type DateTimeInit = dayjs.Dayjs | string | number | Date | null;
 export class DateTimeColumn extends Column<dayjs.Dayjs, DateTimeInit> {
 
   static getMs(x: any): number | null {
-    if (x == '' || x == null)
+    if (x === '' || x == null)
       return null;
     if (dayjs.isDayjs(x))
       return x.valueOf();
@@ -555,7 +575,7 @@ export class DateTimeColumn extends Column<dayjs.Dayjs, DateTimeInit> {
       for (let i = 0; i < length; i++)
         // @ts-ignore
         this.set(i, valueInitializer(i), false);
-    else if (initType === 'number' || initType === 'string' || dayjs.isDayjs(valueInitializer)) {
+    else if (valueInitializer !== undefined) {
       const ms = DateTimeColumn.getMs(valueInitializer);
       for (let i = 0; i < length; i++)
         api.grok_DateTimeColumn_SetValue(this.dart, i, ms, false);

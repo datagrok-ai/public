@@ -279,6 +279,14 @@ Canada,4`;
     expectTable(t2!, t);
   });
 
+  test('fromObjects takes the keys of all objects', async () => {
+    const df = DG.DataFrame.fromObjects([{a: 1}, {a: undefined, b: 'x'}, {a: 3, b: null}])!;
+    expectArray(df.columns.names(), ['a', 'b']);
+    expect(df.col('a')!.type, DG.COLUMN_TYPE.INT);
+    expect(df.col('a')!.isNone(1), true);
+    expectArray([0, 1, 2].map((i) => df.col('b')!.getString(i)), ['', 'x', '']);
+  });
+
   test('fromProperties', async () => {
     const prop1 = DG.Property.fromOptions({name: 'countries', type: 'string'});
     const prop2 = DG.Property.fromOptions({name: 'population', type: 'int'});
@@ -931,6 +939,17 @@ category('DataFrame: RowList', () => {
     for (let i = 0; i < df.rowCount; i++)
       expect(df.col('date')!.get(i)!.valueOf(), ms);
     expect(df.col('big')!.get(0)!.toString(), '12345678901234567890');
+  });
+
+  test('init and set take the epoch, null and bigints', async () => {
+    const dates = DG.Column.dateTime('d', 2);
+    dates.init(() => 0);
+    expect(dates.get(1)?.valueOf(), 0);
+    expect(dates.init(null).isNone(1), true);
+    const big = DG.Column.fromType(DG.COLUMN_TYPE.BIG_INT, 'b', 2);
+    expect(big.init((i) => BigInt(i) + 12345678901234567890n).get(1), 12345678901234567891n);
+    expect(big.init(5n).get(0), 5n);
+    expect(big.init(null).isNone(0), true);
   });
 
   test('toString', async () => {

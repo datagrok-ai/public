@@ -1,7 +1,7 @@
 import {Column, DataFrame} from "./dataframe";
 import {toJs} from "./wrappers";
 import {FuncCall, Functions} from "./functions";
-import {CsvImportOptions, DemoDatasetName, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
+import {CsvImportOptions, DemoDatasetName, FLOAT_NULL, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
 import {ColumnInfo, DataConnection, DdlBuilder, TableInfo, TableQueryBuilder, TableMutationBuilder, MutationResult, Property} from "./entities";
 import {IDartApi} from "./api/grok_api.g";
 import { Grid } from "./grid";
@@ -183,17 +183,17 @@ export class DbTable {
 
   /** Updates the columns in `spec.set` on the rows matching `spec.where`. `where` is equality
    * by value (string values may use string patterns, e.g. `contains foo`); numeric/date range
-   * grammar is phase B. */
+   * grammar is phase B. An undefined or NaN value in `where` throws. */
   async update(spec: {set: Record<string, any>, where: Record<string, any>}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Update(this.connectionId, this.tableName,
-      JSON.stringify(spec.set ?? {}), JSON.stringify(spec.where ?? {})));
+      JSON.stringify(spec.set ?? {}), TableMutationBuilder.whereToJson(spec.where ?? {})));
   }
 
   /** Deletes the rows matching `spec.where` (same `where` semantics as {@link update}).
    * An empty `where` requires `allowFullTable: true`. */
   async delete(spec: {where: Record<string, any>, allowFullTable?: boolean}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Delete(this.connectionId, this.tableName,
-      JSON.stringify(spec.where ?? {}), spec.allowFullTable ?? false));
+      TableMutationBuilder.whereToJson(spec.where ?? {}), spec.allowFullTable ?? false));
   }
 
   /** Creates the table from the DataFrame's own schema and bulk-loads [df] into it, in
@@ -283,9 +283,10 @@ export class DbTable {
           `(bool, number, Date/dayjs, or string). Pass a DataFrame with typed columns to control the mapping.`);
       const type = hasBool ? TYPE.BOOL
         : hasDate ? TYPE.DATE_TIME
-        : hasNumber ? (widen ? TYPE.FLOAT : TYPE.INT)
+        : hasNumber ? TYPE.INT
         : TYPE.STRING;
-      cols.push(Column.fromList(type as any, name, values));
+      cols.push(widen ? Column.fromFloat64Array(name, Float64Array.from(values, (v) => v ?? FLOAT_NULL)) :
+        Column.fromList(type as any, name, values));
     }
     return DataFrame.fromColumns(cols);
   }

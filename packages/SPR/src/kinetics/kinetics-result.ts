@@ -62,8 +62,8 @@ const KD_KEY = 'Kd [µM]';
 const KOFF_KEY = 'k_off [1/s]';
 /** 1:1 models derive kon from KD and koff; induced fit fits it. */
 const KON_KEYS = ['(Derived) k_on [1/µM/s]', 'k_on [1/(s*µM)]'];
-/** The per-cycle (or shared) Rmax: `Rmax_PL` is the bivalent model's 1:1 complex. */
-const RMAX_KEYS = ['Smax', 'Rmax', 'Rmax_PL'];
+/** The per-cycle (or shared) Rmax. */
+const RMAX_KEYS = ['Smax', 'Rmax'];
 const KC_KEY = 'k_c [1/s]';
 const KREV_KEY = 'k_rev [1/s]';
 
@@ -72,7 +72,6 @@ const KREV_KEY = 'k_rev [1/s]';
 const MODEL_SIGNATURE: Partial<Record<KineticModel, string>> = {
   one_to_one_mtl: 'Ktr',
   one_to_one_if: KC_KEY,
-  two_to_one: 'Rmax_PL',
   heterogeneous_ligand: 'Kd1 [µM]',
 };
 
@@ -81,7 +80,6 @@ const OTHER_PARAMS: Record<string, {name: string, kind: ParamKind}> = {
   'Ktr': {name: 'ktr', kind: 'other'},
   [KC_KEY]: {name: 'kc', kind: 'rate'},
   [KREV_KEY]: {name: 'krev', kind: 'rate'},
-  'Rmax_LPL': {name: 'Rmax bridged', kind: 'response'},
   'Kd1 [µM]': {name: 'KD1', kind: 'concentration'},
   'Kd2 [µM]': {name: 'KD2', kind: 'concentration'},
   'k_off1 [1/s]': {name: 'kd1', kind: 'rate'},
