@@ -128,7 +128,8 @@ export class Dapi {
    * neither read nor overwrite, so assigning {@link token} same-origin changes nothing.
    * Set this to a token you already hold — a signup response, a service token — and it
    * travels in the `Authorization` header, which the server prefers over the cookie.
-   * Always clear it in a `finally`; while it is set, every call runs as that user. */
+   * Always clear it in a `finally`; while it is set, every call runs as that user, except {@link fetchProxy}
+   * and {@link DockerContainersDataSource.fetchProxy}: their `Authorization` header is for the target. */
   get impersonationToken(): string | null { return api.grok_Dapi_Get_ImpersonationToken(); }
   set impersonationToken(token: string | null) { api.grok_Dapi_Set_ImpersonationToken(token); }
 
@@ -318,6 +319,27 @@ export class Dapi {
   }
 
   stickyMeta = new StickyMeta();
+}
+
+
+/** A `fetch` of [path] under the API root, as the impersonated user when {@link Dapi.impersonationToken} is set.
+ * The server answers an error with 200 and the api-error-code header: it rejects with an Error whose `status` is that code. */
+async function fetchApi(path: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const token = api.grok_Dapi_Get_ImpersonationToken();
+  if (token)
+    headers.set('Authorization', token);
+  const r = await fetch(`${api.grok_Dapi_Root()}${path}`, {credentials: 'include', ...init, headers});
+  const code = r.headers.get('api-error-code') ?? (r.ok ? null : `${r.status}`);
+  if (code === null)
+    return r;
+  const text = await r.text();
+  let message: string | undefined;
+  try {
+    message = JSON.parse(text)?.message;
+  }
+  catch {}
+  throw Object.assign(new Error(message ?? (text || `HTTP ${code}`)), {status: Number(code)});
 }
 
 
@@ -565,23 +587,16 @@ export class AdminDataSource {
     return found[0] ?? null;
   }
 
-  /** GET of [path] under the API root; null for a 404 when [nullIfMissing]. The server answers an error with 200
-   *  and the api-error-code header; it rejects with an Error whose `status` is that code. */
+  /** GET of [path] under the API root; null for a 404 when [nullIfMissing]. */
   private static async getJson(path: string, nullIfMissing: boolean = false): Promise<any> {
-    const r = await fetch(`${api.grok_Dapi_Root()}${path}`, {credentials: 'include'});
-    const code = r.headers.get('api-error-code') ?? (r.ok ? null : `${r.status}`);
-    if (code === '404' && nullIfMissing)
-      return null;
-    if (code !== null) {
-      const text = await r.text();
-      let message: string | undefined;
-      try {
-        message = JSON.parse(text)?.message;
-      }
-      catch {}
-      throw Object.assign(new Error(message ?? (text || `HTTP ${code}`)), {status: Number(code)});
+    try {
+      return await (await fetchApi(path)).json();
     }
-    return r.json();
+    catch (e: any) {
+      if (nullIfMissing && e?.status === 404)
+        return null;
+      throw e;
+    }
   }
 
   /** Returns the configured report email address from admin settings.
@@ -591,7 +606,7 @@ export class AdminDataSource {
   }
 
   /**
-   * Sends email
+   * Sends email; rejects when the server could not send it.
    * @param email - message that will be sent using configured SMTP service */
   async sendEmail(email: Email): Promise<void> {
     if (email.to.length === 0)
@@ -608,10 +623,7 @@ export class AdminDataSource {
     const toBlob = (a: EmailAttachment) => a.data instanceof Blob ? a.data : new Blob([a.data as BlobPart], { type: a.contentType ?? 'application/octet-stream' });
     for (const a of email.attachments ?? [])
       fd.append('attachment', toBlob(a), a.name);
-    const r = await fetch(`${api.grok_Dapi_Root()}/admin/email`,
-        { method: 'POST', body: fd, credentials: 'include' });
-    if (!r.ok)
-      throw new Error(await r.text());
+    await fetchApi('/admin/email', {method: 'POST', body: fd});
   }
 
   /** Sends a message to the specified browser client
@@ -3159,14 +3171,14 @@ export class FilesDataSource {
     const folderPath = this.setRoot(folder);
     const conn = folderPath.replace(":", ".").split('/')[0];
     const slash = folderPath.indexOf('/');
-    const dir = slash < 0 ? '' : folderPath.substring(slash + 1);
-    let url = `${api.grok_Dapi_Root()}/connectors/connections/${conn}/folder/${dir}?recursive=${recursive}`;
+    const dir = slash < 0 ? '' : folderPath.substring(slash + 1).split('/').map(encodeURIComponent).join('/');
+    let url = `/connectors/connections/${conn}/folder/${dir}?recursive=${recursive}`;
     if (ext) {
       if (!ext.startsWith('.'))
         ext = `.${ext}`;
       url += `&ext=${ext}`;
     }
-    const response = await fetch(url);
+    const response = await fetchApi(url);
     if (response.status == 204)
       return {};
     const formData: FormData = await response.formData();
