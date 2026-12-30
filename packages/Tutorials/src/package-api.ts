@@ -188,6 +188,27 @@ export namespace funcs {
   }
 
   /**
+   * A row per group, with viewers of the group's own rows in its cells. The viewers read a linked table; the table below shows the rows of the current group.
+   */
+  export async function summaryTablesDemo(): Promise<void> {
+    return await grok.functions.call('Tutorials:SummaryTablesDemo', {});
+  }
+
+  /**
+   * Several columns of a row drawn as one small chart: a radar, bars, a sparkline, a pie chart or a form. Compare rows at a glance without reading every number.
+   */
+  export async function rowSummariesDemo(): Promise<void> {
+    return await grok.functions.call('Tutorials:RowSummariesDemo', {});
+  }
+
+  /**
+   * Linear, conditional and categorical color coding of cells or their text, with columns gathered into groups under a common header.
+   */
+  export async function colorCodingDemo(): Promise<void> {
+    return await grok.functions.call('Tutorials:ColorCodingDemo', {});
+  }
+
+  /**
    * Use this viewer to host any text, arbitrary HTML content, or markdown-formatted text. In most cases, the viewer will auto-detect content type. Use the 'mode' property to explicitly specify it.
    */
   export async function markupDemo(): Promise<void> {

@@ -146,7 +146,7 @@ ticket/flag.
 | Visualization / General / Word Cloud | Word Cloud | | |
 | Visualization / General / Data Annotations | Data Annotations | | |
 | Visualization / Geographical / Map | Map | heavy | |
-| Visualization / Input and Edit / Grid | Grid | | |
+| Visualization / Grid / Grid | Grid | | |
 | Visualization / Input and Edit / Form | Form | | |
 | Visualization / Statistical / Box Plot | Box Plot | | |
 | Visualization / Statistical / Correlation Plot | Correlation Plot | | |

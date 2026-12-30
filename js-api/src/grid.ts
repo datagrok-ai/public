@@ -1,5 +1,6 @@
 import {Cell, Column, DataFrame, Row} from './dataframe';
 import {Viewer} from './viewer';
+import type {ViewerClass, ViewerOptions} from './viewer';
 import {toDart, toJs} from './wrappers';
 import {__obs, _sub, EventData, GridCellArgs, StreamSubscription} from './events';
 import {_identityInt32}  from './utils';
@@ -8,7 +9,7 @@ import { MapProxy} from "./proxies";
 import {Observable} from 'rxjs';
 import {RangeSlider, Widget} from './widgets';
 import {Color} from './color';
-import {INT_NULL, SemType} from './const';
+import {INT_NULL, SemType, ViewerType} from './const';
 import {Property} from './entities';
 import {IFormSettings, IGridSettings} from "./interfaces/d4";
 import {IDartApi} from "./api/grok_api.g";
@@ -845,6 +846,25 @@ export class GridColumnList {
   /** Adds a new column to the grid (but not to the underlying dataframe). */
   add(options: {gridColumnName?: string, cellType: string, index?: number}): GridColumn {
     return api.grok_GridColumnList_Add(this.dart, options.cellType, options?.gridColumnName, options?.index);
+  }
+
+  /** Adds a column whose cells show a viewer over the rows of another table that belong to the row: those whose
+   * `tableKeyColumns` have the values of the row's `keyColumns`. The tables are not synced, and the column takes what
+   * it set up with it when removed.
+   * Throws when the viewer cannot be shown in cells, or a table has no such key column.
+   * @param viewerType  A viewer that a trellis plot can show, such as `DG.VIEWER.HISTOGRAM`.
+   * @param table  The table with the rows to show, such as compounds in a grid of clusters.
+   * @param keyColumns  Key columns of the grid's table.
+   * @param tableKeyColumns  The columns of `table` they match, in the same order.
+   * @param options  Properties of the viewer; the columns not named here are picked automatically.
+   * @returns The new column, named after what the viewer shows; set `name` and `width` to change that.
+   * @example
+   * grid.columns.addViewer(DG.VIEWER.SCATTER_PLOT, compounds, ['id'], ['cluster_id'], {xColumnName: 'LogP', yColumnName: 'pIC50'});
+   * @see {@link https://public.datagrok.ai/js/samples/grid/advanced/linked-viewers} */
+  addViewer<T extends ViewerType>(viewerType: T, table: DataFrame, keyColumns: string[], tableKeyColumns: string[],
+    options?: ViewerClass<T> extends Viewer<infer TSettings> ? ViewerOptions<TSettings> : never): GridColumn {
+    return api.grok_GridColumnList_AddViewer(this.dart, viewerType, table.dart, keyColumns, tableKeyColumns,
+      options ? JSON.stringify(options) : null);
   }
 
   /** Removes a grid column at the specified position. */

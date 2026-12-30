@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2421: Grid: Added a `DataFrame: Methods: Link` test for `GridColumnList.addViewer`
 * core#3454: Domains: Added `Dapi: domain frame editor` and `Dapi: domain session` tests for repeated edits, late refreshes and `onDirtyChanged`
 * core#3457: Data, Functions: Added tests of `fromObjects` with uneven objects, `Column.init`, `BitSet.init`, parameters named as map methods, and `where` with an undefined value
 * core#3225: Filters: Added `FilterGroup` 'a filter returned by a function is a JS filter'
