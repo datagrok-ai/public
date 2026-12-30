@@ -37,6 +37,7 @@ export interface IDartApi {
   grok_Set_AutoReport_Options(options: any): any;
   grok_Clear_LastError(): any;
   grok_CurrentTable(): any;
+  grok_Tables(): any;
   grok_TableNames(): any;
   grok_TableByName(s: String): any;
   grok_Shell_Get_AutostartsCompleted(): Promise<any>;

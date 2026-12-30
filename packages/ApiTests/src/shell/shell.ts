@@ -37,6 +37,17 @@ category('Shell', () => {
     }
   }, {skipReason: nodeSkip});
 
+  test('tables lists two tables with one name', async () => {
+    const tables = [3, 5].map((n) => grok.shell.addTable(grok.data.demo.demog(n)));
+    try {
+      tables.forEach((t) => t.name = 'api-tests-same-name');
+      expect(tables.every((t) => grok.shell.tables.includes(t)), true);
+    }
+    finally {
+      tables.forEach((t) => grok.shell.closeTable(t));
+    }
+  }, {skipReason: nodeSkip});
+
   test('autostartsCompleted', async () => {
     const p = grok.shell.autostartsCompleted;
     expect(p instanceof Promise, true);
