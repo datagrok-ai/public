@@ -17,6 +17,8 @@ function context(): PerfContext {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   return {user: 0, random, uid: (prefix) => `${prefix}_test_${Date.now()}_${++calls}`,
+    // A test checks the whole result.
+    decode: () => true,
     // The routes the JS API has no method for (startup_data), as the client calls them.
     api: async (method, path, body, auth) => {
       const bytes = body instanceof Uint8Array;

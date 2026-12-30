@@ -21,6 +21,10 @@ export interface PerfContext {
   api(method: string, path: string, body?: unknown, auth?: string): Promise<any>;
   /** A WebSocket to the server's [path] (`admin/events/stream`), as this user. */
   socket(path: string): WebSocket;
+  /** Whether this call decodes the result of [what] (a function) into a table, or only receives it (`receiveOnly`):
+   * `--decode=all`, or the first call of each in the process and every 20th after (`--decode=sample`). Decoding costs
+   * the load generator more CPU than the server spends; a sample still checks that what the server sends reads. */
+  decode(what: string): boolean;
 }
 
 /** What a run leaves behind, removed after the timing. */
@@ -445,8 +449,19 @@ op<{url: string}>({name: 'fetch.proxy',
 // ---------- queries ----------
 
 // The DBTests queries the Benchmarks job times (DBTests: Performance, Sequential and Parallel select 1).
-const query = (fn: string, rows: number) => async (): Promise<void> => {
-  const df: _DG.DataFrame = await grok.functions.call(`DbTests:${fn}`);
+// Undecoded (ctx.decode), the result is a table of the rows received and no columns.
+const funcs = new Map<string, Promise<_DG.Func>>();
+const query = (fn: string, rows: number) => async (ctx: PerfContext): Promise<void> => {
+  const name = `DbTests:${fn}`;
+  if (!funcs.has(name)) {
+    funcs.set(name, grok.functions.eval(name).catch((e) => {
+      funcs.delete(name);
+      throw e;
+    }));
+  }
+  const call = (await funcs.get(name)!).prepare();
+  await call.call(false, undefined, {receiveOnly: !ctx.decode(name)});
+  const df: _DG.DataFrame = call.getOutputParamValue();
   check(df.rowCount === rows, `${df.rowCount} rows, not ${rows}`);
 };
 

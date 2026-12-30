@@ -34,6 +34,9 @@ const args = yargs(hideBin(process.argv))
   .option('seed', {type: 'number', default: 1})
   .option('spec', {type: 'string', describe: 'generate: the spec file'})
   .option('out', {type: 'string', describe: 'The events file (JSON lines); stdout when not given'})
+  .option('decode', {choices: ['all', 'sample'] as const, default: 'all',
+    describe: 'all: every query result is decoded into a table; ' +
+      'sample: the first of each function in the process and every 20th after, the rest only received'})
   .option('sync', {type: 'boolean', default: false, describe: 'bench: wait for a line on stdin at the start and end of every measured window'})
   .strict()
   .parseSync();
@@ -53,7 +56,17 @@ async function handshake(event: object): Promise<void> {
   await stdinLines.next();
 }
 
-interface User { index: number; token: string; ctx: PerfContext; states: Map<string, unknown>; }
+interface User { index: number; token: string; ctx: PerfContext; states: Map<string, unknown>;
+  /** What ctx.decode answered during the step, if it was asked: a step that only received is marked. */
+  decoded?: boolean; }
+
+const DECODE_EVERY = 20;
+const decodeCalls = new Map<string, number>();
+function shouldDecode(what: string): boolean {
+  const n = decodeCalls.get(what) ?? 0;
+  decodeCalls.set(what, n + 1);
+  return args.decode === 'all' || n % DECODE_EVERY === 0;
+}
 
 let als: {run<R>(store: unknown, f: () => R): R};
 const runAs = <R>(u: User, f: () => Promise<R>): Promise<R> => als.run({token: u.token}, f);
@@ -85,9 +98,10 @@ async function makeUser(index: number, token: string): Promise<User> {
   const socket = (path: string): WebSocket => new NodeSocket(`${args.apiUrl!.replace(/^http/, 'ws')}/${path}`,
     {headers: {'Cookie': `auth=${encodeURIComponent(token)}`}}) as unknown as WebSocket;
   const random = seeded(args.seed * 100_003 + index);
-  const ctx: PerfContext = {user: index, random, api, socket,
-    uid: (prefix) => `${prefix}_${index}_${process.pid}_${++calls}_${Math.floor(random() * 1e9).toString(36)}`};
-  return {index, token, ctx, states: new Map()};
+  const user: User = {index, token, states: new Map(), ctx: {user: index, random, api, socket,
+    uid: (prefix) => `${prefix}_${index}_${process.pid}_${++calls}_${Math.floor(random() * 1e9).toString(36)}`,
+    decode: (what) => user.decoded = shouldDecode(what)}};
+  return user;
 }
 
 function tokens(): string[] {
@@ -292,8 +306,10 @@ async function play(u: User, journeys: Journey[], until: number): Promise<void> 
           return;
         ms = performance.now() - t0;
         // at and end: the wall clock when the call started and ended, to match the server's log to the step.
+        const decoded = actor(u, op).decoded;
+        actor(u, op).decoded = undefined;
         emit({type: 'step', user: u.index, journey: journey.name, session, op: op.name, due, late: started - due,
-          at: started, end: Date.now(), ms, ok: !failed, ...failed});
+          at: started, end: Date.now(), ms, ok: !failed, ...(decoded === false ? {decoded} : {}), ...failed});
         // Removing what the step made is not part of it, but it keeps the user's next step waiting, as a real user's would.
         try {
           await runAs(actor(u, op), async () => { await leftover?.(); });
