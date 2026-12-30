@@ -841,7 +841,7 @@ export class WorkspaceTab {
   private rebuildOverlayZones(adminGroups: DG.Group[]): void {
     if (!this.overlayEl)
       return;
-    this.overlayEl.innerHTML = '';
+    ui.empty(this.overlayEl);
 
     const makeZone = (label: string, iconName: string, group: DG.Group): void => {
       const zone = ui.divV([
