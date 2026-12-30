@@ -58,6 +58,12 @@ const setting = (name: string, fallback: number): number => {
 
 const BYTES_TIMEOUT_MS = setting('BYTES_TIMEOUT', 600000);
 
+/** A function call, a package install or a batch answers only when its work is done. */
+const callTimeout = (): number => setting('TIMEOUT', 3600000);
+
+/** Node's own fetch gives up after this long without response headers, whatever its signal; node-fetch waits. */
+const FETCH_HEADERS_TIMEOUT_MS = 300000;
+
 /** Load shedding, not a verdict on the request: the same call succeeds once the queue drains. */
 const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
 
@@ -88,7 +94,7 @@ async function fetchOrRetry(url: string, opts: RequestInit, retriable: boolean,
     } catch (err: any) {
       if (last)
         throw new Error(`${opts.method ?? 'GET'} ${url}: ` +
-          (err?.name === 'TimeoutError' ? `no answer in ${timeoutMs}ms` : err?.message ?? err));
+          (err?.name === 'TimeoutError' || err?.name === 'AbortError' ? `no answer in ${timeoutMs}ms` : err?.message ?? err));
     }
     // Capped: uncapped doubling turns a long retry budget into minutes asleep on one request.
     const backoff = Math.min(setting('BACKOFF', 1000) * Math.pow(2, attempt), setting('BACKOFF_MAX', 15000));
@@ -622,7 +628,7 @@ export class NodeFuncsDataSource extends NodeHttpDataSource {
   async run(name: string, params?: Record<string, any>, debug: boolean = false): Promise<any> {
     const normalizedName = name.replace(':', '.');
     return this.client.post(`/public/v1/functions/${encodeURIComponent(normalizedName)}/call${debug ? '?debug=true' : ''}`,
-      params ?? {});
+      params ?? {}, callTimeout());
   }
 
   /** The public API has no DELETE for functions; scripts and queries go to their own routers. */
@@ -1106,7 +1112,7 @@ export class NodeDapi {
   }
 
   async batch(request: BatchRequest): Promise<BatchResponse> {
-    return this.client.post('/public/v1/batch', request);
+    return this.client.post('/public/v1/batch', request, callTimeout());
   }
 
   /**

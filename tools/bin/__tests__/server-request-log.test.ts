@@ -1,5 +1,5 @@
 import {describe, it, expect, afterEach, vi} from 'vitest';
-import {NodeApiClient, NodeDapi, NodeFuncsDataSource} from '../utils/node-dapi';
+import {NodeApiClient, NodeDapi} from '../utils/node-dapi';
 import {logSpecOf} from '../utils/server-client';
 import {handleObserve, printRequestLog} from '../commands/server-observe';
 
@@ -24,6 +24,7 @@ function fakeDapi(answer: any) {
   const client: any = {
     async request(method: string, path: string) { calls.push(`${method} ${path}`); return answer; },
     get(path: string) { return this.request('GET', path); },
+    post(path: string) { return this.request('POST', path); },
   };
   return {dapi: new NodeDapi(client), calls};
 }
@@ -107,8 +108,8 @@ describe('grok s o logs request', () => {
 
 describe('functions run --debug', () => {
   it('asks for a debug call', async () => {
-    const spy = stub(42);
-    expect(await new NodeFuncsDataSource(new NodeApiClient(URL, 'token')).run('Pkg:query', {}, true)).toBe(42);
-    expect(spy.mock.calls[0][0]).toBe(`${URL}/public/v1/functions/Pkg.query/call?debug=true`);
+    const {dapi, calls} = fakeDapi(42);
+    expect(await dapi.functions.run('Pkg:query', {}, true)).toBe(42);
+    expect(calls).toEqual(['POST /public/v1/functions/Pkg.query/call?debug=true']);
   });
 });
