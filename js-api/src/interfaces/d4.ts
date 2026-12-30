@@ -2030,6 +2030,9 @@ export interface ILineChartSettings {
 
   categoryCustomColors: Array<number>;
 
+  /** The categories of *Category Custom Colors*, which keep their colors when a new category renumbers them. */
+  categoryCustomColorNames: Array<string>;
+
   innerChartMarginTop: number;
 
   innerChartMarginBottom: number;
@@ -3962,6 +3965,15 @@ export interface ITrellisPlotSettings {
   useTiledView: boolean;
 
   tilesPerRow: number;
+
+  /** Shows the number of rows in every cell. */
+  showCount: boolean;
+
+  /** Columns whose aggregated values every cell shows, each with its type from *Aggregate Agg Types*. */
+  aggregateColumnNames: Array<string>;
+
+  /** Aggregation types of *Aggregate Column Names*, such as `avg`. */
+  aggregateAggTypes: Array<string>;
 
   autoLayout: boolean;
 

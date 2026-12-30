@@ -48,7 +48,7 @@ Feature: The Visualization demos open from Browse > Apps > Demo with their viewe
       | Tutorials  | Data-Flow-and-Hierarchy | Data Flow and Hierarchy | Tree Map        | Tree-Map        | tree map        | 5850 |
       | Tutorials  | Data-Separation         | Data Separation         | Trellis Plot    | Trellis-Plot    | trellis plot    | 5850 |
       | Tutorials  | Data-Separation         | Data Separation         | Matrix Plot     | Matrix-Plot     | matrix plot     | 5850 |
-      | Tutorials  | Input-and-Edit          | Input and Edit          | Grid            | Grid            | grid            | 100  |
+      | Tutorials  | Grid                    | Grid                    | Grid            | Grid            | grid            | 100  |
       | Tutorials  | Input-and-Edit          | Input and Edit          | Form            | Form            | form            | 200  |
       | Tutorials  | Statistical             | Statistical             | Box Plot        | Box-Plot        | box plot        | 5850 |
       | Tutorials  | Statistical             | Statistical             | PC Plot         | PC-Plot         | PC Plot         | 5850 |

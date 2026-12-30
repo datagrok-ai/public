@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2421: Grid: `grid.columns.addViewer(viewerType, table, keyColumns, tableKeyColumns, options)` adds a column of viewers over the rows of another table that belong to the row
 * core#3454: Domains: Fixed `DomainFrameEditor` taking a cell that was changed, put back and changed again for clean, so it was not saved
 * core#3454: Domains: `DomainFrameEditor.discard()` restores a cell that was edited again without leaving it; it used to keep the typed value on screen
 * core#3454: Domains: `DomainFrameEditor.refresh()` keeps the current frame when an edit, a save, a newer `refresh()` or `detach()` came while the rows were loading; it used to replace the frame and drop the edit
