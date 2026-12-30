@@ -370,6 +370,10 @@ export class DomainFrameEditor implements IFrameEditor {
   private _changeCount = 0;
   private _suspend = false;
   private _saving = false;
+  /** Grows with every change of the batch or the frame; a {@link refresh} that sees it grow while loading is out of date. */
+  private _revision = 0;
+  /** Grows with every {@link refresh} and {@link detach}: only the last refresh lands. */
+  private _refreshes = 0;
   private _dirty = false;
   /** Ids of the rows whose NEXT update goes out without an `expected` guard — an Overwrite
    * answer, scoped to the save it was given in (see {@link resolveConflict}). */
@@ -605,7 +609,7 @@ export class DomainFrameEditor implements IFrameEditor {
   get query(): DomainQuerySpec | undefined { return this._query; }
 
   /** Whether anything is pending (a changed cell, a new row, a deleted row). */
-  get isDirty(): boolean { return this._dirty; }
+  get isDirty(): boolean { return this._changeCount > 0; }
 
   /** Whether a {@link save} is in flight. While it is, the editor refuses every
    * write, {@link discard} and {@link refresh} — see {@link save}. */
@@ -671,9 +675,10 @@ export class DomainFrameEditor implements IFrameEditor {
     if (row < 0 || row >= this._df.rowCount || this._snapshots.has(row))
       return;
     const values: {[column: string]: any} = {};
+    const changes = this.changesOf(row);
     for (const p of this._properties)
       if (this._df.columns.contains(p.name))
-        values[p.name] = this._wire(row, p.name);
+        values[p.name] = p.name in changes ? changes[p.name] : this._wire(row, p.name);
     if (this._snapshots.size >= SNAPSHOT_LIMIT)
       this._snapshots.delete(this._snapshots.keys().next().value as number);
     this._snapshots.set(row, values);
@@ -686,6 +691,8 @@ export class DomainFrameEditor implements IFrameEditor {
    * originals (STATE-CONTRACT H8). */
   clearSnapshots(): void {
     this._snapshots.clear();
+    // A host snapshots a row when it BECOMES current: the one that already is would never get its originals back.
+    this.beginEdit(this._df.currentRowIdx);
   }
 
   /** Writes [value] into the cell AND tracks it — the programmatic write path
@@ -706,7 +713,7 @@ export class DomainFrameEditor implements IFrameEditor {
       return;
     const snapshot = this._snapshots.get(row);
     this._track(row, column, snapshot != null && column in snapshot ? snapshot[column] :
-      original !== undefined ? toWire(original) : UNKNOWN_ORIGINAL);
+      original === undefined ? UNKNOWN_ORIGINAL : original === '' ? null : toWire(original));
   }
 
   /**
@@ -1163,8 +1170,10 @@ export class DomainFrameEditor implements IFrameEditor {
         }
       }
     });
-    if (rebound)
+    if (rebound) {
+      this.clearSnapshots();
       this._fire();
+    }
   }
 
   /** Re-reads the rows a save inserted or updated and lands EVERY returned column
@@ -1187,7 +1196,7 @@ export class DomainFrameEditor implements IFrameEditor {
       rows = this._info.rowAddress === 'id'
         ? (await Promise.all(ids.map((id) => this.client.get(id, {withAccess}).catch(() => null))))
           .filter((r) => r != null)
-        : await this.client.query({filter: {property: 'id', operator: '=', value: ids}, withAccess});
+        : await this.client.query({filter: {property: 'id', operator: '=', value: ids}, limit: ids.length, withAccess});
     } catch (e) {
       log.warning(`${this.table}: post-save re-read failed — ${e}`);
       return;
@@ -1259,6 +1268,8 @@ export class DomainFrameEditor implements IFrameEditor {
           // The pre-reload values are gone: a snapshot of them would make the next
           // in-grid edit record an "original" the cell never held.
           this._snapshots.delete(row);
+          if (row === this._df.currentRowIdx)
+            this.beginEdit(row);
         }
         this._df.rows.requestFilter();
         this._fire();
@@ -1438,6 +1449,7 @@ export class DomainFrameEditor implements IFrameEditor {
    * {@link DomainSession} sets it on every participant. Closing is the end of the save, landed or
    * refused: an Overwrite given during it does not outlive it. */
   setSaving(saving: boolean): void {
+    this._revision++;
     this._saving = saving;
     if (!saving)
       this._unguarded.clear();
@@ -1458,14 +1470,23 @@ export class DomainFrameEditor implements IFrameEditor {
    * bound to the old one must rebind. Refused (resolving to the CURRENT frame,
    * with a warning) while a {@link save} is in flight — the resolved value alone
    * does not tell a refusal from a rebuild, so check {@link isSaving} first (or
-   * compare the frame identity) when it matters.
+   * compare the frame identity) when it matters. It also resolves to the current frame when an edit, a
+   * save, a newer refresh or {@link detach} came while the rows were loading: the loaded rows are dropped,
+   * and read again when nothing is pending or being saved by then.
    */
   async refresh(query?: DomainQuerySpec): Promise<DataFrame> {
     if (this._busy('refreshing'))
       return this._df;
-    const spec = query ?? this._query;
-    const df = await this.client.queryDf(spec ?? {});
-    this._query = spec;
+    this._query = query ?? this._query;
+    const refresh = ++this._refreshes;
+    let revision: number;
+    let df: DataFrame;
+    do {
+      revision = this._revision;
+      df = await this.client.queryDf(this._query ?? {});
+      if (refresh !== this._refreshes || revision !== this._revision && (this.isDirty || this._saving))
+        return this._df;
+    } while (revision !== this._revision);
     this._unsubscribe();
     this._df = df;
     this._bind(df);
@@ -1477,6 +1498,7 @@ export class DomainFrameEditor implements IFrameEditor {
   /** Releases the frame subscriptions. The service columns stay on the frame —
    * drop the frame, or remove them, if it outlives the editor. */
   detach(): void {
+    this._refreshes++;
     this._unsubscribe();
     this._snapshots.clear();
   }
@@ -1502,8 +1524,13 @@ export class DomainFrameEditor implements IFrameEditor {
     // rows invalidates every index below it. The editor's own removals pass
     // `notify: false` and reset the caches themselves; these two cover the frame's
     // OTHER consumers (a grid's Remove-rows command, a co-owner of the frame).
-    this._subs.push(df.onRowsRemoved.subscribe(() => this._resetCaches()));
-    this._subs.push(df.onRowsAdded.subscribe(() => this._resetCaches()));
+    // No new snapshot here: a grid adds a row after an edit of the last one is written but not yet reported.
+    const onRowsChanged = () => {
+      this._resetCaches();
+      this._snapshots.clear();
+    };
+    this._subs.push(df.onRowsRemoved.subscribe(onRowsChanged));
+    this._subs.push(df.onRowsAdded.subscribe(onRowsChanged));
     df.rows.requestFilter();
   }
 
@@ -1557,10 +1584,10 @@ export class DomainFrameEditor implements IFrameEditor {
   private _resetCaches(): void {
     this._parsed.clear();
     this._contributions.clear();
-    this._snapshots.clear();
     this._changeCount = 0;
     for (let row = 0; row < this._df.rowCount; row++)
       this._recount(row);
+    this.clearSnapshots();
   }
 
   /** [row]'s share of {@link changeCount}: a new, deleted or restored row counts
@@ -1824,6 +1851,7 @@ export class DomainFrameEditor implements IFrameEditor {
   }
 
   private _fire(): void {
+    this._revision++;
     this._onChanged.next(this);
     const dirty = this.changeCount > 0;
     if (dirty !== this._dirty) {

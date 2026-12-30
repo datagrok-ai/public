@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3457: Patient profile, Visits: A treatment without a dose no longer shows -2147483648 or 2.68e-34 as the dose
 * core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
 * core#2589: Fixed the 'AESTDY_CALCULATED already exists' error when a study is opened again while its validation is still running
 * core#2964: AE Browser: Fixed the error opening the view for a study with supplemental domains (suppae, supplb, ...)

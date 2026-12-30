@@ -20,8 +20,7 @@ category('AI: App: Functions Call (@CmdFunc)', () => {
     expect(f != null, true);
     expect(f instanceof DG.Func, true);
     expect((f as DG.Func).name, 'AddNewColumn');
-    // Note: find() delegates to eval(), which THROWS ("Variable ... not found") for an
-    // unknown name rather than returning null, so a negative branch is not asserted here.
+    expect(await grok.functions.find('NoSuchFunctionAtAll'), null);
   });
 
   test('call(AddNewColumn) transforms the table and adds the column', async () => {

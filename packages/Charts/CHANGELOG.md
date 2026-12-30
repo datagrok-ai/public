@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3457: Radar: The tooltip shows an empty value as empty, not as -2147483648 or 2.68e-34
 * core#2689: Chord: CSV and PNG as ZIP and As Presentation draw the whole diagram instead of its lower-right quarter
 * core#2987: Timelines: Fixed the crash on a bigint column: defaults skip it, and choosing one as a column shows an error
 * core#2407: Chord, Sankey, Word cloud, Timelines: Read the category count without creating every distinct string

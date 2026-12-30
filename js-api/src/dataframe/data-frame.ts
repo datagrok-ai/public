@@ -110,11 +110,14 @@ export class DataFrame {
     if (list.length === 0)
       return;
 
-    let names = Object.keys(list[0]);
-    for (let name of names) {
+    const names = new Set<string>();
+    for (const x of list)
+      for (const name of Object.keys(x))
+        names.add(name);
+    for (const name of names) {
       let strings = list.map((x: any) => {
         let value = x[<any>name];
-        return value === null ? '':  `${value}`;
+        return value == null ? '' : `${value}`;
       });
       table.columns.add(Column.fromStrings(name, strings));
     }
@@ -193,7 +196,7 @@ export class DataFrame {
     return new Row(this, rowIndex);
   }
 
-  /** Returns idx-th value of the specified columns.
+  /** Returns idx-th value of the specified columns. An empty number is not null, see {@link Column.get}.
    * @param name - Column name.
    * @param idx - Row index. */
   get(name: string, idx: number): any {

@@ -201,7 +201,7 @@ export class RadarViewer extends EChartViewer {
         const rows: string[] = [];
         for (let i = 0; i < this.columns.length; ++i) {
           const colName = this.columns[i].name;
-          rows[i] = `${colName} : ${this.dataFrame.get(colName, idx)}`;
+          rows[i] = `${colName} : ${this.columns[i].isNone(idx) ? '' : this.dataFrame.get(colName, idx)}`;
         }
         return rows.join('\n');
       }

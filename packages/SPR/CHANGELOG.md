@@ -3,7 +3,9 @@
 ## 0.0.1 (WIP)
 
 ### Added
-- Kinetic fitting on Crux: opening an aligned Biacore export (T200) fits every analyte's concentration series globally in a browser worker and opens a Kinetics view with ka, kd, KD and its 95% interval, Rmax, the QC status and why, and a per-cycle table. The fit is pyKinGenie's (1:1, mass transport, induced fit, bivalent, heterogeneous ligand), ported to Rust in crux-core and bundled as a 3 MB wasm module.
+- Biacore T200 Control result files (`.blr`) open as sensorgrams: the native file of the instrument's control software, read in the browser (an OLE2 compound file, through `cfb`). Every cycle's curves go into the wide table and the reference-subtracted one into the sensorgram, with the analyte and the concentration the run recorded, so a `.blr` needs no layout workbook and is fitted on import. Concentrations are read in the unit the file states (`ConcUnit`); Benchling's allotropy, which other readers build on, labels them nanomolar whatever the file says.
+- A measured Biacore T200 run as demo data (`files/demo-data/biacore-blr/`, CC BY 4.0, credited in `CREDITS.md`): 18 cycles of two peptide analytes against streptavidin, with their buffer blanks.
+- Kinetic fitting on Crux: opening an aligned Biacore export (T200) fits every analyte's concentration series globally in a browser worker and opens a Kinetics view with ka, kd, KD and its 95% interval, Rmax, the QC status and why, and a per-cycle table. The fit is pyKinGenie's (1:1, mass transport, induced fit, heterogeneous ligand), ported to Rust in crux-core and bundled as a 3 MB wasm module.
 - Fit Kinetics dialog (u2) on the sensorgram ribbon: model, fitted phases, shared Rmax, 95% intervals, the injection window and the cycles in the fit. Runs whose injection cannot be read off the data (single-cycle kinetics) ask for the window here.
 - Attaching a layout re-fits at once when the Kinetics view is open, and otherwise marks the fit stale with a Re-fit button.
 - X100 multi-cycle runs fit on import: the analyte injection is read off how the cycles differ (the capture, drift and regeneration around it are common to all cycles), and the regeneration is cut off.
@@ -11,7 +13,8 @@
 - Fixed: an SCK layout mapped each concentration to its own cycle, one cycle off; each layout row is now one cycle with its injection concentrations.
 - Double referencing: each cycle has a buffer blank of its analyte subtracted before the fit (Subtract blanks in the Fit Kinetics dialog; the Cycles table shows which blank).
 - The fit stops where each analyte's strongest cycle has lost its bound analyte (5 % of its injection-end response) instead of at the regeneration: on X100 capture runs the surface settles below the baseline after that, which no binding model follows. Cycles with no response above the baseline after the injection stay out of the fit, and a KD over 10× the highest concentration reads as no binding. So does a fitted Rmax under 3× the fit's residual RMS: a ligand that shows only bulk shifts (a control aptamer in a single-cycle run) no longer gets a sub-nanomolar KD.
-- The other binding models report their own parameters in the Kinetics table, in its units: the two sites' KD, ka and kd and site 1's share (heterogeneous ligand), the bridged Rmax (bivalent analyte), kc and krev with the overall KD (induced fit), ktr (mass transport).
+- The other binding models report their own parameters in the Kinetics table, in its units: the two sites' KD, ka and kd and site 1's share (heterogeneous ligand), kc and krev with the overall KD (induced fit), ktr (mass transport).
+- Removed the `two_to_one` model, mislabelled "Bivalent analyte": it is a two-site ligand model that simulates exactly as 1:1 here.
 - Sensorgram cells (Curves) in the Kinetics and Cycles tables: each analyte's cycles, or each cycle, measured and fitted.
 - Sensorgrams are colored from light to dark blue: on the default blue-white-red scale a mid-range concentration was drawn white on white.
 - Fixed: after a re-fit, the Cycles table's Sensorgram cells kept showing the previous fit.
@@ -21,6 +24,9 @@
 - Fixed: an X100 run opened without its layout drew every cycle in the same gray; it is colored by cycle until a layout gives the concentrations.
 - Fixed: with an X100 file opened twice, a layout attached to the second sensorgram went to the first one's wide table.
 - Fixed: `SPR:fitKinetics` ignored an injection start or end given alone; the missing one is now detected.
+- Fixed: for a `.blr`, an injection start or end given alone to `SPR:fitKinetics` takes the other from the file's event log.
+- Fixed: a regeneration logged before the injection no longer ends a `.blr` cycle's data.
+- Fixed: a `.blr` that states no concentration unit is no longer read as micromolar; the import warns and keeps the values as written.
 - The Biacore X100 demo runs are synthetic (`files/demo-data/biacore-x100/generate.py`).
 - `CREDITS.md`: the pyKinGenie licence notice and the source of the Biacore T200 demo data.
 - `SPR:fitKinetics` returns the per-analyte table for a sensorgram long table; BDD features under `bdd/`.
