@@ -177,6 +177,12 @@ export interface IBarChartSettings {
 
   showLabels: string;
 
+  /** Numbers and small charts of the rows of a category, shown by its label. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  categoryLabelSummary: Array<string>;
+
+  /** Numbers and small charts of the rows of a category, shown past the end of its bar. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  afterBarSummary: Array<string>;
+
   legendVisibility: keyof typeof VisibilityMode;
 
   legendPosition: keyof typeof FlexAutoPosition;
@@ -587,6 +593,9 @@ export interface IBoxPlotSettings {
   /** Newline-separated list of column names to be used in a tooltip.
    * Requires *showTooltip* to be enabled. */
   rowTooltip: string;
+
+  /** Numbers and small charts of the rows of a category, shown under its label below the statistics. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  xLabelSummary: Array<string>;
 
   legendVisibility: keyof typeof VisibilityMode;
 
@@ -1663,6 +1672,9 @@ export interface IHistogramSettings {
 
   viewport: string;
 
+  /** Numbers and small charts of the rows of a bin, shown above its bar. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  afterBarSummary: Array<string>;
+
   marginLeft: number;
 
   marginTop: number;
@@ -2043,6 +2055,12 @@ export interface ILineChartSettings {
   outerChartMarginBottom: number;
 
   viewport: string;
+
+  /** Numbers and small charts of the rows of an X category, shown under its label. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  xLabelSummary: Array<string>;
+
+  /** Numbers and small charts of the rows behind a point, shown in place of its marker. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  markerSummary: Array<string>;
 
   aggTooltipColumns: string;
 
@@ -2815,6 +2833,9 @@ export interface IPieChartSettings {
 
   aggTooltipColumns: string;
 
+  /** Numbers and small charts of the rows of a slice, shown under its outside label. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  labelSummary: Array<string>;
+
   legendVisibility: keyof typeof VisibilityMode;
 
   legendPosition: keyof typeof FlexAutoPosition;
@@ -3333,6 +3354,12 @@ export interface IScatterPlotSettings {
   labelFont: string;
 
   defaultRenderer: boolean;
+
+  /** Numbers and small charts of the rows of a category of the X axis, shown under its label. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  xLabelSummary: Array<string>;
+
+  /** Numbers and small charts of the rows of a category of the Y axis, shown under its label. Each item is an aggregation or a chart of a column, such as *avg(AGE)*, *pie(SEX)*, *hist(AGE)* or *sparkline(STARTED)*. */
+  yLabelSummary: Array<string>;
 
   /** @deprecated Kept for plugins built before the color alpha: the alpha of the marker colors. */
   markerOpacity: number;
