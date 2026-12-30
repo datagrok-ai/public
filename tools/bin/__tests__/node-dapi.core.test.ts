@@ -226,3 +226,14 @@ describe('NodeFilesDataSource.list', () => {
     expect(calls[1].path).toBe(`/connectors/connections/${CONN_ID}/files/`);
   });
 });
+
+describe('NodeFilesDataSource paths', () => {
+  it('escapes what would cut or change the URL, so another file is never hit', async () => {
+    const {client, calls} = makeMock(() => ({id: CONN_ID}));
+    const files = new NodeFilesDataSource(client);
+    await files.delete('System:DemoFiles/my dir/#x?.csv');
+    await files.list('System:DemoFiles/50%25');
+    expect(calls.map((c) => c.path)).toEqual(['/public/v1/files/System.DemoFiles/my dir/%23x%3F.csv',
+      '/public/v1/connections/System.DemoFiles', `/connectors/connections/${CONN_ID}/files/50%2525/`]);
+  });
+});

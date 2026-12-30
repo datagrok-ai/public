@@ -784,14 +784,14 @@ export class NodeFilesDataSource {
    * The connector can contain colons (the namespace separator); the file path
    * starts after the first `/`. Colons in the connector segment are converted
    * to `.` so it forms a single URL path segment (the Dart server reverses
-   * this with `replaceAll('.', ':')`).
+   * this with `replaceAll('.', ':')`). The path comes back escaped for a URL.
    */
   private splitPath(filePath: string): {connector: string; path: string} {
     const slashIdx = filePath.indexOf('/');
     if (slashIdx === -1)
       return {connector: filePath.replace(/:/g, '.'), path: ''};
     const connector = filePath.slice(0, slashIdx).replace(/:/g, '.');
-    const path = filePath.slice(slashIdx + 1);
+    const path = filePath.slice(slashIdx + 1).replace(/[%?#]/g, encodeURIComponent);
     return {connector, path};
   }
 
