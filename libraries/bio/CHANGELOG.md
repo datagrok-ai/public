@@ -1,7 +1,9 @@
 # bio changelog
 
-## v.next
+## 6.2.4 (2026-12-30)
 
+* `utils/macromolecule/scoring.ts`, `monomer-works/monomer-utils.ts`: Identity and Similarity leave out the positions where both sequences have a gap, from the matches and from the length: two gaps are no identical residue. A gap against a monomer is still a difference, two sequences with nothing to compare score 0, and sequences without gaps score as before
+* `monomer-works/assembly-input.ts`: The assembler's input takes the gaps out of an aligned HELM row, so To Atomic Level, the structure panels and the molfile tooltip build the molecule the row's monomers make: monomers on both sides of a gap are bonded with the R-groups that reached it, and a chain of gaps alone disappears. The monomers keep their positions of the aligned column. A gap with three or more bonds is still the row's error, and the gaps of an RNA chain stay as they were
 * core#2972: `RenderServiceBase.consumerCounter` is protected, so a service that drops a task still hands out a new consumer id
 * core#2671: `trees/phylocanvas.ts`: `parseNewick` throws an 'Invalid Newick' error for a ',' or ')' outside of any '(' instead of dereferencing an empty ancestors stack
 * core#991: Renderer backs: `getGridCellColTemp` destroys and drops a back built for another column, as when a query refresh re-binds the grid column to the new table, so hovering no longer throws 'Invalid argument (index): null'

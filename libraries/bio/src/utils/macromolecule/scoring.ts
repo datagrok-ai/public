@@ -36,35 +36,51 @@ export async function calculateScores(
   return scoresCol;
 }
 
-/** Calculates identity scores as fraction of matching monomers on the same position.
+/** Calculates identity scores as fraction of matching monomers on the same position. A position both sequences are
+ * empty at (two gaps of an aligned column, or a position past a shorter row) is no identical residue: it is left out
+ * of the count and of the length. A gap against a residue stays a difference, and two sequences with nothing to
+ * compare score 0.
  * @param {ISeqSplitted} reference Splitted reference sequence.
  * @param {DG.DataFrame} positionsDf Table which only contains position columns with semantic type Monomer.
  * @returns {DG.Column<number>} Scores column. */
 export function calculateIdentity(reference: ISeqSplitted, positionsDf: DG.DataFrame): DG.Column<number> {
   const numPositions = positionsDf.columns.length;
   const positionCols: Uint32Array[] = new Array(numPositions);
+  /** Of each position column: the category of a gap of the notation and of an unset cell */
+  const positionGapCategories: number[] = new Array(numPositions);
   const positionEmptyCategories: number[] = new Array(numPositions);
   const categoryIndexesTemplate: number[] = new Array(numPositions);
+  const gapOriginal = reference.gapOriginal;
 
   for (let posIdx = 0; posIdx < numPositions; ++posIdx) {
     const posCol = positionsDf.columns.byIndex(posIdx);
     positionCols[posIdx] = posCol.getRawData() as Uint32Array;
     positionEmptyCategories[posIdx] = posCol.categories.indexOf('');
+    positionGapCategories[posIdx] = gapOriginal === '' ? -1 : posCol.categories.indexOf(gapOriginal);
     const refM = posIdx < reference.length ? reference.getOriginal(posIdx) : GAP_SYMBOL;
     categoryIndexesTemplate[posIdx] = posCol.categories.indexOf(refM);
   }
 
+  const refGaps: boolean[] = new Array(reference.length);
+  for (let posIdx = 0; posIdx < reference.length; ++posIdx) refGaps[posIdx] = reference.isGap(posIdx);
+
   const identityScoresCol = DG.Column.float('Identity', positionsDf.rowCount);
   const identityScoresData = identityScoresCol.getRawData();
   for (let rowIndex = 0; rowIndex < positionsDf.rowCount; ++rowIndex) {
-    identityScoresData[rowIndex] = 0;
+    let matchCount = 0;
+    let comparedCount = 0;
     for (let posIdx = 0; posIdx < reference.length; ++posIdx) {
       const positionCol = positionCols[posIdx];
-      const categoryIndex: number = positionCol ? positionCols[posIdx][rowIndex] : 0;
-      if (categoryIndex === categoryIndexesTemplate[posIdx])
-        ++identityScoresData[rowIndex];
+      const categoryIndex: number = positionCol ? positionCol[rowIndex] : -1;
+      const seqEmpty = !positionCol || categoryIndex === positionEmptyCategories[posIdx] ||
+        categoryIndex === positionGapCategories[posIdx];
+      if (seqEmpty && refGaps[posIdx])
+        continue;
+      ++comparedCount;
+      if (!seqEmpty && categoryIndex === categoryIndexesTemplate[posIdx])
+        ++matchCount;
     }
-    identityScoresData[rowIndex] /= reference.length;
+    identityScoresData[rowIndex] = comparedCount > 0 ? matchCount / comparedCount : 0;
   }
 
   return identityScoresCol;
