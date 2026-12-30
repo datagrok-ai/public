@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#392: `completion list` and `user accepts the highlighted completion with {key}` moved here from PowerPack's bindings: they work in any CodeMirror editor. Steps type into PowerPack's formula fields: the `text input` of a form and the Filter `property` of a viewer
 * core#2373: Added the `project dependency` kind (a Save project dialog dependency row, with its `status`) and the `the text area of {element} should contain {string}` claim; checking a pressed pair (a `role="group"` of two `aria-pressed` buttons, as Live | Snapshot) presses the matching button, and its state reads from the first button
 * Vocabulary: Added the `marker shape` kind (a shape of the menu a legend's marker item opens, "star" marker shape) and `the marker of {string} in {string} column should be {string}` (the column's marker coding)
 * Menus: A top-menu group the bar folded into its overflow group is found there at once; the walk waited 5 s for it in the bar first

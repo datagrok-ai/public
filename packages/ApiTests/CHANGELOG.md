@@ -3,6 +3,13 @@
 ## v.next
 
 * core#2851: Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
+* core#3468: Server API: Added tests of group members read from a list and changed at the same time, files of a rooted source, `fetchProxy` with `Headers`, and user settings saved from two tabs
+* core#3454: Domains: Added `Dapi: domain frame editor` and `Dapi: domain session` tests for repeated edits, late refreshes and `onDirtyChanged`
+* core#3457: Data, Functions: Added tests of `fromObjects` with uneven objects, `Column.init`, `BitSet.init`, parameters named as map methods, and `where` with an undefined value
+* core#3225: Filters: Added `FilterGroup` 'a filter returned by a function is a JS filter'
+* core#2407: Data: Added `DataFrame: StringColumn`: string columns from every source are `DG.StringColumn`s, and `getCategory`, `categoryCount` and `getCategoryIndex` agree with `getCategories`
+* Object handlers: Added `JS: domain handlers` 'DomainObjectHandler: a command it registers does not break the lookup for other objects'
+* core#1004: Data: Added `DataFrame: ColumnList` 'addNewVirtual bigint': stats of a bigint virtual column whose getter returns JS BigInts
 * core#2629: Grid: Added a test that the string renderer draws a value cell outside a grid
 * Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
 * core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'

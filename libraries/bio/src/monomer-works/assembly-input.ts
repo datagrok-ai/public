@@ -1,7 +1,8 @@
 import * as DG from 'datagrok-api/dg';
 
 import {
-  AsmBatch, AsmConnection, AsmMonomer, AsmPolymerType, AsmRole, AsmSequence, packBatch, validateAsmSequence,
+  AsmBatch, AsmConnection, AsmGraphInfo, AsmMonomer, AsmPolymerType, AsmRole, AsmSequence, packBatch,
+  validateAsmSequence,
 } from '@datagrok-libraries/chem-meta/src/macromolecule-assembler';
 
 import {HelmType, PolymerType} from '../helm/types';
@@ -213,6 +214,161 @@ export function expandAsmRepeats(seq: AsmSequence, repeats: AsmRepeat[]): AsmSeq
   return {monomers, graphInfo: {...seq.graphInfo, connections, disjointSeqStarts}};
 }
 
+/** One end of a bond that reaches out of a gap run: the monomer it lands on and the R-group it uses there. */
+type GapBoundary = { flatIdx: number, rGroup: number };
+
+/** Takes the gaps out of the parsed structure, so an aligned row builds the molecule its monomers make. An aligned
+ * HELM carries the row's ring closures and caps on the end gap and bonds its all-gap placeholder chains, which the
+ * assembler cannot build (a bond on a gap is a row error), and nothing downstream renumbers them.
+ *
+ * A run of gaps (adjacent in a chain, or bonded to each other) is one unit; what decides is how many bonds reach out
+ * of it, counting a chain step as the R2-R1 bond HELM writes:
+ * - 2: the two monomers are joined with the R-groups they used to reach the gap (the pair the chain itself expresses
+ *   is left to the assembler, which bonds consecutive monomers);
+ * - 0 or 1: the run and that bond disappear; a chain the removal empties disappears with it;
+ * - 3 or more: the row's error, as before.
+ *
+ * The surviving monomers keep their {@link AsmMonomer.position}, so the hover maps still speak in the aligned
+ * column's positions. Gaps of an RNA chain are left as they were: there a chain step is the sugar / base / linker
+ * wiring, not one R2-R1 bond. A row without gaps comes back unchanged. */
+function contractAsmGaps(seq: AsmSequence): AsmSequence {
+  const src = seq.monomers;
+  const n = src.length;
+  const starts = seq.graphInfo.disjointSeqStarts;
+  const chainEnd = (c: number): number => (c + 1 < starts.length ? starts[c + 1] : n);
+  const chainOf = new Int32Array(n);
+  for (let c = 0; c < starts.length; ++c)
+    for (let i = starts[c]; i < chainEnd(c); ++i) chainOf[i] = c;
+
+  const isGap = (i: number): boolean => !!src[i].gap && src[i].polymerType !== PolymerTypes.RNA;
+  let gapCount = 0;
+  for (let i = 0; i < n; ++i) if (isGap(i)) ++gapCount;
+  if (gapCount === 0) return seq;
+
+  // A connection out of its chain's range is left to validateAsmSequence, with the message it had
+  const conns = seq.graphInfo.connections;
+  const flatOf = (s: number, m: number): number => starts[s] + m;
+  for (const c of conns) {
+    if (c.seqIndex1 >= starts.length || c.seqIndex2 >= starts.length || c.monomerIndex1 < 0 || c.monomerIndex2 < 0 ||
+      flatOf(c.seqIndex1, c.monomerIndex1) >= chainEnd(c.seqIndex1) ||
+      flatOf(c.seqIndex2, c.monomerIndex2) >= chainEnd(c.seqIndex2))
+      return seq;
+  }
+
+  // Runs: gaps next to each other in a chain, or bonded to each other
+  const runIdx = new Int32Array(n).fill(-1);
+  const runs: number[][] = [];
+  const neighbourGaps = (i: number): number[] => {
+    const res: number[] = [];
+    const c = chainOf[i];
+    if (i > starts[c] && isGap(i - 1)) res.push(i - 1);
+    if (i + 1 < chainEnd(c) && isGap(i + 1)) res.push(i + 1);
+    for (const cn of conns) {
+      const f1 = flatOf(cn.seqIndex1, cn.monomerIndex1);
+      const f2 = flatOf(cn.seqIndex2, cn.monomerIndex2);
+      if (f1 === i && isGap(f2)) res.push(f2);
+      if (f2 === i && isGap(f1)) res.push(f1);
+    }
+    return res;
+  };
+  for (let i = 0; i < n; ++i) {
+    if (!isGap(i) || runIdx[i] >= 0) continue;
+    const run: number[] = [];
+    const stack = [i];
+    runIdx[i] = runs.length;
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      run.push(cur);
+      for (const g of neighbourGaps(cur)) {
+        if (runIdx[g] >= 0) continue;
+        runIdx[g] = runs.length;
+        stack.push(g);
+      }
+    }
+    runs.push(run);
+  }
+
+  // What each run is bonded to, and the splices that replace those bonds
+  const splices: [GapBoundary, GapBoundary][] = [];
+  for (const run of runs) {
+    const boundary: GapBoundary[] = [];
+    for (const g of run) {
+      const c = chainOf[g];
+      if (g > starts[c] && !isGap(g - 1)) boundary.push({flatIdx: g - 1, rGroup: 2});
+      if (g + 1 < chainEnd(c) && !isGap(g + 1)) boundary.push({flatIdx: g + 1, rGroup: 1});
+    }
+    for (const cn of conns) {
+      const f1 = flatOf(cn.seqIndex1, cn.monomerIndex1);
+      const f2 = flatOf(cn.seqIndex2, cn.monomerIndex2);
+      const in1 = isGap(f1) && runIdx[f1] === runIdx[run[0]];
+      const in2 = isGap(f2) && runIdx[f2] === runIdx[run[0]];
+      if (in1 === in2) continue;
+      if (cn.kind === 'hbond')
+        throw new AsmInputError(`a hydrogen bond on the gap at position ${src[in1 ? f1 : f2].position + 1}`);
+      boundary.push(in1 ? {flatIdx: f2, rGroup: cn.rGroup2} : {flatIdx: f1, rGroup: cn.rGroup1});
+    }
+    const pos = src[Math.min(...run)].position + 1;
+    if (boundary.length > 2)
+      throw new AsmInputError(`the gap at position ${pos} has ${boundary.length} bonds`);
+    if (boundary.length < 2) continue;
+    let [e1, e2] = boundary;
+    if (e1.flatIdx === e2.flatIdx)
+      throw new AsmInputError(`removing the gap at position ${pos} would bond a monomer to itself`);
+    if (e1.rGroup === 1 && e2.rGroup === 2) [e1, e2] = [e2, e1]; // HELM writes a chain step R2 to R1
+    splices.push([e1, e2]);
+  }
+
+  // The monomers that stay, chain by chain; a chain the removal empties is dropped
+  const newIdx = new Int32Array(n).fill(-1);
+  const newChainOf = new Int32Array(starts.length).fill(-1);
+  const monomers: AsmMonomer[] = [];
+  const disjointSeqStarts: number[] = [];
+  const chainIds: string[] = [];
+  const srcChainIds = seq.graphInfo.chainIds;
+  for (let c = 0; c < starts.length; ++c) {
+    let kept = 0;
+    for (let i = starts[c]; i < chainEnd(c); ++i) if (runIdx[i] < 0) ++kept;
+    if (kept === 0) continue;
+    newChainOf[c] = disjointSeqStarts.length;
+    disjointSeqStarts.push(monomers.length);
+    if (srcChainIds) chainIds.push(srcChainIds[c]);
+    for (let i = starts[c]; i < chainEnd(c); ++i) {
+      if (runIdx[i] < 0) {
+        newIdx[i] = monomers.length;
+        monomers.push(src[i]);
+      }
+    }
+  }
+  const endOf = (b: GapBoundary): { seqIndex: number, monomerIndex: number } => {
+    const seqIndex = newChainOf[chainOf[b.flatIdx]];
+    return {seqIndex, monomerIndex: newIdx[b.flatIdx] - disjointSeqStarts[seqIndex]};
+  };
+
+  const connections: AsmConnection[] = [];
+  for (const cn of conns) {
+    const f1 = flatOf(cn.seqIndex1, cn.monomerIndex1);
+    const f2 = flatOf(cn.seqIndex2, cn.monomerIndex2);
+    if (newIdx[f1] < 0 || newIdx[f2] < 0) continue; // a bond on a gap, replaced by the run's splice
+    const e1 = endOf({flatIdx: f1, rGroup: cn.rGroup1});
+    const e2 = endOf({flatIdx: f2, rGroup: cn.rGroup2});
+    connections.push({...cn, seqIndex1: e1.seqIndex, monomerIndex1: e1.monomerIndex,
+      seqIndex2: e2.seqIndex, monomerIndex2: e2.monomerIndex});
+  }
+  for (const [b1, b2] of splices) {
+    const e1 = endOf(b1);
+    const e2 = endOf(b2);
+    // The step the chain itself expresses: the assembler bonds consecutive monomers R2 to R1
+    if (b1.rGroup === 2 && b2.rGroup === 1 && e1.seqIndex === e2.seqIndex && e1.monomerIndex + 1 === e2.monomerIndex)
+      continue;
+    connections.push({seqIndex1: e1.seqIndex, monomerIndex1: e1.monomerIndex, rGroup1: b1.rGroup,
+      seqIndex2: e2.seqIndex, monomerIndex2: e2.monomerIndex, rGroup2: b2.rGroup});
+  }
+
+  const graphInfo: AsmGraphInfo = {connections, disjointSeqStarts};
+  if (srcChainIds) graphInfo.chainIds = chainIds;
+  return {monomers, graphInfo};
+}
+
 /** HELM (and BILN, and custom notations through their HELM): chains, connections and polymer types from graphInfo. */
 function helmToAsm(splitted: ISeqSplitted, resolver: MonomerResolver, helm: string | undefined): AsmSequence {
   const n = splitted.length;
@@ -266,7 +422,7 @@ function helmToAsm(splitted: ISeqSplitted, resolver: MonomerResolver, helm: stri
   let seq: AsmSequence = {monomers, graphInfo: {connections, disjointSeqStarts: starts.slice()}};
   if (chainIds) seq.graphInfo.chainIds = chainIds.slice();
   if (gi?.repeats && gi.repeats.length > 0) seq = expandAsmRepeats(seq, gi.repeats);
-  return seq;
+  return contractAsmGaps(seq);
 }
 
 /** FASTA and separator: one chain. Peptides map one to one. DNA/RNA expand as the linear path does: every base

@@ -104,6 +104,20 @@ export namespace funcs {
   }
 
   /**
+   * The editor of conditional color coding rules, with formula completion (u2)
+   */
+  export async function conditionalColorEditor(column: DG.Column ): Promise<any> {
+    return await grok.functions.call('PowerPack:ConditionalColorEditor', { column });
+  }
+
+  /**
+   * A one-line formula field with completion (u2)
+   */
+  export async function formulaInput(table?: DG.DataFrame ): Promise<any> {
+    return await grok.functions.call('PowerPack:FormulaInput', { table });
+  }
+
+  /**
    * The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
    */
   export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string , placeholder?: string , tooltip?: string ): Promise<any> {

@@ -281,17 +281,22 @@ export class SurfacePlot extends EChartViewer {
       this.rawData = this.zip(this.XArr.data, this.YArr.data, this.ZArr.data);
     }
 
-    const data = filter ? this.plotFilter().sort(this.sort) : this.rawData.sort(this.sort);
-    const s = Math.round(Math.sqrt(data.length));
-    this.option.series[0].dataShape = [s, s];
+    const data = (filter ? this.plotFilter() : [...this.rawData]).sort(this.sort);
     this.option.series[0].data = data;
     this.chart.resize();
     this.chart.setOption(this.option);
   }
 }
 
+const MAX_LABEL_LENGTH = 30;
+
+// echarts-gl draws labels into a fixed-size atlas: a long or multi-line one gets no coordinates
 const formatter = (val: any) => {
   if (typeof val === 'number' && !Number.isInteger(val))
     return val.toFixed(2);
+  if (typeof val === 'string') {
+    const line = val.replace(/\s+/g, ' ').trim();
+    return line.length > MAX_LABEL_LENGTH ? `${line.substring(0, MAX_LABEL_LENGTH - 1)}…` : line;
+  }
   return val;
 };

@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 
 /** What {@link nglStageOnPage} uses of an NGL stage (`NGL.Stage`, the platform's /js/common/ngl_viewer/ngl.js). */
 export interface NglStageLike {
-  tasks: {onZeroOnce(callback: () => void): void};
+  tasks: {count: number; onZeroOnce(callback: () => void): void};
   mouseObserver: {dispose(): void};
   viewer: {renderer: {forceContextLoss(): void}};
   dispose(): void;
@@ -56,12 +56,16 @@ function releaseStagesOffPage(): void {
  * Releases an NGL stage and what it holds outside itself, which `dispose()` keeps: its WebGL context (until garbage
  * collection, and three.js asks the browser to restore it when it is dropped) and its mouse observer's listeners on
  * the document. Done once the stage is idle: NGL builds a representation in a worker after `loadFile` has resolved,
- * and a stage disposed before then throws (BiostructureViewer's ngl-ui.ts).
+ * and a stage disposed before then throws (BiostructureViewer's ngl-ui.ts). The counter reaches zero inside `loadFile`,
+ * before its promise resolves: the disposal waits for the callbacks on that promise (which add representations, new
+ * tasks), and waits again when they have started any.
  */
 export function releaseNglStage(stage: NglStageLike): void {
-  stage.tasks.onZeroOnce(() => {
+  stage.tasks.onZeroOnce(() => setTimeout(() => {
+    if (stage.tasks.count > 0)
+      return releaseNglStage(stage);
     stage.mouseObserver?.dispose();
     stage.dispose(); // removes three.js's context listeners first: the lost context is not restored
     stage.viewer.renderer?.forceContextLoss();
-  });
+  }));
 }

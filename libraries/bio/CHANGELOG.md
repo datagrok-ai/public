@@ -1,5 +1,14 @@
 # bio changelog
 
+## 6.2.4 (2026-12-30)
+
+* `utils/macromolecule/scoring.ts`, `monomer-works/monomer-utils.ts`: Identity and Similarity leave out the positions where both sequences have a gap, from the matches and from the length: two gaps are no identical residue. A gap against a monomer is still a difference, two sequences with nothing to compare score 0, and sequences without gaps score as before
+* `monomer-works/assembly-input.ts`: The assembler's input takes the gaps out of an aligned HELM row, so To Atomic Level, the structure panels and the molfile tooltip build the molecule the row's monomers make: monomers on both sides of a gap are bonded with the R-groups that reached it, and a chain of gaps alone disappears. The monomers keep their positions of the aligned column. A gap with three or more bonds is still the row's error, and the gaps of an RNA chain stay as they were
+* core#2972: `RenderServiceBase.consumerCounter` is protected, so a service that drops a task still hands out a new consumer id
+* core#2671: `trees/phylocanvas.ts`: `parseNewick` throws an 'Invalid Newick' error for a ',' or ')' outside of any '(' instead of dereferencing an empty ancestors stack
+* core#991: Renderer backs: `getGridCellColTemp` destroys and drops a back built for another column, as when a query refresh re-binds the grid column to the new table, so hovering no longer throws 'Invalid argument (index): null'
+* core#991: MonomerPlacer: a back destroyed during `init()` no longer subscribes to monomer library and highlight events
+
 ## 6.2.3 (2026-12-18)
 
 * `utils/macromolecule/utils.ts`: `BilnSeqSplitted` keeps the brackets of an inline-SMILES monomer (`M-[*:1]C[*:2]-G`): only a symbol's own brackets are dropped, so the SMILES reaches HELM as `[[*:1]C[*:2]]` instead of `[*:1]C[*:2]`

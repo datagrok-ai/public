@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#2972: Biostructure cells: without WebGL, cell renders fail once with 'WebGL is not available' instead of breaking all later renders
+* core#3007: Proteins demo stops with a warning when its data file cannot be read instead of failing on an empty table
 * core#2571: Proteins and Docking Conformations demos no longer fail with 'timeout' when the grid or 3D structures render slowly; the late render is logged
 
 ## 1.5.0 (2026-11-27)

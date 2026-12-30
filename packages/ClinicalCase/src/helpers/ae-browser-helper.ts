@@ -29,9 +29,11 @@ export class AEBrowserHelper {
     const presentDomains = [];
     this.studyId = studyId;
     this.aeToSelect = dataFrame;
-    studies[studyId].domains.all().forEach((it) => {
-      if (it.name && !this.domainsToExclude.includes(it.name)) {
-        this[it.name] = studies[studyId].domains[it.name].clone();
+    const studyDomains = studies[studyId].domains;
+    // supplemental tables (suppae, supplb, ...) live in domains.supp, not under their names
+    studyDomains.all().forEach((it) => {
+      if (it.name && !this.domainsToExclude.includes(it.name) && !studyDomains.supp.includes(it)) {
+        this[it.name] = studyDomains[it.name].clone();
         presentDomains.push(it.name);
         if (!this.domains.includes(it.name))
           this.additionalDomains.push(it.name);

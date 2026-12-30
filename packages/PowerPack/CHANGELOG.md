@@ -1,7 +1,14 @@
 # Power Pack changelog
 
+## v.next
+
+* core#392: Formula Lines and the Filter property of viewers: The formula fields complete columns, functions and the statistics of a band, and show an error under the formula. A click on a formula in the list of Formula Lines goes to its field in the form; it is no longer edited in the list
+* core#392: Conditional color coding: Added a rules editor that completes columns, functions and values, shows an error under its rule, and reorders rules
+* core#3213: Add New Column: The formula editor is created before the dialog shows, so an early OK no longer fails reading the editor
+
 ## 1.9.2 (2026-12-17)
 
+* core#2407: Viewers gallery: Counted the categories of string columns without creating every distinct string
 * Dependencies: Restored the npm `overrides` for the exceljs tree (unzipper ^0.12.5, glob ^15.0.5, uuid ^11.1.1), which clear the published dependency tree's unzipper Zip Slip (High) and glob/uuid findings; the bundle is unchanged
 
 ## 1.9.1 (2026-12-17)

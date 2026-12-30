@@ -84,7 +84,7 @@ export async function readWidgetIgnored(page: Page, friendlyName: string): Promi
 
 export async function withSettingsSync(page: Page, action: () => Promise<void>): Promise<void> {
   const sync = page.waitForResponse(
-    (r) => r.url().includes(WIDGETS_SYNC_URL) && r.request().method() === 'PUT',
+    (r) => r.url().includes(WIDGETS_SYNC_URL) && ['PUT', 'PATCH'].includes(r.request().method()),
     { timeout: 20_000 },
   );
   await action();
@@ -124,7 +124,7 @@ export async function restoreWidgetVisible(page: Page, title: string): Promise<v
 
 export async function cleanWidgetSettings(page: Page): Promise<void> {
   const synced = page.waitForResponse(
-    (r) => r.url().includes(WIDGETS_SYNC_URL) && r.request().method() === 'PUT',
+    (r) => r.url().includes(WIDGETS_SYNC_URL) && ['PUT', 'PATCH'].includes(r.request().method()),
     { timeout: 15_000 },
   ).catch(() => undefined);
   await page.evaluate(() => {

@@ -1,5 +1,4 @@
-# Owner of every path, a person on the Datagrok team: the last matching line wins. Risk tiers are in /RISK.yaml.
-* @alex-aprm
+# Who is asked to review a path, as a notification: the last matching line wins; a path no line matches asks nobody.
 /AGENTS.md @drizhina
 /LICENSE.md @skalkin
 /RISK.yaml @Aleksashka11 @alex-aprm

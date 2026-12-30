@@ -198,7 +198,7 @@ export abstract class HistoryInputBase<T = DG.FuncCall> extends DG.InputBase<T |
       this.stringValue = this.options?.stringValueFunc ?
         this.options?.stringValueFunc(val):
         [
-          `${getStarted(val)} \\ ${val.author.name}`,
+          `${getStarted(val)} \\ ${val.author?.name ?? ''}`,
           (this.options?.mainProps ?? getMainParams(val.func) ?? [])
             .map((param) => extractStringValue(val, param)).join(' \\ '),
         ].join(' \\ ');

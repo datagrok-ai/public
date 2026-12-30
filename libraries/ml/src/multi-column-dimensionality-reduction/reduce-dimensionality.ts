@@ -29,6 +29,11 @@ export function getEmbeddingColsNames(df: DG.DataFrame) {
   return axes.map((it) => `${it}_${colNameInd}`);
 }
 
+/** The open view of [df] itself: a name may be null or shared by several open tables */
+export function findTableView(df: DG.DataFrame): DG.TableView | undefined {
+  return Array.from(grok.shell.tableViews).find((tv) => tv.dataFrame === df);
+}
+
 export function getEmbeddingViewerName(columns: DG.Column[], method: DimReductionMethods) {
   const colNames = columns.length > 4 ? `${columns.length} columns` : columns.map((it) => it.name).join(', ');
   return `${method} (${colNames})`;
@@ -54,7 +59,7 @@ export async function multiColReduceDimensionality(table: DG.DataFrame, columns:
       'must have the same length');
   }
 
-  const tv = plotEmbeddings ? (uiOptions.tableView ?? grok.shell.tableView(table.name) ?? grok.shell.addTableView(table)) : null;
+  const tv = plotEmbeddings ? (uiOptions.tableView ?? findTableView(table) ?? grok.shell.addTableView(table)) : null;
 
   const doReduce = async () => {
     const pg = DG.TaskBarProgressIndicator.create(

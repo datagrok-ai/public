@@ -2,6 +2,40 @@
 
 ## v.next
 
+* core#3468: Groups: `groups.first()` loads the members and memberships again and `projects.first()` the children (`list()` does not); `groups.saveRelations` of a group read from a list keeps the members it was read without; membership changes made at the same time are all saved
+* core#3468: Files: `createDirectory` with a path makes that folder; `write`, `rename` and `move` of a source with a root (`_package.files`) stay inside it, and `move` no longer changes the list it is given; `readFilesAs...` read a folder with `#` or `%` in its name
+* core#3468: `fetchProxy` takes a `Headers` object and a method in lower case, and no longer changes the parameters it is given
+* core#3468: `admin.sendEmail` rejects when the server could not send the email; `readFilesAs...` reject with the message of the server
+* core#3468: `dapi.impersonationToken` also covers `readFilesAs...`, `admin.getMetrics` and `admin.sendEmail`; not the two `fetchProxy` methods, whose `Authorization` header is for the target
+* core#3468: `Entity.author` is null when there is no author; it used to be a `User` that failed on every read
+* core#3468: A source can be used again after `find` and `delete`; `log.where` and `log.activity.where` keep the filter, order and page size set before them
+* core#3468: `User.fromId` keeps the id; `spaces.count()` counts the spaces, and `rootSpaceExists` and `subspaceExists` find a name with spaces
+* core#3468: User settings: a save of `grok.userSettings` sends only the changed keys, so it no longer removes what another tab or user saved; `userDataStorage` takes any text as a name and a key
+* core#3454: Domains: Fixed `DomainFrameEditor` taking a cell that was changed, put back and changed again for clean, so it was not saved
+* core#3454: Domains: `DomainFrameEditor.discard()` restores a cell that was edited again without leaving it; it used to keep the typed value on screen
+* core#3454: Domains: `DomainFrameEditor.refresh()` keeps the current frame when an edit, a save, a newer `refresh()` or `detach()` came while the rows were loading; it used to replace the frame and drop the edit
+* core#3454: Domains: `DomainFrameEditor.isDirty` is up to date inside `onChanged`, and `DomainSession.onDirtyChanged` no longer misses the last change
+* core#3454: Domains: Fixed rows after the first 100 of a save missing their server values, an editor removed from a `DomainSession` during its save staying locked, an emptied cell staying changed after a paste, and datetime columns added in the session read as strings
+* core#3457: Database writes: `DbTable` and `buildMutation` updates and deletes throw when a `where` value is undefined, NaN, a function or an invalid date; the condition used to be dropped, so more rows were written
+* core#3457: Database writes: `insert` and `upsert` of row objects send fractions and large integers in full 64-bit precision, not rounded to 32 bits. Rows inserted earlier keep the rounded value
+* core#3457: Functions: `call.inputs.size` (and `values`, `entries`, `clear`, ...) gives the parameter of that name when the function has one; `get`, `set`, `has` and `keys` stay methods
+* core#3457: Functions: `functions.call(name, params, true)` shows the call in the task bar; `functions.find` gives null for a missing function instead of throwing; `call.started` and `call.finished` are null before the call starts or ends; `call.cancel()` returns a promise
+* core#3457: Sketcher: a sketcher closed while its implementation loads is released; after a SMILES or SMARTS is set, `getMolFile()` gives V2000 as documented, also when the molecule before it was V3000
+* core#3457: AI: An engine that fails to load no longer breaks the others
+* core#3457: Data: `DataFrame.fromObjects` takes the keys of all objects and leaves a missing value empty; it used the first object's keys and wrote the text "undefined"
+* core#3457: Data: A date column takes `0` as 1970-01-01, not as empty; `Column.init` takes null, a date in a datetime column and a bigint in a bigint column; `BitSet.init` may read the bitset it fills; `ValueMatcher` takes dayjs and bigint values
+* core#3405: Grid: Pasted cells in a grid with an attached editor (`Grid.attachEditor`) keep the values they replaced, so discarding the changes restores every pasted row; `IFrameEditor.commitEdit` gets the replaced value as an optional third argument
+* core#3406: Dialogs: Added the `awaitHandler` option of `Dialog.onOK`: the dialog waits for the promise of its handler, closes when it resolves and stays open when it is rejected
+* core#392: Viewers: The Filter property of a `DG.JsViewer` that calls `addRowSourceAndFormula()` is edited in the platform's formula editor, as in the built-in viewers; it used to be a plain text field
+* public#5136: Utils: `DG.Utils.download` revokes the object URL it creates a few seconds after the download starts; every downloaded blob used to stay in memory for the life of the page
+* public#5137: UI: `ui.tools.waitForElementInDom` no longer keeps the first element it was given alive for the life of the page, and resolves every element that enters the DOM in one mutation; `grok.events.onCustomEvent` subscriptions are removed from the event bus on unsubscribe
+* core#3220: UI: `ui.tools.scrollIntoViewIfNeeded` falls back to `scrollIntoView` in browsers without the non-standard `Element.scrollIntoViewIfNeeded` (Firefox); opening an entity URL in Browse failed there with "scrollIntoViewIfNeeded is not a function"
+
+* core#2984: Projects: `grok.dapi.projects.open(name)` prefers the project whose friendly name is exactly `name`, never one that only wraps a connection or another entity; it used to take the first free-text match and could fail with "Can't open project ..."
+* core#3120: Viewers: A `DG.JsViewer` moved to another table no longer renders with the previous table's `filter`; `onTableAttached()` now sees the new table's rows
+* core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
+* core#2407: Data: `DG.Detector.sampleCategories` reads only the categories it checks, not the whole `column.categories`; it returns false when every sampled value is shorter than `minStringLength`, as it did when every value of the column was
+* Object handlers: Fixed a command registered with `registerParamFunc` on a `DG.DomainObjectHandler` breaking the context menu of every object with "Null check operator used on a null value"; the handler's `isApplicable` was called without `this`
 * core#2621: Dates: An invalid dayjs (such as `dayjs(null)`) passed to the platform, for example as `ui.input.date` value, becomes null; it used to make a broken date that crashed the date input's calendar with "Invalid argument: NaN"
 * core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
 * core#2796: ML: `ml.cluster` leaves rows with a missing value in any feature out of clustering and gives them an empty cluster; they used to be clustered as zeros

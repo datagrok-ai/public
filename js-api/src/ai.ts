@@ -185,13 +185,16 @@ export const AI = {
     /** All engines: registered ones first, then those provided by package functions with the `aiEngine` role. */
     async engines(): Promise<AIEngine[]> {
         const funcs = Func.find({meta: {role: FUNC_TYPES.AI_ENGINE}});
-        const discovered: AIEngine[] = await Promise.all(funcs.map((f) => f.apply()));
-        return [..._registered.values(), ...discovered.filter((e) => !_registered.has(e.id))];
+        const discovered: (AIEngine | null)[] = await Promise.all(funcs.map((f) => f.apply().catch((e: any) => {
+            console.error(`AI engine '${f.nqName}' failed to load:`, e);
+            return null;
+        })));
+        return [..._registered.values(), ...discovered.filter((e): e is AIEngine => e != null && !_registered.has(e.id))];
     },
 
     /** The engine with [id], or null. */
     async getEngine(id: string): Promise<AIEngine | null> {
-        return (await AI.engines()).find((e) => e.id === id) ?? null;
+        return _registered.get(id) ?? (await AI.engines()).find((e) => e.id === id) ?? null;
     },
 
     /** Opens a chat on the engine named in `options.engine`, or on the first available one. */

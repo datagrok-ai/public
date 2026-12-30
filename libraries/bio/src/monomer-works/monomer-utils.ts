@@ -12,7 +12,6 @@ import {
 } from '../utils/const';
 import {ISeqSplitted} from '../utils/macromolecule/types';
 import {splitAlignedSequences} from '../utils/splitter';
-import {GAP_SYMBOL} from '../utils/macromolecule/consts';
 import {ISeqHelper} from '../utils/seq-helper';
 import {getMonomerLibHelper} from '../types/monomer-library';
 
@@ -78,16 +77,26 @@ export async function sequenceChemSimilarity(
   // const smilesCols: DG.Column<string>[] = new Array(monomerCols.length);
   const rowCount = positionColumns[0].length;
   const totalSimilarity = new Float32Array(rowCount);
+  /** Per row: the positions compared. A position both sequences are empty at is no monomer pair, so it counts
+   * neither in the sum nor in the length; a gap against a monomer still counts, with similarity 0. */
+  const comparedCount = new Int32Array(rowCount);
+  const gapOriginal = referenceSequence.gapOriginal;
+  // The reference's monomers past the row's positions: each is a difference of its own
+  let refTail = 0;
+  for (let position = positionColumns.length; position < referenceSequence.length; ++position)
+    if (!referenceSequence.isGap(position)) ++refTail;
 
   // Calculate base similarity
   for (let position = 0; position < Math.min(positionColumns.length, referenceSequence.length); ++position) {
     const referenceMonomerCanonical = referenceSequence.getCanonical(position);
     const referenceMol = monomerLib.getMonomer('PEPTIDE', referenceMonomerCanonical)?.smiles ?? '';
+    const referenceGap = referenceSequence.isGap(position);
 
     const monomerCol = positionColumns[position];
     const monomerColData = monomerCol.getRawData() as Uint32Array;
     const monomerColCategories = monomerCol.categories;
     const emptyCategoryIdx = monomerColCategories.indexOf('');
+    const gapCategoryIdx = gapOriginal === '' ? -1 : monomerColCategories.indexOf(gapOriginal);
     if (typeof referenceMonomerCanonical === 'undefined')
       continue;
 
@@ -95,21 +104,26 @@ export async function sequenceChemSimilarity(
     const molCol = DG.Column.fromStrings('smiles',
       monomerColCategories.map((cat) => monomerLib.getMonomer('PEPTIDE', cat)?.smiles ?? ''));
     const _df = DG.DataFrame.fromColumns([molCol]); // getSimilarities expects that column is in dataframe
-    const similarityCol: DG.Column<number> | null = (await grok.chem.getSimilarities(molCol, referenceMol))!;
+    const similarityCol: DG.Column<number> | null = referenceGap ? null :
+      (await grok.chem.getSimilarities(molCol, referenceMol))!;
     const similarityColData: Float32Array | null = similarityCol ? (similarityCol.getRawData() as Float32Array) : null;
 
     for (let rowIdx = 0; rowIdx < rowCount; ++rowIdx) {
       const monomerCategoryIdx = monomerColData[rowIdx];
-      if (referenceMonomerCanonical !== GAP_SYMBOL && monomerCategoryIdx !== emptyCategoryIdx)
+      const monomerGap = monomerCategoryIdx === emptyCategoryIdx || monomerCategoryIdx === gapCategoryIdx;
+      if (monomerGap && referenceGap)
+        continue;
+      ++comparedCount[rowIdx];
+      if (!monomerGap && !referenceGap)
         totalSimilarity[rowIdx] += similarityColData![monomerCategoryIdx];
-      else if (referenceMonomerCanonical === GAP_SYMBOL && monomerCategoryIdx === emptyCategoryIdx)
-        totalSimilarity[rowIdx] += 1;
       // Do not increase similarity on mismatch score/penalty equals 0;
     }
   }
 
-  for (let similarityIndex = 0; similarityIndex < totalSimilarity.length; ++similarityIndex)
-    totalSimilarity[similarityIndex] /= referenceSequence.length;
+  for (let similarityIndex = 0; similarityIndex < totalSimilarity.length; ++similarityIndex) {
+    const compared = comparedCount[similarityIndex] + refTail;
+    totalSimilarity[similarityIndex] = compared > 0 ? totalSimilarity[similarityIndex] / compared : 0;
+  }
 
   const similarityCol = DG.Column.fromFloat32Array('Similarity', totalSimilarity);
   return similarityCol;

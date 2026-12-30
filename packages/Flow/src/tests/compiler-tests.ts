@@ -151,6 +151,25 @@ category('Flow: script emitter', () => {
     }
   });
 
+  test('a flow with an unconnected output runs and returns the connected one', async () => {
+    const e = makeEditor();
+    try {
+      const c = await addNode(e.flow, 'Constants/String');
+      c.properties['value'] = 'hello';
+      const out = await addNode(e.flow, 'Outputs/Value Output');
+      out.properties['paramName'] = 'greeting';
+      await e.flow.addConnectionByKeys(c.id, 'value', out.id, 'value');
+      const loose = await addNode(e.flow, 'Outputs/Value Output', 0, 200);
+      loose.properties['paramName'] = 'result';
+
+      const call = DG.Script.create(emitScript(e.flow, SETTINGS)).prepare({});
+      await call.call();
+      expect(call.outputs['greeting'], 'hello');
+    } finally {
+      destroyEditor(e);
+    }
+  });
+
   test('instrumented mode wraps steps with run events', async () => {
     const e = makeEditor();
     try {

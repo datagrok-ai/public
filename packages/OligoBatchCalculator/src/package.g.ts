@@ -41,8 +41,9 @@ export function molecularWeight(sequence: string, additionalWeightsObj?: any) : 
 }
 
 //name: Oligo Batch Calculator
+//output: view result
 //meta.browsePath: Peptides | Oligo Toolkit
 //meta.role: app
-export async function OligoBatchCalculatorApp() : Promise<void> {
-  await PackageFunctions.OligoBatchCalculatorApp();
+export async function OligoBatchCalculatorApp() : Promise<any> {
+  return await PackageFunctions.OligoBatchCalculatorApp();
 }

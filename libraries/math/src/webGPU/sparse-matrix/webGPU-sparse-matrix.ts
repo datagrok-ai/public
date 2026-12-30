@@ -210,7 +210,7 @@ export async function multiColWebGPUSparseMatrix(
     }
 
     // this will generate the distance script for each distance metric and then combine them into one
-    ${getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), maxDistance, aggregationFunction)}
+    ${getCombinedDistanceScript(distanceMetrics, processInfo.map((info) => info.maxEntryLen), maxDistance, aggregationFunction, options)}
 
 
     `});
@@ -493,7 +493,7 @@ export async function multiColWebGPUSparseMatrix(
 }
 
 
-function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLens: number[], maxDistance: number, aggregation: WEBGSLAGGREGATION) {
+function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLens: number[], maxDistance: number, aggregation: WEBGSLAGGREGATION, options: {[key: string]: any}[]) {
   const distanceWgsls = distanceMetrics.map((metric, i) => {
     return `
         fn distanceScript${i}(aIndex: u32, bIndex: u32) -> f32 {
@@ -501,7 +501,7 @@ function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLe
           let a = &computeInfo.data${i}[aIndex];
           let b = &computeInfo.data${i}[bIndex];
           let maxDistance: f32 = ${maxDistance};
-          ${webGPUFunctions[metric](maxEntryLens[i], i)}
+          ${webGPUFunctions[metric](maxEntryLens[i], i, options[i])}
         }
       `;
   });

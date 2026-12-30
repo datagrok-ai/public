@@ -179,18 +179,17 @@ export class BitSet {
    * @param notify - whether BitSet's `changed` event should be fired
    * @returns this */
   init(f: IndexPredicate, notify: boolean = true): BitSet {
-    let buf = api.grok_BitSet_Get_Buffer(this.dart);
-    let length = this.length;
-
-    for (let i = 0; i < length; i++)
-      buf[i] = 0;
+    const buf = api.grok_BitSet_Get_Buffer(this.dart);
+    const length = this.length;
+    const bits = new Uint32Array(buf.length);   // f may read this bitset, or throw
 
     for (let i = 0; i < length; i++) {
       let idx = (i / 0x20) | 0;
       if (f(i))
-        buf[idx] |= 1 << (i & 0x1f);
+        bits[idx] |= 1 << (i & 0x1f);
     }
 
+    buf.set(bits);
     api.grok_BitSet_SetBuffer(this.dart, buf, notify);
     return this;
   }

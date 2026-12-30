@@ -1,7 +1,7 @@
 @journey @viewers @realizes:viewers.trellis-plot
 Feature: Trellis plot paging, scrolling and the keyboard
   Moving around a grid larger than the viewer: the window of up to seven categories, the scroll strip and its handle,
-  the painted (+) / (-) glyphs, the wheel, Reset View and the 250-cell limit; the arrow keys walking, announcing,
+  the painted (+) / (-) glyphs, the wheel, Reset View and the cells painted past 250; the arrow keys walking, announcing,
   stopping at the ends, carrying On Click, passing the window edge, skipping packed categories and staying on tiles.
   One journey on demog-1000 with scatter plots inside; every scenario sets the split it needs and puts it back.
 
@@ -75,7 +75,7 @@ Feature: Trellis plot paging, scrolling and the keyboard
       | Pack Categories | true |
     Then no errors should have been logged
 
-  Scenario: The handle pans, the wheel pages X over its slider and Y over the cells, Reset View brings the default window back, and more than 250 cells are refused
+  Scenario: The handle pans, the wheel pages X over its slider and Y over the cells, Reset View brings the default window back, and more than 250 cells are painted instead of inner viewers
     When user sets properties of trellis plot viewer:
       | X Column Names | SEX, DIS_POP  |
       | Y Column Names | DIS_POP, RACE |
@@ -96,13 +96,15 @@ Feature: Trellis plot paging, scrolling and the keyboard
     And user double-clicks on the "x scroll handle" area of trellis plot viewer
     Then the cells of trellis plot viewer should be 12 wide and 5 tall
     When user double-clicks on the "y scroll handle" area of trellis plot viewer
-    Then the "error" reading of trellis plot viewer should include the text "Too many categories"
-    And the "error" reading of trellis plot viewer should include the text "requested: 288"
+    Then the "cells" reading of trellis plot viewer should be 288
+    And the "cells painted" reading of trellis plot viewer should be "true"
+    And the "error" reading of trellis plot viewer should be ""
     When user sets properties of trellis plot viewer:
       | X Column Names  | SEX  |
       | Y Column Names  | RACE |
       | Pack Categories | true |
-    Then the "error" reading of trellis plot viewer should be ""
+    Then the "cells painted" reading of trellis plot viewer should be "false"
+    And the "error" reading of trellis plot viewer should be ""
     And no errors should have been logged
 
   Scenario: The arrows walk the current cell around a square, announce every move, stop at the ends, ignore Shift, and carry the filter or the selection

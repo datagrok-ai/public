@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as readline from 'node:readline';
 import type {AgentCommand, AgentProcessEvent} from '../types';
-import {AGENT_DIR, AGENT_PYTHON, HERMES_HOMES, PLUGIN_DIR} from '../constants';
+import {AGENT_DIR, AGENT_PYTHON, HEADER_CREDENTIAL, HERMES_HOMES, PLUGIN_DIR} from '../constants';
 import type {ProviderCredentials} from '../credentials';
 import {IDLE, killTree, raceIdle, startOrphanReaper} from '../watchdog';
 
@@ -25,8 +25,11 @@ const STDERR_TAIL_LINES = 40;
 // Unexpected exits in a row after which a session's store is dropped: the chat then recovers from the transcript.
 const MAX_CRASHES = 2;
 
-// Agent output reaches the log and the browser: it loses the agent's own key and anything shaped like one.
-const redact = (text: string, key?: string) => (key ? text.split(key).join('<redacted>') : text)
+// Agent output reaches the log and the browser: it loses the agent's own key, its header values, and anything shaped
+// like a key.
+const redact = (text: string, credentials: ProviderCredentials) => Object.entries(credentials.values)
+  .filter(([k, v]) => k === 'apiKey' || (k.startsWith(HEADER_CREDENTIAL) && v.length >= 4))
+  .reduce((t, [, v]) => t.split(v).join('<redacted>'), text)
   .replace(/\bsk-[\w.…-]+/g, 'sk-<redacted>');
 
 export interface AgentProcess {
@@ -117,7 +120,7 @@ async function spawnProcess(credentials: ProviderCredentials, reload?: ParkedSes
   readline.createInterface({input: proc.stderr}).on('line', (raw) => {
     if (!raw)
       return;
-    const line = redact(raw, credentials.values.apiKey);
+    const line = redact(raw, credentials);
     p.stderrTail.push(line);
     if (p.stderrTail.length > STDERR_TAIL_LINES)
       p.stderrTail.shift();
@@ -143,7 +146,7 @@ async function spawnProcess(credentials: ProviderCredentials, reload?: ParkedSes
       return console.warn(`agent[${tag}]: a stdout line is not an event`);
     }
     if (ev.type === 'error' || ev.type === 'fatal')
-      ev.message = redact(ev.message, credentials.values.apiKey);
+      ev.message = redact(ev.message, credentials);
     if (ev.type === 'ready')
       started();
     else if (ev.type === 'fatal')

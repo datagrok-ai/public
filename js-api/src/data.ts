@@ -1,7 +1,7 @@
 import {Column, DataFrame} from "./dataframe";
 import {toJs} from "./wrappers";
 import {FuncCall, Functions} from "./functions";
-import {CsvImportOptions, DemoDatasetName, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
+import {CsvImportOptions, DemoDatasetName, FLOAT_NULL, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
 import {ColumnInfo, DataConnection, DdlBuilder, TableInfo, TableQueryBuilder, TableMutationBuilder, MutationResult, Property} from "./entities";
 import {IDartApi} from "./api/grok_api.g";
 import { Grid } from "./grid";
@@ -183,17 +183,17 @@ export class DbTable {
 
   /** Updates the columns in `spec.set` on the rows matching `spec.where`. `where` is equality
    * by value (string values may use string patterns, e.g. `contains foo`); numeric/date range
-   * grammar is phase B. */
+   * grammar is phase B. An undefined or NaN value in `where` throws. */
   async update(spec: {set: Record<string, any>, where: Record<string, any>}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Update(this.connectionId, this.tableName,
-      JSON.stringify(spec.set ?? {}), JSON.stringify(spec.where ?? {})));
+      JSON.stringify(spec.set ?? {}), TableMutationBuilder.whereToJson(spec.where ?? {})));
   }
 
   /** Deletes the rows matching `spec.where` (same `where` semantics as {@link update}).
    * An empty `where` requires `allowFullTable: true`. */
   async delete(spec: {where: Record<string, any>, allowFullTable?: boolean}): Promise<MutationResult> {
     return JSON.parse(await api.grok_DbTable_Delete(this.connectionId, this.tableName,
-      JSON.stringify(spec.where ?? {}), spec.allowFullTable ?? false));
+      TableMutationBuilder.whereToJson(spec.where ?? {}), spec.allowFullTable ?? false));
   }
 
   /** Creates the table from the DataFrame's own schema and bulk-loads [df] into it, in
@@ -283,9 +283,10 @@ export class DbTable {
           `(bool, number, Date/dayjs, or string). Pass a DataFrame with typed columns to control the mapping.`);
       const type = hasBool ? TYPE.BOOL
         : hasDate ? TYPE.DATE_TIME
-        : hasNumber ? (widen ? TYPE.FLOAT : TYPE.INT)
+        : hasNumber ? TYPE.INT
         : TYPE.STRING;
-      cols.push(Column.fromList(type as any, name, values));
+      cols.push(widen ? Column.fromFloat64Array(name, Float64Array.from(values, (v) => v ?? FLOAT_NULL)) :
+        Column.fromList(type as any, name, values));
     }
     return DataFrame.fromColumns(cols);
   }
@@ -480,36 +481,38 @@ export class Data {
 
 export class Detector {
   /**
-   * Calls [check] function against a random subset of the column values, returns true
+   * Calls [check] function against evenly spaced categories of the column, returns true
    * if all checks return true. Useful for the efficient auto-detection of the column semantic type.
+   *
+   * Reads only the categories it checks. In a detector, prefer it to `column.categories`, `column.toList()` and
+   * `column.values()`, which create every string of the column.
    *
    * @param min - minimum number of categories. Returns false if less than that.
    * @param max - number of checks to make
    * @param ratio - [0-1] range: minimum allowed number of the success/total checks.
-   * @param minStringLength - values shorter than that are not considered checks */
+   * @param minStringLength - values shorter than that are not considered checks; false if there are no others */
   static sampleCategories(column: Column, check: StringPredicate, min: number = 5, max: number = 10, ratio: number = 1, minStringLength: number = 1): boolean {
     if (column.type !== TYPE.STRING)
       return false;
 
-    let categories = column.categories;
-    if (categories.length < min)
+    const count: number = api.grok_Column_Get_CategoriesLength?.(column.dart) ?? column.categories.length;
+    if (count < min)
       return false;
 
-    if (!categories.some(cat => cat.length >= minStringLength))
-      return false;
-
-    let checksCount = Math.min(max, categories.length);
+    let checksCount = Math.min(max, count);
     let maxFailed = checksCount * (1 - ratio);
     let failed = 0;
+    let skipped = 0;
 
     for (let i = 0; i < checksCount; i++) {
-      let categoryIndex = Math.floor(categories.length * i / checksCount);
-      let s = categories[categoryIndex];
-      if (s.length >= minStringLength && !check(s) && ++failed > maxFailed)
+      let s = column.getCategory(Math.floor(count * i / checksCount));
+      if (s.length < minStringLength)
+        skipped++;
+      else if (!check(s) && ++failed > maxFailed)
         return false;
     }
 
-    return true;
+    return skipped < checksCount;
   }
 }
 

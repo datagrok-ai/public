@@ -14,7 +14,8 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
 
   A row's pattern is typed into its "Pattern N" input: a pattern that matches more cells takes them over, a
   single value colours the cells equal to it (public#1967), and a pattern that cannot be read is marked
-  invalid with an "Invalid pattern" tooltip.
+  invalid with an "Invalid pattern" message under it. A rule can also be a formula over other columns, on a text
+  column too, and the first rule that matches a cell gives its colour.
 
   Background:
     Given user is logged in
@@ -60,7 +61,7 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
     And user picks "Color Coding > Edit..." from the context menu of the "header AGE" area of grid
     Then "Color-coding: AGE" dialog should be visible
     When user remembers the "color of cell 3 of AGE" reading of grid
-    And user clicks on last Remove row button in "Color-coding: AGE" dialog
+    And user clicks on last Remove button in "Color-coding: AGE" dialog
     Then the "color of cell 3 of AGE" reading of grid should not be as remembered
     When user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then "Color-coding: AGE" dialog should be hidden
@@ -81,9 +82,7 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
     Then the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should be the same
     When user enters "abc" into "Pattern 1" text input in "Color-coding: AGE" dialog
     Then "Pattern 1" text input in "Color-coding: AGE" dialog should be invalid
-    When user clicks on "Pattern 2" text input in "Color-coding: AGE" dialog
-    And user hovers over "Pattern 1" text input in "Color-coding: AGE" dialog
-    Then tooltip should contain text "Invalid pattern"
+    And "Color-coding: AGE" dialog should contain text "Invalid pattern"
     When user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then "Color-coding: AGE" dialog should be hidden
     When user picks "Color Coding > Off" from the context menu of the "header AGE" area of grid
@@ -101,6 +100,58 @@ Feature: The color coding editor of conditional and categorical columns: bins, r
     And the "color of cell 1 of AGE" and "color of cell 2 of AGE" readings of grid should be the same
     When user enters "30" into "Pattern 1" text input in "Color-coding: AGE" dialog
     Then the "color of cell 1 of AGE" and "color of cell 2 of AGE" readings of grid should differ
+    When user clicks on CLOSE button in "Color-coding: AGE" dialog
+    Then "Color-coding: AGE" dialog should be hidden
+    When user picks "Color Coding > Off" from the context menu of the "header AGE" area of grid
+    Then "AGE" column should have no color coding
+    And no errors should have been logged
+
+  Scenario: A formula completed in a rule of a text column colours its cells by another column, and "..." edits it
+    When user picks "Color Coding > Conditional" from the context menu of the "header SEX" area of grid
+    Then "SEX" column should be color-coded conditionally
+    When user picks "Color Coding > Edit..." from the context menu of the "header SEX" area of grid
+    Then "Color-coding: SEX" dialog should be visible
+    When user clicks on last Remove button in "Color-coding: SEX" dialog
+    Then "Pattern 2" text input in "Color-coding: SEX" dialog should be hidden
+    When user types "${AG" into "Pattern 1" text input in "Color-coding: SEX" dialog
+    Then completion list should be visible
+    When user accepts the highlighted completion with Enter
+    Then "Pattern 1" text input in "Color-coding: SEX" dialog should hold the code "${AGE}"
+    And "Color-coding: SEX" dialog should be visible
+    When user types " > 50" at the caret
+    Then "Pattern 1" text input in "Color-coding: SEX" dialog should hold the code "${AGE} > 50"
+    And the "color of cell 1 of SEX" and "color of cell 3 of SEX" readings of grid should differ
+    And the "color of cell 1 of SEX" and "color of cell 4 of SEX" readings of grid should be the same
+    When user clicks on "Edit as a formula" button in "Color-coding: SEX" dialog
+    Then "Edit Formula" dialog should be visible
+    When user replaces the code of code editor in "Edit Formula" dialog with "${AGE} > 40"
+    And user clicks on OK button in "Edit Formula" dialog
+    Then the "Edit Formula" dialog should close
+    And "Pattern 1" text input in "Color-coding: SEX" dialog should hold the code "${AGE} > 40"
+    And the "color of cell 3 of SEX" and "color of cell 4 of SEX" readings of grid should be the same
+    And the "color of cell 1 of SEX" and "color of cell 4 of SEX" readings of grid should differ
+    When user clicks on CLOSE button in "Color-coding: SEX" dialog
+    Then "Color-coding: SEX" dialog should be hidden
+    When user picks "Color Coding > Off" from the context menu of the "header SEX" area of grid
+    Then "SEX" column should have no color coding
+    And no errors should have been logged
+
+  Scenario: The first matching rule wins, and a rule moved up takes over the cells it matches
+    When user picks "Color Coding > Conditional" from the context menu of the "header AGE" area of grid
+    And user picks "Color Coding > Edit..." from the context menu of the "header AGE" area of grid
+    Then "Color-coding: AGE" dialog should be visible
+    When user clicks on "Bin..." link in "Color-coding: AGE" dialog
+    And user enters "2" into "Number of bins" input in "Edit" dialog
+    And user clicks on OK button in "Edit" dialog
+    Then "Edit" dialog should be hidden
+    When user enters ">20" into "Pattern 1" text input in "Color-coding: AGE" dialog
+    And user enters ">50" into "Pattern 2" text input in "Color-coding: AGE" dialog
+    Then the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should be the same
+    When user remembers the "color of cell 1 of AGE" reading of grid
+    And user presses Alt+ArrowUp in "Pattern 2" text input in "Color-coding: AGE" dialog
+    Then "Pattern 1" text input in "Color-coding: AGE" dialog should hold the code ">50"
+    And the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should differ
+    And the "color of cell 1 of AGE" reading of grid should be as remembered
     When user clicks on CLOSE button in "Color-coding: AGE" dialog
     Then "Color-coding: AGE" dialog should be hidden
     When user picks "Color Coding > Off" from the context menu of the "header AGE" area of grid

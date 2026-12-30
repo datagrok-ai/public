@@ -2741,6 +2741,7 @@ export function mountMappingPane(
       doseCol: doseColInput.value, bodyWeightCol: bodyWeightColInput.value,
       blqFlagCol: blqFlagColInput.value, lloqCol: lloqColInput.value,
       routeCol,
+      infusionDurationCol: infusionDurationColInput.value,
       nominalTimeCol: sparseNominalCol, animalIdCol: sparseAnimalCol,
       samplingTypeCol: sparseTypeCol,
     });
@@ -8762,13 +8763,34 @@ function appendCollapsibleSection(
   return () => updateWgts(expanded);
 }
 
-function buildContract(picked: {
+/**
+ * Exported ONLY so `contract-builder-parity-tests.ts` can assert that every role this
+ * builder's own `picked` surface can supply actually reaches the contract. The app calls
+ * it from this module; nothing else should import it (TEST-GAP-CONTRACT-BUILDER-DRIFT).
+ */
+export function buildContract(picked: {
   subject: DG.Column | null; time: DG.Column | null; conc: DG.Column | null;
   doseCol: DG.Column | null; bodyWeightCol: DG.Column | null;
   blqFlagCol: DG.Column | null; lloqCol: DG.Column | null;
   /** Encoded int32 RouteCode column (per-row-route Option A). When present the
    *  contract gains `observations.route`; the extractor reads it per profile. */
   routeCol?: DG.Column | null;
+  /** Per-row infusion duration (BUG-INFUSION-COLUMN-IGNORED). When present the
+   *  contract gains `observations.infusionDuration` and the extractor reads this
+   *  profile's value instead of the dialog scalar — mirroring `route` above and
+   *  the pipeline's own builder (`contractFor`), which always put it on the
+   *  contract. Omitting it computed an infusion with NO duration, so MRT and Vss
+   *  silently lost the −T_inf/2 correction while AUC and CL looked right.
+   *  `refreshInfusionVisibility` nulls the picker in `Value` mode, so a non-null
+   *  column here means the analyst chose `Column` — but ONLY within the
+   *  route-relevant branch: when the route makes infusion irrelevant (a scalar
+   *  route other than IV-infusion) the picker is hidden WITHOUT being cleared, so
+   *  a column replayed from a recipe can still reach the contract. That is
+   *  harmless by the engine's own contract — a duration is consumed only by the
+   *  infusion route, and a duration supplied on another route is reported by
+   *  `infusionDurationNotUsedMessage` (route-normalize.ts) rather than applied —
+   *  and `contractFor` passes the column on the same terms. */
+  infusionDurationCol?: DG.Column | null;
   /** Sparse-design roles (UC-04, AD-11). All optional; populated only when the
    *  Sparse-design toggle is on. The dense pipeline ignores them; their presence
    *  on the contract is what mounts `validateSparseDesign` (the AD-2 pre-compute
@@ -8798,6 +8820,12 @@ function buildContract(picked: {
         {}),
       ...(picked.bodyWeightCol !== null ?
         {bodyWeight: {name: picked.bodyWeightCol.name, required: false, rawType: 'float64' as const}} :
+        {}),
+      // No `units`: read in the source TIME unit, which `scaleProfileInputs` rescales with the
+      // time factor (the same contract the pipeline states at `pipeline-compute.ts:412`).
+      ...(picked.infusionDurationCol != null ?
+        {infusionDuration: {name: picked.infusionDurationCol.name, required: false,
+          rawType: 'float64' as const}} :
         {}),
       ...(picked.blqFlagCol !== null ?
         {blqFlag: {name: picked.blqFlagCol.name, required: false, rawType: 'uint8' as const}} :

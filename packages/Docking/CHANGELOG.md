@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2675: AutoDock results grid no longer throws on every repaint after the pose or energy column is removed or renamed
 * Docker: autodock moved from Ubuntu 20.04 and Python 2.7 MGLTools to Wolfi with Python 3.13 and the Python 3 port of AutoDockTools, keeping only what runs at runtime (zero CVEs)
 
 ## 1.4.0 (2026-11-27)

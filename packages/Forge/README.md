@@ -1101,8 +1101,8 @@ tooltip. A column predicted by a model of the earlier predictive modeling tool s
 Every saved model belongs to its author, who can see, apply, edit, delete and share it; nobody else sees it until it
 is shared. The author shares a model with **Share...** in its **Sharing** pane, and the pane lists the new groups as
 soon as the share is done. `Forge:shareModel` opens the same dialog from a script (see "From scripts and Datagrok
-AI"). A user a model is shared with sees it in the catalog and applies it, and the application is recorded with the
-model. Every user trains, saves and deletes models of their own the same way.
+AI"). A user a model is shared with sees it in the catalog and applies it; the application is recorded if they can
+edit the model. Every user trains, saves and deletes models of their own the same way.
 
 Training runs are not shared with their model: each user sees only their own. On a Datagrok 1.28.0 server an
 administrator, too, sees only the models shared with them, not every user's (a platform issue).

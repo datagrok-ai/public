@@ -17,6 +17,7 @@ import {biologicsIndex} from './db/indexes/biologics-index';
 import {chemblIndex} from './db/indexes/chembl-index';
 import {runBenchmark as runBenchmarkImpl, compareBenchmarks as compareBenchmarksImpl} from './ai/benchmark/benchmark';
 import {holdChatTurnTask} from './claude/queue-task';
+import {platformSanitizesMarkdown} from './utils';
 export * from './package.g';
 
 export class ChatGPTPackage extends DG.Package {
@@ -31,6 +32,7 @@ export class PackageFunctions {
     // Headless Node celery worker: skip all browser UI wiring
     if ((globalThis as any).process?.versions?.node)
       return;
+    platformSanitizesMarkdown(); // loads the fallback markdown parser before the first reply, where one is needed
     await UsageLimiter.getInstance().init();
     const aiAvailable = await ClaudeRuntimeClient.getInstance().discover();
     setupSearchUI();

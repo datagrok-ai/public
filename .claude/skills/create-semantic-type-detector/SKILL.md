@@ -97,7 +97,7 @@ detectMyFormat(col) {
 
 - **Keep detectors lightweight.** They run every time a table is opened. Use simple checks: `col.type`, `col.name`, regex on column name.
 - **Use column statistics** when needed: `col.min`, `col.max`, `col.stats.missingValueCount`, etc.
-- **Use `DG.Detector.sampleCategories()`** for string columns with many unique values -- it checks a random subset instead of all values.
+- **Use `DG.Detector.sampleCategories()`** for string columns with many unique values -- it checks up to `max` evenly spaced categories. Avoid `col.categories`, `col.toList()` and `col.values()`: they create every string of the column, on every table open.
 - **Handle empty values.** Never match empty strings or nulls. They should not trigger a semantic type assignment.
 - **A column can have only one semantic type.** If multiple detectors match, the result depends on execution order.
 - **Set units if applicable:** `col.meta.units = 'pdb';` for subtypes within the same semantic type.

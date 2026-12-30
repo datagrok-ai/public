@@ -3,7 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import {map, NORMALIZED, ADDITIONAL_MODS_COL_NAMES, BASE_MODIFICATIONS, USER_GROUP_NAME} from './constants';
 
 export async function isCurrentUserAppAdmin() {
-  const userGroup = await grok.dapi.groups.filter(USER_GROUP_NAME).first();
+  const userGroup = await grok.dapi.groups.include('members').filter(USER_GROUP_NAME).first();
   if (userGroup == undefined)
     return false;
   const membersLogins = userGroup.members.map((e) => e.name.toLowerCase());

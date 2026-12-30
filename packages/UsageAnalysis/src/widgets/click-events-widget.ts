@@ -203,8 +203,7 @@ export class ClickEventsWidget extends DG.Widget {
     };
 
     const toUserId = (u: DG.User | DG.Group): string => {
-      const groupUser = (u as DG.Group).user as unknown as DG.User | null;
-      return groupUser != null ? groupUser.id : u.id;
+      return u instanceof DG.Group && u.personal ? u.user.id : u.id;
     };
 
     const updateValues = async () => {

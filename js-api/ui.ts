@@ -1395,14 +1395,7 @@ export class tools {
 
   /** Waits until the specified element is in the DOM. */
   static waitForElementInDom(element: HTMLElement): Promise<HTMLElement> {
-    tools.mutationObserver ??=  new MutationObserver((_) => {
-      tools.mutationObserverElements.forEach((item, index) => {
-        if (document.contains(item.element)) {
-          item.resolveF(item.element);
-          tools.mutationObserverElements.splice(index, 1);
-        }
-      })
-    });
+    tools.mutationObserver ??= tools.createMutationObserver();
     tools.mutationObserver.observe(document.body, {
       childList: true,
       subtree: true,
@@ -1412,6 +1405,19 @@ export class tools {
       if (document.contains(element))
         return resolve(element);
       tools.mutationObserverElements.push({element: element, resolveF: resolve, timestamp: Date.now()});
+    });
+  }
+
+  /** Created outside {@link waitForElementInDom}: a callback created there would share its scope and keep
+   * the first element it was given alive for the life of the page. */
+  private static createMutationObserver(): MutationObserver {
+    return new MutationObserver((_) => {
+      const waiting = tools.mutationObserverElements;
+      tools.mutationObserverElements = waiting.filter((item) => !document.contains(item.element));
+      for (const item of waiting) {
+        if (document.contains(item.element))
+          item.resolveF(item.element);
+      }
     });
   }
 
@@ -1618,8 +1624,12 @@ export class tools {
   }
 
   static scrollIntoViewIfNeeded(e: HTMLElement) {
-    // @ts-ignore
-    e.scrollIntoViewIfNeeded(false);
+    // scrollIntoViewIfNeeded is non-standard (missing in Firefox)
+    const el = e as HTMLElement & {scrollIntoViewIfNeeded?: (centerIfNeeded?: boolean) => void};
+    if (typeof el.scrollIntoViewIfNeeded === 'function')
+      el.scrollIntoViewIfNeeded(false);
+    else
+      e.scrollIntoView({block: 'nearest', inline: 'nearest'});
   }
 }
 
@@ -1870,7 +1880,7 @@ export class ObjectHandler<T = any> {
    * @param name - function name
    * @param run - a function that takes exactly one parameter */
   registerParamFunc(name: string, run: (param: any) => any): void {
-    new Functions().registerParamFunc(name, this.type, run, this.isApplicable);
+    new Functions().registerParamFunc(name, this.type, run, (x) => this.isApplicable(x));
   }
 }
 

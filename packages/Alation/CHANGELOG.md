@@ -1,5 +1,10 @@
 # Alation changelog
 
+## v.next
+
+* core#3468: A connection without an author no longer breaks opening a data source
+* core#3134: Fixed the Alation app failing silently when package credentials are not set; it now shows an error
+
 ## 1.4.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates

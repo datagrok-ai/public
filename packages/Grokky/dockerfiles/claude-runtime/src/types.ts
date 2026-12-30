@@ -28,6 +28,7 @@ export interface UserMessage {
   outputSchema?: object;
   systemPromptMode?: PromptMode;
   clientTools?: ClientToolDef[];
+  restrictExternalAccess?: boolean;
   /** Per-turn gate switches, for A/B experiments (benchmark arms, dev harness). Both default
    * true; the gates are quality mechanisms, not security boundaries, so a client may turn its
    * own off. */
@@ -102,6 +103,7 @@ export interface AgentTurnRequest {
   outputSchema?: object;
   clientTools?: ClientToolDef[];
   mode: PromptMode;
+  restricted: boolean;
   /** The Datagrok MCP server, reached with the user's key in these headers. */
   datagrokMcp?: {url: string; headers: Record<string, string>};
   limits: {maxTurns: number; maxBudgetUsd: number};

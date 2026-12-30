@@ -93,7 +93,7 @@ export class Column<T = any, TInit = T> {
    * @param list - list of values */
   static fromList(type: ColumnType, name: string, list: any[]): Column {
     const values = type === TYPE.DATE_TIME ? list.map((v: any) => v?.valueOf())
-      : type === TYPE.BIG_INT ? list.map((v: any) => typeof v === 'bigint' ? api.grok_BigIntJs_To_BigInt(v.toString()) : v)
+      : type === TYPE.BIG_INT ? list.map(BigIntColumn.toDartValue)
       : list;
     return toJs(api.grok_Column_FromList(type, name, values));
   }
@@ -104,7 +104,7 @@ export class Column<T = any, TInit = T> {
    * @param name - column name
    * @param categories - distinct values
    * @param indexes - index into `categories` per row; a negative index is an empty cell */
-  static fromIndexes(name: string, categories: string[], indexes: Int32Array): Column {
+  static fromIndexes(name: string, categories: string[], indexes: Int32Array): StringColumn {
     return toJs(api.grok_Column_FromIndexes(name, categories, indexes));
   }
 
@@ -126,8 +126,8 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Creates a string column with the specified name and length. */
-  static string(name: string, length: number = 0): Column<string> {
-    return Column.fromType(TYPE.STRING, name, length);
+  static string(name: string, length: number = 0): StringColumn {
+    return Column.fromType(TYPE.STRING, name, length) as StringColumn;
   }
 
   /** Creates a boolean column with the specified name and length. */
@@ -243,7 +243,7 @@ export class Column<T = any, TInit = T> {
   /**
    * Initializes all values in the column to [columnInitializer].
    * @param valueInitializer - value, or a function that returns value by index */
-  init(valueInitializer: string | number | boolean | Date | dayjs.Dayjs | null | ((ind: number) => any)): Column {
+  init(valueInitializer: string | number | bigint | boolean | Date | dayjs.Dayjs | null | ((ind: number) => any)): Column {
     let initType = typeof valueInitializer;
     if (initType === 'function' && this.type === DG.TYPE.DATA_FRAME) {
       // @ts-ignore
@@ -254,12 +254,14 @@ export class Column<T = any, TInit = T> {
 
     else if (initType === 'number' || initType === 'string' || initType === 'boolean')
       api.grok_Column_SetAllValues(this.dart, valueInitializer);
+    else if (valueInitializer === null)
+      api.grok_Column_Init(this.dart, () => null);
     return this;
   }
 
   /** Performs deep cloning, optionally taking mask of the rows to be included.
    * Note that the cloned colum is not added to this column's dataframe. */
-  clone(mask?: BitSet): Column<T> { return new Column(api.grok_Column_Clone(this.dart, toDart(mask))); }
+  clone(mask?: BitSet): Column<T> { return toJs(api.grok_Column_Clone(this.dart, toDart(mask))); }
 
   /** FOR EXPERT USE ONLY!
    * Returns the raw buffer containing data.
@@ -299,9 +301,11 @@ export class Column<T = any, TInit = T> {
     api.grok_Column_SetRawData(this.dart, rawData, notify);
   }
 
-  /** Gets i-th value
-   * @param row - row index
-   * @returns or null if isNone(i) */
+  /** Gets i-th value.
+   * An empty cell of an int, float or qnum column gives its internal marker ({@link INT_NULL}, {@link FLOAT_NULL}),
+   * not null: check {@link isNone} first, or read text with {@link getString}. Other columns give null, or `''` for a
+   * string column.
+   * @param row - row index */
   get(row: number): T | null {
     return api.grok_Column_GetValue(this.dart, row);
   }
@@ -372,12 +376,16 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Copies column values to an array.
-   * Avoid using this method for performance-critical routines; consider using {@link getRawData} */
+   * Avoid using this method for performance-critical routines; consider using {@link getRawData}.
+   * Dates and bigints come as platform objects: read them with {@link get} to have a `dayjs` or a `BigInt`. */
   toList(): Array<any> {
     return api.grok_Column_ToList(this.dart);
   }
 
-  /** Returns all unique strings in a sorted order. Applicable to string column only. */
+  /** Returns all unique strings in a sorted order. Applicable to string column only.
+   * @deprecated Creates every distinct string. Use {@link StringColumn.getCategories} when all of them are needed, and
+   * {@link StringColumn.getCategory}, {@link StringColumn.categoryCount} or {@link StringColumn.getCategoryIndex} for one
+   * value, the count or a lookup. */
   get categories(): string[] {
     return api.grok_Column_Categories(this.dart);
   }
@@ -467,6 +475,34 @@ export class Column<T = any, TInit = T> {
 }
 
 
+/** A column of strings: each distinct value (a category) is kept once, sorted, and every row holds the index of its
+ * category ({@link getRawData}). Reading one category does not create the others, so prefer {@link getCategory},
+ * {@link categoryCount} and {@link getCategoryIndex} to {@link getCategories} when not every value is needed.
+ * Sample: {@link https://public.datagrok.ai/js/samples/data-frame/string-column} */
+export class StringColumn extends Column<string> {
+  /** All distinct values in sorted order (the empty string last); every string is created. */
+  getCategories(): string[] {
+    return api.grok_StringColumn_GetCategories(this.dart);
+  }
+
+  /** The i-th distinct value, as `getCategories()[i]`, without creating the others. */
+  getCategory(i: number): string {
+    return api.grok_StringColumn_GetCategory(this.dart, i);
+  }
+
+  /** Number of distinct values, as `getCategories().length`. */
+  get categoryCount(): number {
+    return api.grok_StringColumn_Get_CategoryCount(this.dart);
+  }
+
+  /** Index of [value] among the distinct values, as `getCategories().indexOf(value)`; -1 when absent. A binary search
+   * that creates only the strings it compares. */
+  getCategoryIndex(value: string): number {
+    return api.grok_StringColumn_GetCategoryIndex(this.dart, value);
+  }
+}
+
+
 export class FloatColumn extends Column<number> {
   get doublePrecision(): boolean {
     return api.grok_FloatColumn_GetDoublePrecision(this.dart);
@@ -495,6 +531,21 @@ export class BigIntColumn extends Column<BigInt> {
   set(i: number, value: BigInt | null, notify: boolean = true): void {
     api.grok_BigIntColumn_SetValue(this.dart, i, value?.toString(), notify);
   }
+
+  init(valueInitializer: BigInt | string | number | boolean | Date | dayjs.Dayjs | null | ((ind: number) => unknown)): Column {
+    if (typeof valueInitializer === 'function')
+      return super.init((i) => BigIntColumn.toDartValue(valueInitializer(i)));
+    if (typeof valueInitializer === 'bigint') {
+      const value = BigIntColumn.toDartValue(valueInitializer);
+      return super.init(() => value);
+    }
+    return super.init(valueInitializer as number | string | null);
+  }
+
+  /** @hidden */
+  static toDartValue(v: unknown): unknown {
+    return typeof v === 'bigint' ? api.grok_BigIntJs_To_BigInt(v.toString()) : v;
+  }
 }
 
 
@@ -504,7 +555,7 @@ export type DateTimeInit = dayjs.Dayjs | string | number | Date | null;
 export class DateTimeColumn extends Column<dayjs.Dayjs, DateTimeInit> {
 
   static getMs(x: any): number | null {
-    if (x == '' || x == null)
+    if (x === '' || x == null)
       return null;
     if (dayjs.isDayjs(x))
       return x.valueOf();
@@ -524,7 +575,7 @@ export class DateTimeColumn extends Column<dayjs.Dayjs, DateTimeInit> {
       for (let i = 0; i < length; i++)
         // @ts-ignore
         this.set(i, valueInitializer(i), false);
-    else if (initType === 'number' || initType === 'string' || dayjs.isDayjs(valueInitializer)) {
+    else if (valueInitializer !== undefined) {
       const ms = DateTimeColumn.getMs(valueInitializer);
       for (let i = 0; i < length; i++)
         api.grok_DateTimeColumn_SetValue(this.dart, i, ms, false);

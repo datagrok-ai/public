@@ -1,0 +1,2 @@
+Assay notes
+Cycle: 15 was repeated after the chip was regenerated.

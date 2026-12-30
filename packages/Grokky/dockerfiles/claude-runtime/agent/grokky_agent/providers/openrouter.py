@@ -24,9 +24,9 @@ class OpenRouterProvider(Provider):
                 'chat_completions': Route(self.endpoint(f'{API}/v1'))}
 
     def mode(self) -> ApiMode:
-        if CLAUDE.search(self.model):
+        if CLAUDE.search(self.base_model):
             return 'anthropic_messages'
-        return 'codex_responses' if self.model.startswith('openai/') else 'chat_completions'
+        return 'codex_responses' if self.base_model.startswith('openai/') else 'chat_completions'
 
     def check_key(self, key: str) -> None:
         if not key.startswith('sk-or-'):

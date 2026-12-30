@@ -154,7 +154,8 @@ export class DockManager {
   /** Serializes the current dock layout (panel tree, sizes, orientations) to a JSON string. */
   saveState(): string { return api.grok_DockManager_SaveState(this.dart); }
 
-  /** Restores a dock layout previously produced by {@link saveState}. */
+  /** Restores the arrangement of the panels saved by {@link saveState}, not what is in them: every panel comes back
+   * empty. To save and restore a table view with its viewers, use {@link TableView.saveLayout} and {@link TableView.loadLayout}. */
   loadState(state: string): void { api.grok_DockManager_LoadState(this.dart, state); }
 
   /** Floating windows dragged near a corner of the host stick to it and follow the host's resizes. On by default. */
@@ -180,7 +181,7 @@ export class DockManager {
    * @param options - `killOnClose`: kill the element when its pane is closed via the ✕
    * button — runs cleanups registered with {@link Widget.registerCleanup} and detaches
    * nested widgets. Off by default; panes that are closed and later reused must not opt in.
-   * @param dockType - Dock type (left | right | top | down | fill).
+   * @param dockType - Dock type (left | right | up | down | fill).
    * @param refNode - reference node
    * @param ratio - Ratio of the area to take (relative to the reference node).
    * @param title - Caption of the docked panel. */

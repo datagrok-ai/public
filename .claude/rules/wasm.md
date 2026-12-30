@@ -1,3 +1,10 @@
+---
+paths:
+  - "**/wasm/**"
+  - "**/wasm-src/**"
+  - "**/*.wasm"
+---
+
 # WASM in Datagrok Plugins
 
 For plugins with WASM compiled specifically for that plugin (C++ via Emscripten, Rust via wasm-pack).

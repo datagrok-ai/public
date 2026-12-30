@@ -1,7 +1,9 @@
 # ml changelog
 
-## v.next
+## 6.13.1 (2026-12-30)
 
+* Hamming and Monomer chemical distance: Positions where both sequences have a gap no longer count, neither as a match nor in the length, and a gap against a monomer is a full difference. Applies when the options name the gap character (`gapChar`); without it the distances are as before. The GPU does the same from math 1.3.3
+* core#533: Reduce Dimensionality, MCL: Plot into the view of the table run on: a table with no name no longer throws `Not a table id: null`, and one sharing its name with another open table no longer plots into that table's view
 * core#2634: Activity cliffs: A cliff made current after its molecule column was removed no longer throws scrolling the table to it
 * core#2634: Activity cliffs: A cliff clicked on the plot just before its view closed no longer throws on the closed plot
 

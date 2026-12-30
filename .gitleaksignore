@@ -60,7 +60,6 @@ packages/Samples/projects/coffee-company/connections/postgres-starbucks.json:gen
 packages/NodeJSDemo/dockerfiles/todo-app/src/server.ts:generic-api-key:8
 
 # --- map-tile provider key ---
-packages/GIS/src/gis-openlayer.ts:generic-api-key:811
 packages/GIS/src/package.ts:generic-api-key:340
 
 # --- saved notebook session_token ---

@@ -47,7 +47,8 @@ def main() -> int:
         emit({'type': 'fatal', 'message': str(e)})
         return 1
     settings = init['settings']
-    config.write_home(Path(os.environ['HERMES_HOME']), settings)
+    config.write_home(Path(os.environ['HERMES_HOME']), settings,
+                      provider.model if provider.model != provider.base_model else None)
     session.current = s = session.Session(emit, provider, settings['homes'], hermes.open_store(),
                                           hermes.tool_registry(), hermes.spillover_dir())
     hermes.load_plugins()
@@ -58,7 +59,9 @@ def main() -> int:
     s.skills = skills.index(settings['skillsDir'])
     hermes.describe_skills(s.skills)
     if provider.format.mode == 'bedrock_converse':
-        hermes.use_bedrock_key(provider.key)
+        hermes.use_bedrock_key(provider.key, provider.route.url, provider.headers, provider.key_header)
+    elif provider.headers or provider.query or provider.key_header:
+        hermes.add_to_requests(provider.route.url, provider.headers, provider.query, provider.key_header)
     if settings['warm']:
         s.build_agent()
     emit({'type': 'ready'})

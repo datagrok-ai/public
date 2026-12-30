@@ -275,6 +275,11 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
       this.currentStyler.fillColor = intToHtmlA(setAlpha(this.currentColor, TRANS_ALPHA));
       break;
 
+    case PROPS.mouseOverColor:
+      this.mouseOverStyler.strokeColor = intToHtmlA(setAlpha(this.mouseOverColor, TRANS_ALPHA));
+      this.mouseOverStyler.fillColor = intToHtmlA(setAlpha(this.mouseOverColor, TRANS_ALPHA));
+      break;
+
     case PROPS.selectionsColor:
       this.selectionsStyler.strokeColor = intToHtmlA(setAlpha(this.selectionsColor, TRANS_ALPHA));
       this.selectionsStyler.fillColor = intToHtmlA(setAlpha(this.selectionsColor, TRANS_ALPHA));
@@ -286,9 +291,10 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
     case PROPS.colorColumnName:
     case PROPS.colorAggrType:
       if (this.viewed)
-        this.mainStylerOnTooltipShowSub!.unsubscribe();
+        this.mainStylerOnTooltipShowSub?.unsubscribe();
 
-      this._renderer!.mainStyler = this.mainStyler = this.getMainStyler();
+      this.mainStyler = this.getMainStyler();
+      if (this._renderer) this._renderer.mainStyler = this.mainStyler;
 
       if (this.viewed)
         this.mainStylerOnTooltipShowSub = this.mainStyler.onTooltipShow.subscribe(this.stylerOnTooltipShow.bind(this));
@@ -346,11 +352,11 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
   private destroyView(): void {
     this.logger.debug('Dendrogram: Dendrogram.destroyView()');
     try {
-      this.mainStylerOnTooltipShowSub!.unsubscribe();
+      this.mainStylerOnTooltipShowSub?.unsubscribe();
       for (const sub of this.viewSubs) sub.unsubscribe();
       this.viewSubs = [];
 
-      this._renderer!.detach();
+      this._renderer?.detach();
       delete this._renderer;
 
       delete this._placer;
@@ -365,6 +371,15 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
   private buildView(): void {
     this.logger.debug('Dendrogram: Dendrogram.buildView()');
 
+    let treeRoot: MarkupNodeType;
+    try {
+      treeRoot = parseNewick(this.treeNewick!) as MarkupNodeType;
+    } catch (err: any) {
+      // The newick comes from the property or a table tag, both user editable
+      this.root.appendChild(ui.divText(`Dendrogram: ${err instanceof Error ? err.message : err}`, 'd4-viewer-error'));
+      return;
+    }
+
     this.treeDiv = ui.div([], {
       style: {
         width: `${this.root.clientWidth}px`,
@@ -375,7 +390,6 @@ export class Dendrogram extends DG.JsViewer implements IDendrogram {
     this.treeDiv.style.setProperty('overflow', 'hidden', 'important');
     this.root.appendChild(this.treeDiv);
 
-    const treeRoot: MarkupNodeType = parseNewick(this.treeNewick!) as MarkupNodeType;
     if (treeRoot) markupNode(treeRoot);
     const totalLength: number = treeRoot.subtreeLength!;
     this.mainStylerOnTooltipShowSub = this.mainStyler.onTooltipShow.subscribe(this.stylerOnTooltipShow.bind(this));
