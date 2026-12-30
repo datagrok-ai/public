@@ -159,6 +159,16 @@ category('Grid', () => {
     DG.GridCellRenderer.byName('string')!.render(g, 0, 0, 100, 20, DG.GridCell.fromValue('abc'), DG.GridCellStyle.create());
   });
 
+  test('a cell knows its grid and column, a value cell has none', async () => {
+    const cell = grid.cell('age', 0);
+    expect(cell.grid === cell.gridColumn.grid, true);
+    expect(cell.tableColumn!.name, 'age');
+    const value = DG.GridCell.fromValue('abc');
+    expect(value.grid, null);
+    expect(value.tableColumn, null);
+    expect(value.tableRow, null);
+  });
+
   test('getOptions', async () => {
     expect(Object.keys(grid.getOptions().look).length, 2);
   });

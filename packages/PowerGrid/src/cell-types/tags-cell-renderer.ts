@@ -62,7 +62,8 @@ export class TagsCellRenderer extends DG.GridCellRenderer {
   get cellType() { return TAGS_CELL_TYPE; }
 
   private getValues(gridCell: DG.GridCell): string[] {
-    const settings = this.getSettings(gridCell.gridColumn);
+    // a legend item has a table column and no grid column
+    const settings = gridCell.tableColumn ? undefined : this.getSettings(gridCell.gridColumn);
     return settings ?
       settings.columnNames.filter((colName) =>
         gridCell.tableRow?.table.col(colName) != null && gridCell.tableRow?.get(colName)) :

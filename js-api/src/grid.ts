@@ -519,12 +519,13 @@ export class GridCell<TData = any> {
 
   /** @returns Corresponding table column, or null. */
   get tableColumn(): Column<TData> | null {
-    return this.gridColumn.column;
+    return toJs(api.grok_GridCell_Get_TableColumn(this.dart));
   }
 
   /** @returns Corresponding table row, or null. */
   get tableRow(): Row | null {
-    return this.cell?.row;
+    const cell = api.grok_GridCell_Get_Cell(this.dart);
+    return cell == null || api.grok_Cell_Get_DataFrame(cell) == null ? null : new Cell(cell).row;
   }
 
   /** @returns Index of the corresponding table row. */
@@ -553,9 +554,9 @@ export class GridCell<TData = any> {
   get customText(): string { return api.grok_GridCell_Get_CustomText(this.dart); }
   set customText(x: string) { api.grok_GridCell_Set_CustomText(this.dart, x); }
 
-  /** @returns this cell belongs to. */
+  /** @returns The grid this cell belongs to; null for a cell outside a grid, such as {@link fromValue}. */
   get grid(): Grid {
-    return new Grid(api.grok_GridCell_Get_Grid(this.dart));
+    return toJs(api.grok_GridCell_Get_Grid(this.dart));
   }
 
   /** @returns Corresponding table cell. */
