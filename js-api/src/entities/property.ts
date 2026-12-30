@@ -178,7 +178,7 @@ export class Property implements IProperty {
   /** Applies the specified options */
   fromOptions(opt?: IProperty): Property {
     if (opt)
-      api.grok_Property_Options(this.dart, opt);
+      api.grok_Property_Options(this.dart, opt.caption != null && opt.friendlyName == null ? {...opt, friendlyName: opt.caption} : opt);
     return this;
   }
 

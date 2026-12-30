@@ -44,6 +44,13 @@ category('JS API: audit fixes', () => {
     expect(lines.items.length, 0);
   });
 
+  test('Property.fromOptions uses caption unless there is a friendlyName', async () => {
+    const caption = (options: object) =>
+      ui.input.forProperty(DG.Property.fromOptions({name: 'x', type: DG.TYPE.STRING, ...options})).caption;
+    expect(caption({caption: 'A'}), 'A');
+    expect(caption({caption: 'A', friendlyName: 'B'}), 'B');
+  });
+
   test('a resizable splitV keeps its sizes while it is hidden', async () => {
     const split = ui.splitV([ui.div(), ui.div()], {style: {width: '200px', height: '304px'}}, true);
     const panes = [split.children[0], split.children[2]] as HTMLElement[];
