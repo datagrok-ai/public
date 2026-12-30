@@ -81,6 +81,38 @@ category('Dapi: groups', () => {
     }
   }, {stressTest: true});
 
+  test('members survive a group read from a list and parallel changes', async () => {
+    const created: _DG.Group[] = [];
+    const create = async () => {
+      const g = await grok.dapi.groups.createNew(`js-api-test-${DG.Utils.randomString(8)}`);
+      created.push(g);
+      return g;
+    };
+    const membersOf = async (g: _DG.Group) => (await grok.dapi.groups.find(g.id)).members.map((m) => m.id).sort().join();
+    try {
+      const [group, a, b, c, d] = [await create(), await create(), await create(), await create(), await create()];
+      await grok.dapi.groups.addMember(group, a);
+      const byName = grok.dapi.groups.filter(`shortName="${group.name}"`);
+      expect((await byName.first()).members.map((m) => m.id).join(), a.id, 'first() loads the members');
+
+      const [listed] = await byName.list();
+      listed.addMember(b);
+      await grok.dapi.groups.saveRelations(listed);
+      expect(await membersOf(group), [a.id, b.id].sort().join(), 'saved from a list');
+
+      await Promise.all([grok.dapi.groups.addMember(group, c), grok.dapi.groups.addMember(group, d),
+        grok.dapi.groups.removeMember(group, a)]);
+      expect(await membersOf(group), [b.id, c.id, d.id].sort().join(), 'parallel changes');
+
+      const personal = grok.shell.user.group;
+      await grok.dapi.groups.includeAdminTo(personal, group);
+      expect((await grok.dapi.groups.find(group.id)).adminMembers.some((m) => m.id === personal.id), true, 'a group without members joins another');
+    } finally {
+      for (const g of created)
+        await grok.dapi.groups.delete(g);
+    }
+  });
+
   test('request membership', async () => {
     let target: _DG.Group | undefined;
     try {

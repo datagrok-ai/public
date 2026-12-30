@@ -942,12 +942,27 @@ export interface GrowthMetrics {
 
 /**
  * Functionality for handling groups collection from server
- * Allows to manage {@link Group} */
+ * Allows to manage {@link Group}.
+ *
+ * {@link find} and {@link first} load the members and memberships of a group; {@link list} does not. */
 export class GroupsDataSource extends HttpDataSource<Group> {
-  constructor(s: any, clsName: string) {
-    super(s, clsName);
-    this.include('members');
-    this.include('memberships');
+  /** The last membership change: each saves all relations of a group, so they run one after another. */
+  private static lastChange: Promise<void> = Promise.resolve();
+
+  /** Returns the first group that satisfies the filtering criteria, with its members and memberships. */
+  async first(): Promise<Group> {
+    const g = await super.first();
+    return g ? await this.find(g.id) ?? g : g;
+  }
+
+  private change(id: string, edit: (g: Group) => void): Promise<void> {
+    const change = GroupsDataSource.lastChange.then(async () => {
+      const g = await this.find(id);
+      edit(g);
+      await this.saveRelations(g);
+    });
+    GroupsDataSource.lastChange = change.catch(() => {});
+    return change;
   }
 
   /** Creates a new group
@@ -964,48 +979,37 @@ export class GroupsDataSource extends HttpDataSource<Group> {
 
   /** Adds a member to the group */
   async addMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.addMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.addMember(m));
   }
 
   /** Adds an admin member to the group */
   async addAdminMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.addAdminMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.addAdminMember(m));
   }
 
   /** Removes a member from the group */
   async removeMember(g: Group, m: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.removeMember(m);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.removeMember(m));
   }
 
   /** Adds the group to another one */
   async includeTo(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.includeTo(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.includeTo(parent));
   }
 
 
   /** Adds the group to another one as admin */
   async includeAdminTo(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.includeAdminTo(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.includeAdminTo(parent));
   }
 
   /** Removes a membership from the group */
   async excludeFrom(g: Group, parent: Group): Promise<void> {
-    g = await this.find(g.id);
-    g.excludeFrom(parent);
-    await this.saveRelations(g);
+    await this.change(g.id, (group) => group.excludeFrom(parent));
   }
 
-  /** Saves a group with relations
+  /** Saves a group with its members and memberships. The ones on the server are kept when the group was read
+   *  without them (from {@link list}); read it with {@link find} to remove some.
    *  @returns Group. */
   saveRelations(e: Group): Promise<Group> {
     return api.grok_GroupsDataSource_Save(this.dart, e.dart);
@@ -1432,9 +1436,9 @@ export class UserDataStorage {
 /**
  * Functionality for working with remote projects */
 export class ProjectsDataSource extends HttpDataSource<Project> {
-  constructor(s: any, clsName: string) {
-    super(s, clsName);
-    this.include('children');
+  /** Returns the first project that satisfies the filtering criteria, with its children; {@link list} does not load them. */
+  first(): Promise<Project> {
+    return super.first.call(this.include('children')) as Promise<Project>;
   }
 
   /** Gets recent projects datasource */
