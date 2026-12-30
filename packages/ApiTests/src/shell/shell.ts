@@ -22,6 +22,21 @@ category('Shell', () => {
     expect(grok.shell.v != v, true);
   }, {skipReason: nodeSkip});
 
+  test('a view made with View.create is the one the shell gives back', async () => {
+    const view = DG.View.create();
+    const removed: DG.View[] = [];
+    const sub = grok.events.onViewRemoved.subscribe((v) => removed.push(v));
+    try {
+      grok.shell.addView(view);
+      expect(grok.shell.v === view, true);
+      view.close();
+      expect(removed.includes(view), true);
+    }
+    finally {
+      sub.unsubscribe();
+    }
+  }, {skipReason: nodeSkip});
+
   test('autostartsCompleted', async () => {
     const p = grok.shell.autostartsCompleted;
     expect(p instanceof Promise, true);
