@@ -1990,7 +1990,8 @@ export function splitV(items: (HTMLElement | Widget | InputBase)[], options: Ele
 
     tools.handleResize(b, (w,h)=>{
       const rootHeight = b.getBoundingClientRect().height;
-
+      if (rootHeight === 0) // hidden or detached: the panes measure 0 and would lose their sizes
+        return;
       for (let i = 0; i < b.children.length; i++){
         if (!$(b.childNodes[i]).hasClass('ui-split-v-divider')){
           let height = (h-rootHeight)/b.children.length+$(b.childNodes[i]).height();

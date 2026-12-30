@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, expectArray, test, waitUntil} from '@datagrok-libraries/test/src/test';
 
 // Regressions for the defects fixed after the 2026-09 JS API audit (core/docs/reviews/js-api-audit/defects.md)
 // and the 2026-12 prop_gen audit.
@@ -42,6 +42,33 @@ category('JS API: audit fixes', () => {
     expect(lines.items[0].formula, '${age} = 2');
     lines.removeAt(0, 2);
     expect(lines.items.length, 0);
+  });
+
+  test('a resizable splitV keeps its sizes while it is hidden', async () => {
+    const split = ui.splitV([ui.div(), ui.div()], {style: {width: '200px', height: '304px'}}, true);
+    const panes = [split.children[0], split.children[2]] as HTMLElement[];
+    document.body.append(split);
+    try {
+      await waitUntil(() => panes[1].style.height !== '', 'sized');
+      panes[0].style.height = '100px';
+      panes[1].style.height = '200px';
+      const resized = () => new Promise<void>((resolve) => {
+        const stop = ui.tools.handleResize(split, () => {
+          stop();
+          resolve();
+        });
+      });
+      let next = resized();
+      split.style.display = 'none';
+      await next;
+      next = resized();
+      split.style.display = '';
+      await next;
+      expectArray(panes.map((p) => p.style.height), ['100px', '200px']);
+    }
+    finally {
+      split.remove();
+    }
   });
 
   test('Color.hexToPercentRgb scales by 255', async () => {
