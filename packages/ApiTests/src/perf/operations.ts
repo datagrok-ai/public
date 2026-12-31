@@ -37,7 +37,7 @@ export interface Operation<S = any, B = any> {
   needs?: string[];
   /** Runs as the stack's admin whoever the user is: an ordinary user may not do it (create a group). */
   admin?: boolean;
-  /** Too slow for every test run: `grok test` runs it in benchmark mode only. */
+  /** Too slow for a test run: `grok test` skips it, and only `grok-core perf bench` runs it. */
   heavy?: boolean;
   /** Opens WebSockets (ctx.socket): the Node test runtime has none that sends the session cookie. */
   socket?: boolean;
