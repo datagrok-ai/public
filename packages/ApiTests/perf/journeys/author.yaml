@@ -13,7 +13,9 @@ steps:
   - op: files.openCsv.large
     chance: 0.3
   - dashboard.save
-  - op: share.first
+  - oneOf:
+      - share.first
+      - share.dialog
     chance: 0.5
   - op: dashboard.refresh
     repeat: 2

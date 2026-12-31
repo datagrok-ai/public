@@ -255,6 +255,28 @@ op<{project: _DG.Project}>({name: 'projects.open', description: 'Find a project 
   },
   async cleanup(_, s) { await grok.dapi.projects.delete(s.project); }});
 
+op<{project: _DG.Project, tables: _DG.TableInfo[]}>({name: 'projects.open.many',
+  description: 'Find a project with 20 small tables: the server loads each of its entities, no table data is read',
+  async setup(ctx) {
+    const project = DG.Project.create();
+    project.name = ctx.uid('perf_many');
+    const tables: _DG.TableInfo[] = [];
+    for (let i = 0; i < 20; i++) {
+      tables.push(await uploadTable(makeTable(ctx.random, ctx.uid('perf_many_table'), 10)));
+      project.addChild(tables[i]);
+    }
+    return {project: await grok.dapi.projects.save(project), tables};
+  },
+  async run(_, s) {
+    const n = (await grok.dapi.projects.find(s.project.id)).children.filter((c) => c instanceof DG.TableInfo).length;
+    check(n === 20, `${n} tables, not 20`);
+  },
+  async cleanup(_, s) {
+    await grok.dapi.projects.delete(s.project);
+    for (const t of s.tables)
+      await grok.dapi.tables.delete(t);
+  }});
+
 // ---------- sharing ----------
 
 op<{info: _DG.TableInfo}>({name: 'permissions.get', description: 'Who may view and edit a table',
@@ -288,6 +310,26 @@ op<{group: _DG.Group}, _DG.TableInfo>({name: 'share.first',
   async run(_, s, info) {
     await grok.dapi.permissions.grant(info, s.group, false);
     return () => grok.dapi.tables.delete(info);
+  }});
+
+// The route of the Share dialog. grok.dapi.permissions.grant calls another one (`share`), with one grant of a bundle.
+op<{group: _DG.Group, permissions: {id: string}[]}, _DG.Project>({name: 'share.dialog',
+  description: 'Give All users every permission on a project in the Share dialog: a list of grants, one per permission',
+  async setup(ctx) {
+    const types = await Promise.all(['Project', 'TableInfo'].map((t) => ctx.api('GET', `/privileges/types/${t}/permissions`)));
+    check(types.every((t) => t.length > 0), 'no permissions to give');
+    return {group: await allUsers(), permissions: types.flat()};
+  },
+  before(ctx) {
+    const project = DG.Project.create();
+    project.name = ctx.uid('perf_dialog');
+    return grok.dapi.projects.save(project);
+  },
+  async run(ctx, s, project) {
+    await ctx.api('POST', '/privileges/permissions/list?notify=false', s.permissions.map((p) => ({'#type': 'EntityPermission',
+      'id': crypto.randomUUID(), 'entityId': project.id, 'userGroup': {'#type': 'UserGroup', 'id': s.group.id},
+      'permission': {'#type': 'EntityTypePermission', 'id': p.id}})));
+    return () => grok.dapi.projects.delete(project);
   }});
 
 // ---------- files and settings ----------
@@ -502,6 +544,27 @@ op({name: 'funccalls.save', description: 'Run a function on the client and save 
     return () => grok.dapi.functions.calls.delete(saved);
   }});
 
+op<{func: _DG.Func, calls: _DG.FuncCall[]}>({name: 'funccalls.history',
+  description: 'The last 50 runs of a function, as its history lists them',
+  async setup() {
+    const func: _DG.Func = await grok.functions.eval('Sin');
+    const calls: _DG.FuncCall[] = [];
+    for (let i = 0; i < 50; i++) {
+      const call = await func.prepare({x: i}).call();
+      call.newId();
+      calls.push(await grok.dapi.functions.calls.save(call));
+    }
+    return {func, calls};
+  },
+  async run(_, s) {
+    const n = (await grok.dapi.functions.calls.filter(`func.id = "${s.func.id}"`).by(50).list()).length;
+    check(n === 50, `${n} runs, not 50`);
+  },
+  async cleanup(_, s) {
+    for (const c of s.calls)
+      await grok.dapi.functions.calls.delete(c);
+  }});
+
 // ---------- administration ----------
 
 op({name: 'groups.create', description: 'Create a group, then delete it', admin: true,
@@ -529,8 +592,8 @@ async function deletePackage(ctx: PerfContext, name: string): Promise<void> {
     await ctx.api('DELETE', `/packages/${p.id}`);
 }
 
-/** A plugin of [funcs] annotated functions and [kb] KB of code, as `grok publish` uploads it. */
-function pluginZip(name: string, funcs: number, kb: number): Uint8Array {
+/** A plugin of [funcs] annotated functions, [kb] KB of code and more [files], as `grok publish` uploads it. */
+function pluginZip(name: string, funcs: number, kb: number, files: Record<string, string> = {}): Uint8Array {
   const lines: string[] = [];
   for (let f = 0; f < funcs; f++)
     lines.push(`//name: ${name}F${f}`, '//input: string x', '//output: string result', `export function ${name}F${f}(x) { return x; }`, '');
@@ -538,7 +601,13 @@ function pluginZip(name: string, funcs: number, kb: number): Uint8Array {
     'package.json': JSON.stringify({name: `@datagrok/${name}`, friendlyName: name, version: '1.0.0', description: 'grok-core perf'}),
     'src/package.js': lines.join('\n'),
     'dist/package.js': `var ${name} = {};\n` + `// ${'x'.repeat(1000)}\n`.repeat(kb),
+    ...files,
   });
+}
+
+async function publishRelease(ctx: PerfContext, name: string, body: Uint8Array): Promise<void> {
+  const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=false&rebuild=false`, body);
+  check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
 }
 
 op({name: 'packages.publish.release',
@@ -546,10 +615,36 @@ op({name: 'packages.publish.release',
   admin: true,
   async run(ctx) {
     const name = ctx.uid('perfrel').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const log = await ctx.api('POST', `/packages/dev/@datagrok/${name}?debug=false&rebuild=false`, pluginZip(name, 50, 100));
-    check(log?.['#type'] !== 'ApiError', `the publish failed: ${JSON.stringify(log).slice(0, 300)}`);
+    await publishRelease(ctx, name, pluginZip(name, 50, 100));
     return () => deletePackage(ctx, name);
   }});
+
+op({name: 'users.create', description: 'Create a user with their group and home project, as an administrator does',
+  admin: true, perfStack: true, // a user cannot be deleted: only a database that is thrown away takes them
+  async run(ctx) {
+    const login = ctx.uid('perfnew').toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const user = await ctx.api('POST', '/users', {'#type': 'User', 'id': crypto.randomUUID(), 'login': login,
+      'firstName': login, 'status': 'active'});
+    check(user?.login === login, `the user was not created: ${JSON.stringify(user).slice(0, 300)}`);
+  }});
+
+/** A domain schema of [tables] tables with [columns] columns each. */
+const domainSchema = (name: string, tables: number, columns: number): string => JSON.stringify({name, version: '1.0.0',
+  tables: Object.fromEntries(Array.from({length: tables}, (_, t) => [`table_${t}`, {friendlyName: `Table ${t}`,
+    columns: Object.fromEntries(Array.from({length: columns}, (_, c) =>
+      [`column_${c}`, {type: ['string', 'int', 'double', 'datetime'][c % 4], friendlyName: `Column ${c}`}]))}]))});
+
+op<{name: string, body: Uint8Array}>({name: 'packages.publish.schema',
+  description: 'Publish a plugin with a domain schema of 10 tables and 150 columns again, nothing in it changed',
+  admin: true, perfStack: true, // the server keeps a package's schema when the package is deleted
+  async setup(ctx) {
+    const name = ctx.uid('perfschema').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const s = {name, body: pluginZip(name, 1, 1, {[`databases/${name}/schema.json`]: domainSchema(name, 10, 15)})};
+    await publishRelease(ctx, s.name, s.body);
+    return s;
+  },
+  run: (ctx, s) => publishRelease(ctx, s.name, s.body),
+  cleanup: (ctx, s) => deletePackage(ctx, s.name)});
 
 // ---------- a tab starting: startup.ts ----------
 
