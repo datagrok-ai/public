@@ -209366,9 +209366,9 @@
     call$0() {
       var t1 = new self.DG.ComponentBuildInfo();
       t1.branch = "master";
-      t1.commit = "2d2636bfed60be66fe390f1f164c3b6decc43caa";
-      t1.date = "2026-12-12T16:53:45.406Z";
-      t1.version = "1.28.2";
+      t1.commit = "0d8031cb73f2494beae85a30873c6c13e145cee2";
+      t1.date = "2026-12-31T23:46:09.136Z";
+      t1.version = "1.28.4";
       return t1;
     },
     $signature: 2223
