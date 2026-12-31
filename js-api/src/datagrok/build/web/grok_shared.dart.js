@@ -209944,7 +209944,7 @@
   };
   A._handle_closure.prototype = {
     call$0() {
-      return globalThis.queueMicrotask(A.allowInterop(new A._handle__closure(this.error, this.stack)));
+      return globalThis.setImmediate(A.allowInterop(new A._handle__closure(this.error, this.stack)));
     },
     $signature: 10
   };
