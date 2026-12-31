@@ -172,6 +172,9 @@ export class QuestionnaiesView extends ClinicalCaseViewBase {
         const catResults = cat.getCol(QS_RES_N).getRawData();
         dataForAnova.push(Array.from(catResults));
       });
+      // a p-value needs two groups to compare, and a t-test needs two values in each
+      if (dataForAnova.length < 2 || (dataForAnova.length === 2 && dataForAnova.some((it) => it.length < 2)))
+        return null;
       const pValue = dataForAnova.length === 2 ?
         tTest(dataForAnova[0], dataForAnova[1])['p-value'] : jStat.anovaftest(...dataForAnova);
       return pValue;

@@ -54,6 +54,7 @@ class TurnCommand(TypedDict):
     outputSchema: NotRequired[JsonObject]
     clientTools: NotRequired[list[ClientTool]]
     mode: PromptMode
+    restricted: bool
     datagrokMcp: NotRequired[McpServer]
     limits: Limits
     restore: NotRequired[str]

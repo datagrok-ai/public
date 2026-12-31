@@ -121,6 +121,28 @@ category('Dapi: files', () => {
     expect(!!res);
   }, {stressTest: true});
 
+  test('a source with a root writes, renames and moves inside it', async () => {
+    const dir = `js-api-${DG.Utils.randomString(6)}`;
+    const full = `System:AppData/${_package.name}/${dir}`;
+    const text = (path: string) => grok.dapi.files.readAsText(`${full}/${path}`);
+    try {
+      await grok.dapi.files.createDirectory(`${full}/sub`);
+      expect(await grok.dapi.files.exists(`${full}/sub`), true, 'createDirectory by a full path');
+      await _package.files.write(`${dir}/a.txt`, new TextEncoder().encode('a'));
+      expect(await text('a.txt'), 'a', 'write');
+      await _package.files.write(`${full}/a.txt`, new TextEncoder().encode('b'));
+      expect(await text('a.txt'), 'b', 'write to a full path');
+      await _package.files.rename(`${dir}/a.txt`, `${dir}/b.txt`);
+      expect(await text('b.txt'), 'b', 'rename');
+      const files = [`${dir}/b.txt`];
+      await _package.files.move(files, `${dir}/sub`);
+      expect(await text('sub/b.txt'), 'b', 'move');
+      expect(files.join(), `${dir}/b.txt`, 'the list of the caller');
+    } finally {
+      await safeDeleteFile(full);
+    }
+  });
+
   test('readFilesAsBlobs: connection root without a slash', async () => {
     const withSlash = await grok.dapi.files.readFilesAsBlobs('System:DemoFiles/', false, 'csv');
     const noSlash = await grok.dapi.files.readFilesAsBlobs('System:DemoFiles', false, 'csv');

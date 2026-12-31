@@ -95,7 +95,7 @@ export class ErrorsView extends UaView {
           'showCurrentCellOutline': false,
           'defaultCellFont': '13px monospace'
         });
-        filters.appendChild(DG.Viewer.filters(t, filtersStyle).root);
+        filters.replaceChildren(DG.Viewer.filters(t, filtersStyle).root);
 
         viewer.col('id')!.visible = false;
         viewer.col('error_stack_trace_hash')!.visible = false;

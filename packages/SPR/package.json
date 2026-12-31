@@ -1,0 +1,40 @@
+{
+  "name": "@datagrok/spr",
+  "friendlyName": "SPR",
+  "version": "0.0.1",
+  "author": {
+    "name": "Ed Jaeger",
+    "email": "ejaeger@datagrok.ai"
+  },
+  "description": "Surface Plasmon Resonance (SPR) data analysis for Biacore instruments",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datagrok-ai/public.git",
+    "directory": "packages/SPR"
+  },
+  "dependencies": {
+    "@datagrok-libraries/statistics": "workspace:^",
+    "@datagrok-libraries/test": "workspace:^",
+    "@datagrok-libraries/u2": "workspace:^",
+    "cfb": "^1.2.2",
+    "datagrok-api": "workspace:^"
+  },
+  "devDependencies": {
+    "@datagrok-libraries/bdd": "workspace:^",
+    "@playwright/test": "^1.48.0"
+  },
+  "scripts": {
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src",
+    "test": "grok test",
+    "test:bdd": "grok-bdd run"
+  },
+  "canEdit": [
+    "Developers"
+  ],
+  "canView": [
+    "All users"
+  ],
+  "category": "Bioinformatics"
+}

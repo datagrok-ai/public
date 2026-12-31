@@ -38,7 +38,7 @@ type RenderQueueItem<TProps extends PropsBase, TAux> = {
 }
 
 export abstract class RenderServiceBase<TProps extends PropsBase, TAux> {
-  private consumerCounter: number = 0;
+  protected consumerCounter: number = 0;
   protected readonly _queue: RenderQueueItem<TProps, TAux>[];
   protected readonly _queueDict: {
     [key: keyof any]: RenderTask<TProps, TAux>

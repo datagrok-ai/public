@@ -2,8 +2,14 @@
 
 ## v.next
 
+* core#3457: Patient profile, Visits: A treatment without a dose no longer shows -2147483648 or 2.68e-34 as the dose
 * core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
 * core#2589: Fixed the 'AESTDY_CALCULATED already exists' error when a study is opened again while its validation is still running
+* core#2964: AE Browser: Fixed the error opening the view for a study with supplemental domains (suppae, supplb, ...)
+* core#2673: Visits: Shows the missing treatment arm column in DM instead of crashing
+* core#2961: Questionnaires: Shows an empty p-value instead of failing when a group has a single result
+* core#2951: Validation: Shows 'Validation in progress' or the validation failure instead of crashing, and opens the results when they are ready
+* core#3006: Validation: A failed validation shows a Retry button; a corrupt cached result is removed so that Retry validates again
 
 ## 1.5.0 (2026-11-27)
 

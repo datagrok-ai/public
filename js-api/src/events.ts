@@ -396,15 +396,7 @@ export class EventBus {
   }
 
   onEvent(type: string): rxjs.Observable<any> {
-    let subject = this._getSubject(type);
-
-    return new rxjs.Observable(function subscribe(observer) {
-      subject.subscribe({
-        next: (v: any) => observer.next(v),
-        error: (err: any) => observer.error(err),
-        complete: () => observer.complete()
-      });
-    });
+    return this._getSubject(type).asObservable();
   }
 
   _getSubject(type: string): any {

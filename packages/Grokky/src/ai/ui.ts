@@ -8,7 +8,7 @@ import * as rxjs from 'rxjs';
 import {CombinedAISearchAssistant} from './search/combined-search';
 import {fireAIPanelToggleEvent, getAIAbortSubscription, fireBeforeUserPromptEvent,
   fireAfterUserPromptEvent, UserPromptEventArgs, createStyledMarkdown, tryMarkdown, plainTextEl,
-  SHORTCUT_HINT, copyToClipboard} from '../utils';
+  SHORTCUT_HINT, copyToClipboard, untrustedMarkdown} from '../utils';
 import {AIPanel, StreamingPanel, StripStyle} from './panel';
 import {AIWindowManager} from './ai-window';
 import {ClaudeRuntimeClient, ErrorEvent, FinalEvent, PromptMode, ToolActivityEvent} from '../claude/runtime-client';
@@ -156,7 +156,8 @@ export async function smartExecution(prompt: string, sessionId?: string): Promis
         return;
       }
 
-      host.appendChild(ui.markdown(result.plan.map((s, i) => `${i + 1}. ${s}`).join('\n'), {sanitize: true}));
+      const plan = result.plan.map((s, i) => `${i + 1}. ${s}`).join('\n');
+      host.appendChild(untrustedMarkdown(plan) ?? plainTextEl(plan));
       if (!result.code)
         return;
 

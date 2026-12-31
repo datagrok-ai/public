@@ -165,4 +165,18 @@ category('Functions: General', () => {
     expect(views[0] instanceof DG.TableView, true, 'view is TableView');
     expect((views[0] as DG.TableView).dataFrame.columns.length, 2, 'dataframe columns');
   }, {skipReason: nodeSkip});
+
+  test('a parameter named as a method of the map is read by name', async () => {
+    const f = grok.functions.register({signature: 'int testParamNames(int size, int values)', run: (a: number) => a});
+    const call = f.prepare({size: 3, values: 4});
+    expect((call.inputs as any).size, 3);
+    expect((call.inputs as any).values, 4);
+    expect([...call.inputs.keys()].join(), 'size,values');
+  }, {skipReason: nodeSkip});
+
+  test('a call that has not run has no start and no finish', async () => {
+    const call = DG.Func.byName('Sin').prepare({x: 1});
+    expect(call.started, null);
+    expect(call.finished, null);
+  });
 });

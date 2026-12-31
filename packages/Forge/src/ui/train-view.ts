@@ -641,14 +641,20 @@ export class TrainView extends DG.ViewBase {
     return check;
   }
 
-  /** Logs each failed method once; one that did not answer is not asked again in this view. */
+  /** Logs each failed method once; one that did not answer is not asked again in this view and is only a warning:
+   * its container or queue was slow, and **Method** names it to the user who chooses it. */
   private noteFailures(failed: EngineFailure[]): void {
     for (const {engine, error} of failed) {
-      if (error instanceof NoAnswerError)
+      const isSilent = error instanceof NoAnswerError;
+      if (isSilent)
         this.silentMethods.add(engine.name);
       if (!this.loggedFailures.has(engine.name)) {
         this.loggedFailures.add(engine.name);
-        _package.logger.error(`The method ${engine.name} could not check the data: ${errorMessage(error)}`);
+        const message = `The method ${engine.name} could not check the data: ${errorMessage(error)}`;
+        if (isSilent)
+          _package.logger.warning(message);
+        else
+          _package.logger.error(message);
       }
     }
   }

@@ -50,6 +50,9 @@
     "typecheck": "grok tsc --noEmit -p tsconfig.json",
     "lint": "eslint --ext .ts,.tsx src"
   },
+  "sources": [
+    "common/openchemlib-full.js"
+  ],
   "canEdit": [
     "Administrators"
   ],

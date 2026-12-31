@@ -1,0 +1,131 @@
+{
+  "synthetic": true,
+  "seed": 20240611,
+  "units": {
+    "ka": "1/(M*s)",
+    "kd": "1/s",
+    "KD": "nM",
+    "Rmax": "RU"
+  },
+  "injection": {
+    "start_s": 0,
+    "end_s": 180.0,
+    "data_end_s": 780.0
+  },
+  "concentrations_nM": [
+    0,
+    6.25,
+    12.5,
+    25,
+    50,
+    100
+  ],
+  "noise_RU": 0.2,
+  "artifact": {
+    "analyte": "mAb-03",
+    "concentration": 50,
+    "bubble_start": 95.0,
+    "bubble_end": 135.0,
+    "bubble_ru": 25.0,
+    "shift_start": 200.0,
+    "shift_seconds": 15.0,
+    "shift_ru": -45.0,
+    "cycle": 17
+  },
+  "analytes": {
+    "mAb-01": {
+      "cycles": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "sites": [
+        {
+          "ka": 400000.0,
+          "kd": 0.0004,
+          "KD": 1.0,
+          "Rmax": 110.0
+        }
+      ],
+      "story": "Clean, strong 1:1 binder; 1:1 Langmuir fits it, status ok, KD about 1 nM."
+    },
+    "mAb-02": {
+      "cycles": [
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "sites": [
+        {
+          "ka": 300000.0,
+          "kd": 0.006,
+          "KD": 20.0,
+          "Rmax": 95.0
+        }
+      ],
+      "story": "Clean 1:1 binder with a faster off-rate; status ok, KD about 19 nM, t-half about 2 min."
+    },
+    "mAb-03": {
+      "cycles": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "sites": [
+        {
+          "ka": 250000.0,
+          "kd": 0.0008,
+          "KD": 3.2,
+          "Rmax": 100.0
+        }
+      ],
+      "story": "True 1:1 binder; the artifact cycle distorts the default fit (poor_fit, KD about 3.6 nM). Exclude that one cycle in Fit Kinetics: status ok, KD back to about 3.1 nM (truth 3.2 nM)."
+    },
+    "mAb-04": {
+      "cycles": [
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "sites": [
+        {
+          "ka": 500000.0,
+          "kd": 0.03,
+          "KD": 60.0,
+          "Rmax": 85.0
+        },
+        {
+          "ka": 100000.0,
+          "kd": 0.0002,
+          "KD": 2.0,
+          "Rmax": 55.0
+        }
+      ],
+      "story": "Two classes of binding site: 1:1 Langmuir is poor_fit (residual about 6.8 %). Heterogeneous ligand describes it: residual about 0.3 %, KD1 and KD2 near the two truths."
+    },
+    "mAb-05": {
+      "cycles": [
+        25,
+        26,
+        27,
+        28,
+        29,
+        30
+      ],
+      "sites": [],
+      "story": "Non-binder: only bulk steps, so the fit reports no_binding and leaves ka, kd and KD empty."
+    }
+  }
+}

@@ -186,7 +186,12 @@ export function recipeFor(m: PipelineMapping, rulesJson: string, sparse: boolean
       routeSource: m.route !== undefined ? 'column' : 'value', routeScalar: m.defaultRoute ?? 'PO',
       routeCol: col(m.route),
       // The app's "no infusion" is a 0 scalar, not 'none' (it is part of the recipe fingerprint).
-      infusionSource: 'value', infusionDurationCol: null, infusionDurationScalar: 0,
+      // A MAPPED duration must round-trip as a column: `ncaCompute` / `appStateOf` compute with it
+      // (`contractFor`), so a 'value' here reopened the analysis as a bolus — MRT and Vss without
+      // −T_inf/2, different from the numbers the pipeline wrote, and a Setup fingerprint that no
+      // longer matched the run that produced them (IMPL-GAP-PIPE-SAVE-INFUSION-RECIPE).
+      infusionSource: m.infusionDuration !== undefined ? 'column' : 'value',
+      infusionDurationCol: col(m.infusionDuration), infusionDurationScalar: 0,
       bodyWeightSource: m.bodyWeight !== undefined ? 'column' : 'value', bodyWeightCol: col(m.bodyWeight),
       bodyWeightScalar: 0,
       blqFlagCol: col(m.blq),

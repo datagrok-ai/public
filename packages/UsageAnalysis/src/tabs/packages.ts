@@ -25,7 +25,8 @@ export class PackagesView extends UaView {
   constructor(uaToolbox?: UaToolbox) {
     super(uaToolbox);
     this.name = 'Packages';
-    this.rout = '/Usage';
+    this.routs = ['/Usage', '/InstallationTime'];
+    this.rout = this.routs[0];
   }
 
   async initViewers(path?: string): Promise<void> {
@@ -82,7 +83,7 @@ export class PackagesView extends UaView {
 
     this.viewers.push(packagesViewer);
     this.viewers.push(packagesTimeViewer);
-    packagesTimeViewer.root.style.display = 'none';
+    (this.rout === '/InstallationTime' ? packagesViewer : packagesTimeViewer).root.style.display = 'none';
     this.root.append(packagesViewer.root);
     this.root.append(packagesTimeViewer.root);
   }
@@ -252,10 +253,6 @@ export class PackagesView extends UaView {
         return Object.keys(data).length ? ui.tableFromMap(data) : ui.divText('No data');
       });
     }, true);
-  }
-
-  switchRout(): void {
-    this.rout = this.rout === '/Usage' ? '/InstallationTime' : '/Usage';
   }
 }
 

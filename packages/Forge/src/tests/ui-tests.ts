@@ -12,6 +12,7 @@ import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabl
   visibleHyperparametersOf} from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
+import {_package} from '../package';
 import {Curves} from '../metrics/metrics';
 import {deleteModel} from '../storage/model-store';
 import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
@@ -456,17 +457,25 @@ category('UI: Train', () => {
   test('a method that does not answer is not asked again', async () => {
     const iris = await openIris();
     const calls = {count: 0};
+    const errors: string[] = [];
+    const logError = _package.logger.error;
+    _package.logger.error = (message: any, ...rest) => {
+      errors.push(String(message));
+      logError.call(_package.logger, message, ...rest);
+    };
     const view = await TrainView.create(iris, null, withStuck(new Promise(() => {}), calls));
     view.checkTimeoutMs = 2000;
     grok.shell.addView(view);
     try {
       await awaitTrained(view);
       await waitUntil(() => view.silentMethods.has(STUCK), `${STUCK} is not marked silent`, WAIT_MS);
+      expectArray(errors.filter((e) => e.includes(STUCK)), []);
       await retrain(view,
         () => view.featuresInput.value = columnsOf(iris, ['Sepal.Length', 'Petal.Length', 'Petal.Width']));
       expect(calls.count, 1, 'The silent method was asked again');
       expect(balloonWith('did not answer') === null, true, 'A balloon names the silent method');
     } finally {
+      _package.logger.error = logError;
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});

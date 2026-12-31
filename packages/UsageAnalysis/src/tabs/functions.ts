@@ -15,8 +15,8 @@ export class FunctionsView extends UaView {
   constructor(uaToolbox?: UaToolbox) {
     super(uaToolbox);
     this.name = 'Functions';
-    this.functionsExecTime.style.display = 'none';
-    this.rout = '/Usage';
+    this.routs = ['/Usage', '/ExecutionTime'];
+    this.rout = this.routs[0];
   }
 
   async exportFiles(): Promise<DG.FileInfo[]> {
@@ -131,6 +131,7 @@ export class FunctionsView extends UaView {
     this.viewers.push(functionsViewer);
     this.root.append(functionsViewer.root);
     this.root.append(this.functionsExecTime);
+    (this.rout === '/ExecutionTime' ? functionsViewer.root : this.functionsExecTime).style.display = 'none';
   }
 
   async getFunctionPane(cp: DG.Accordion, filter: Filter, single: boolean = false) {
@@ -182,9 +183,5 @@ export class FunctionsView extends UaView {
       name.classList.add('ua-markup');
       pane.root.querySelector('.d4-accordion-pane-header')?.prepend(name);
     });
-  }
-
-  switchRout(): void {
-    this.rout = this.rout === '/Usage' ? '/ExecutionTime' : '/Usage';
   }
 }

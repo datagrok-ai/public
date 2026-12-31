@@ -73,9 +73,10 @@ export type PhylocanvasTreeNode = NodeType & {
 /** Default name for root node to use for newick strings with no name root */
 export const NO_NAME_ROOT = '[root]';
 
-/** Based on phylocanvas.gl */
+/** Based on phylocanvas.gl
+ * @throws {Error} for a ',' or ')' outside of any '(', the string is not a valid Newick tree */
 export function parseNewick(s: string): NodeType {
-  const ancestors = [];
+  const ancestors: NodeType[] = [];
   let tree: NodeType = {name: ''};
   const tokens = s.split(/\s*(;|\(|\)|,|:)\s*/);
   for (let i = 0; i < tokens.length; i++) {
@@ -89,12 +90,16 @@ export function parseNewick(s: string): NodeType {
     }
       break;
     case ',': { // another branch
+      if (ancestors.length == 0)
+        throw new Error("Invalid Newick: unexpected ',' outside of parentheses");
       const subtree: NodeType = {name: ''};
       ancestors[ancestors.length - 1].children!.push(subtree);
       tree = subtree;
     }
       break;
     case ')': // optional name next
+      if (ancestors.length == 0)
+        throw new Error("Invalid Newick: unbalanced ')'");
       tree = ancestors.pop()!;
       break;
     case ':': // optional length next

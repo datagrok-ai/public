@@ -209,10 +209,18 @@ const HELP_PROMPT = `\
 You answer questions about Datagrok in the Help tab of the search bar. To explain how the product works, ${HELP_DOCS}
 For a computation on the user's data, point them to the Execute tab.`;
 
-export function buildSystemPrompt(mode?: PromptMode): string {
+const RESTRICTED_PROMPT = `
+
+The administrator keeps data inside the organization: web search and web page reading are off. Never send a request to an external host from the terminal or from code you run in the Datagrok tab.`;
+
+export function buildSystemPrompt(mode?: PromptMode, restricted = false): string {
+  if (mode === 'none') return '';
+  return modePrompt(mode) + (restricted ? RESTRICTED_PROMPT : '');
+}
+
+function modePrompt(mode?: PromptMode): string {
   if (mode === 'bash') return BASH_EXEC_PROMPT;
   if (mode === 'help') return HELP_PROMPT;
-  if (mode === 'none') return '';
   if (mode === 'search') return SEARCH_PROMPT;
   return DATAGROK_FULL_PROMPT;
 }

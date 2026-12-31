@@ -201,7 +201,7 @@ export class RadarViewer extends EChartViewer {
         const rows: string[] = [];
         for (let i = 0; i < this.columns.length; ++i) {
           const colName = this.columns[i].name;
-          rows[i] = `${colName} : ${this.dataFrame.get(colName, idx)}`;
+          rows[i] = `${colName} : ${this.columns[i].isNone(idx) ? '' : this.dataFrame.get(colName, idx)}`;
         }
         return rows.join('\n');
       }
@@ -565,8 +565,10 @@ export class RadarViewer extends EChartViewer {
     if (!this.dataFrame)
       return;
 
-    if (!this._testColumns() || this.valuesColumnNames.length === 0) {
+    // selected columns that are not numerical (e.g. after a type change) are dropped: echarts can't lay out zero axes
+    if (!this._testColumns() || this.getColumns().length === 0) {
       MessageHandler._showMessage(this.root, 'The Radar viewer requires a minimum of 1 numerical column.', ERROR_CLASS);
+      this.chart.clear();
       return;
     }
     MessageHandler._removeMessage(this.root, WARNING_CLASS);

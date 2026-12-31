@@ -249,7 +249,7 @@ jobs:
 
             Workflow ${{ github.workflow }} ${{ github.run_number }}
             https://github.com/datagrok-ai/public/actions/runs/${{ github.run_id }}"
-            # master takes changes only through approved PRs (datagrok-ai/.github merge-policy/org.json); misc is tier 1, so agent review may approve it
+            # master takes changes only through approved PRs (datagrok-ai/.github merge-policy/org.json)
             if [ "$GITHUB_REF" = refs/heads/master ]; then
               git switch -c "ci/misc-lock-${{ matrix.project }}"
               git push -f origin HEAD

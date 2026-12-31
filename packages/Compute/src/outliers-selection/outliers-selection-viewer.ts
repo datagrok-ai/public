@@ -145,23 +145,30 @@ export class OutliersSelectionViewer extends DG.JsViewer {
       }
     });
 
-    groupsListGrid.onCellValueEdited.subscribe((editedCell) => {
-      if (!groupsListGrid.dataFrame || editedCell.gridColumn.name !== OUTLIER_RATIONALE_COL_LABEL) return;
+    /** Names of the groups by their row in the grid, as they are in the input data. */
+    let groupNames: string[] = [];
+    const renames = new Map<string, string>();
 
-      if (!(groupsListGrid.dataFrame.columns as DG.ColumnList)
-        .byName(IS_GROUP_CONFIRMED_LABEL).get(editedCell.gridRow)) return;
-
-      const uniqueValues= new Set<string>();
-      for (let i = 0; i < groupsListGrid.dataFrame?.rowCount; i++) {
-        const record = groupsListGrid.dataFrame?.columns.byName(OUTLIER_RATIONALE_COL_LABEL).get(i);
-        uniqueValues.add(record);
-      }
-
+    const renameGroups = () => {
+      const rationale = inputData.columns.byName(OUTLIER_RATIONALE_COL_LABEL);
       for (let i = 0; i < inputData.rowCount; i++) {
-        const currentCellValue = inputData.columns.byName(OUTLIER_RATIONALE_COL_LABEL).get(i);
-        if (currentCellValue != '' && !uniqueValues.has(currentCellValue))
-          inputData.columns.byName(OUTLIER_RATIONALE_COL_LABEL).set(i, editedCell.cell.value);
+        const name = renames.get(rationale.get(i));
+        if (name !== undefined)
+          rationale.set(i, name, false);
       }
+      renames.clear();
+      inputData.fireValuesChanged();
+    };
+
+    groupsListGrid.onCellValueEdited.subscribe((editedCell) => {
+      const row = editedCell.tableRowIndex;
+      if (row == null || editedCell.gridColumn.name !== OUTLIER_RATIONALE_COL_LABEL ||
+        !groupsListGrid.dataFrame?.get(IS_GROUP_CONFIRMED_LABEL, row)) return;
+
+      // a paste reports its cells one by one, and a rename rebuilds the grid: rename all groups at once
+      if (renames.size === 0)
+        queueMicrotask(renameGroups);
+      renames.set(groupNames[row], editedCell.cell.value);
     });
 
     const updateGroupsDf = () => {
@@ -192,7 +199,8 @@ export class OutliersSelectionViewer extends DG.JsViewer {
       groupsListGrid.dataFrame = clearTable();
       groupsListGrid.columns.setVisible([OUTLIER_RATIONALE_COL_LABEL, OUTLIER_COUNT_COL_LABEL, 'Actions']);
 
-      Object.keys(uniqueValues).map((key: string) => {
+      groupNames = Object.keys(uniqueValues);
+      groupNames.forEach((key: string) => {
         groupsListGrid.dataFrame?.rows.addNew([key, uniqueValues[key], '', true]);
       });
     };

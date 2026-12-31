@@ -134,18 +134,21 @@ test('parseTree: spans resolve against the injected now and carry a hidden span'
   assert.equal(Filters.spanOf(Filters.parseTree('created = -1m', {now}).tree[0].value), '-1m');
 });
 
-test('negate: the D10 table, lists keep their list, the fuzzy pair collapses', () => {
+test('negate: the D10 table, and before or, lists keep their list, the fuzzy pair collapses', () => {
   const tree = [{property: 'a', operator: '=', value: 1}, 'and', {property: 'b', operator: '>', value: 2}, 'or',
     [{property: 'c', operator: '<', value: 3}, 'and', {property: 'd', operator: 'like', value: '%x%'}], 'and',
     {property: 'e', operator: '!=', value: [1, 2]}, 'and', {property: 'f', operator: '~*', value: 'x'}, 'and',
     {property: 'g', operator: 'is', value: null}, 'and',
     [{property: 'h', operator: 'fuzzy', threshold: 0.5, value: 'q'}, 'or', {property: 'h', operator: 'like', value: '%q%'}]];
   assert.deepEqual(Filters.negate(tree), [
-    {property: 'a', operator: '!=', value: 1}, 'or', {property: 'b', operator: '<=', value: 2}, 'and',
-    [{property: 'c', operator: '>=', value: 3}, 'or', {property: 'd', operator: 'not like', value: '%x%'}], 'or',
-    {property: 'e', operator: '=', value: [1, 2]}, 'or', {property: 'f', operator: '!~*', value: 'x'}, 'or',
-    {property: 'g', operator: 'is not', value: null}, 'or', {property: 'h', operator: 'not like', value: '%q%'}]);
-  assert.deepEqual(Filters.negate(Filters.negate(tree.slice(0, 12))), tree.slice(0, 12), 'an involution but for the pair');
+    [{property: 'a', operator: '!=', value: 1}, 'or', {property: 'b', operator: '<=', value: 2}], 'and',
+    [[{property: 'c', operator: '>=', value: 3}, 'or', {property: 'd', operator: 'not like', value: '%x%'}], 'or',
+      {property: 'e', operator: '=', value: [1, 2]}, 'or', {property: 'f', operator: '!~*', value: 'x'}, 'or',
+      {property: 'g', operator: 'is not', value: null}, 'or', {property: 'h', operator: 'not like', value: '%q%'}]]);
+  const andOnly = tree.slice(4, 11);
+  assert.deepEqual(Filters.negate(Filters.negate(andOnly)), andOnly, 'an involution but for the pair');
+  assert.deepEqual(Filters.negate(Filters.negate(tree.slice(0, 11))),
+    [tree.slice(0, 3), 'or', andOnly], 'a mixed list comes back grouped, and before or');
   assert.throws(() => Filters.negate([{property: 'a', operator: 'fuzzy', value: 'x'}]), /Cannot negate "fuzzy"/);
 });
 

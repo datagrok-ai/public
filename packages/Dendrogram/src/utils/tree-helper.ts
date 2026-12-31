@@ -400,6 +400,7 @@ export class TreeHelper implements ITreeHelper {
       const clusterLeavesStr = leafNameList.join(', ');
       clusterDf.rows.addNew([clusterI, clusterLeavesStr, leafNameList.length], false);
     }
+    clusterDf.fireValuesChanged();
   }
 
   /** Cuts tree at threshold (from root), returns array of subtrees, marks leafs for cluster in data

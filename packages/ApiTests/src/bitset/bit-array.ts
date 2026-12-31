@@ -176,6 +176,13 @@ category('BitArray', () => {
     expect(DG.BitArray === DG.U2.BitArray, true);
   });
 
+  test('BitSet.init reads the bits it replaces', async () => {
+    const bs = DG.BitSet.create(40, (i) => i % 2 === 0);
+    bs.init((i) => !bs.get(i));
+    expect(bs.trueCount, 20);
+    expect(bs.get(1) && !bs.get(0), true);
+  });
+
   test('BitSet.fromBitArray, toBitArray', async () => {
     for (const n of [5, 32, 33, 70]) {
       const a = pattern(n);

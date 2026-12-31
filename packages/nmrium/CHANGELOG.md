@@ -1,5 +1,9 @@
 # NMRium changelog
 
+## v.next
+
+* core#2948: Load OpenChemLib with the package, so NMR previews open when no other package has loaded it
+
 ## 1.4.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates

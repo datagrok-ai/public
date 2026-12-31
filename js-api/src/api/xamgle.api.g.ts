@@ -142,6 +142,10 @@ export interface SettingsInterface {
 
   enableDomainDatabases: boolean;
 
+  /** Opens CSV files of 8 MB or more with the Crux CSV reader (WebAssembly) in the CSV worker, falling back
+   * to the Dart parser when it declines (core/docs/features/ddt/fast-csv) */
+  fastCsv: boolean;
+
   domainsDartUi: boolean;
 
   dateFormat: string;

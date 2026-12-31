@@ -51,6 +51,22 @@ category('Dapi: domain session', () => {
     }
   });
 
+  test('onDirtyChanged reports the first edit and the discard', async () => {
+    const editor = await itemsEditor(`ds-dirty-${stamp()}`);
+    const session = new DG.DomainSession([editor]);
+    const seen: boolean[] = [];
+    const sub = session.onDirtyChanged.subscribe((dirty) => seen.push(dirty));
+    try {
+      editor.addRow({name: 'Draft item'});
+      editor.discard();
+      expect(seen.join(), 'true,false');
+    } finally {
+      sub.unsubscribe();
+      session.dispose();
+      editor.detach();
+    }
+  });
+
   test('draftIds lists the draft rows only', async () => {
     const prefix = `ds-ids-${stamp()}`;
     await items().insert({sku: `${prefix}-0`, name: 'Saved'});

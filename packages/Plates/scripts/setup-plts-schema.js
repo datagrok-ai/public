@@ -5,6 +5,7 @@
 const table = (name) => grok.dapi.domains.table('plts.' + name);
 
 // Only the securing tables need grants; master-mode tables delegate security to their template or plate.
+// Keep in sync with pltsSecuringTables in src/plates/plates-demo.ts, which checks Share on them before running this.
 const allUsers = await grok.dapi.groups.find(DG.Group.defaultGroupsIds['All users']);
 for (const name of ['plate_type', 'property', 'template', 'plate'])
   for (const permission of ['View', 'Edit', 'Delete'])

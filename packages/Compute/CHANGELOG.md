@@ -1,5 +1,9 @@
 # Compute changelog
 
+## v.next
+
+* core#3405: Outliers selection: Fixed pasting the names of several groups at once merging the groups
+
 ## 1.46.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates

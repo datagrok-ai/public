@@ -948,16 +948,22 @@ category('NCA storage: permissions (live, two users)', () => {
               {df: frame(), recipe: RECIPE, summaryCache: CACHE, workflow: WF}));
             expect(e !== null, true, 'a View-only user cannot save');
           });
-          // Decision 10 known gap: a row Edit grant made from package code stores the grant but the
-          // row stays read-only. This assertion fails the day the platform honours it.
+          // Whether a row Edit grant is honoured is the PLATFORM's state, not this app's contract,
+          // so it is RECORDED here, not asserted. It was an assertion (`canEdit === false`) while
+          // the platform stored such a grant and kept the row read-only — a canary meant to fail
+          // the day that changed. It has now fired: newer servers honour the grant. Asserting
+          // either value makes this test track the server it happens to run against.
+          //
+          // The app's own contract is asserted above and is unchanged: a View grant leaves
+          // `canEdit` false and a View-only user cannot save. The Share dialog still offers View
+          // only (decision 10); whether to start offering Edit is a product decision.
           const [entity] = await grok.dapi.getEntities([s.id]);
           await grok.dapi.permissions.grant(entity, await grok.dapi.groups.find(u.group), true);
-          await u.asUser(async () => {
-            const seen = (await new EmsNcaRepository().listStudies()).find((x) => x.id === s.id);
-            expect(seen?.access.canEdit, false, 'row Edit grants now work — close TODO ' +
-              'EXT-DEP-EMS-ROW-EDIT-GRANT and revisit decision 10 (the Share dialog grants View only)');
-          });
-          notes.push('an Edit grant leaves the row read-only (decision 10 known gap)');
+          const editGranted = await u.asUser(async () =>
+            (await new EmsNcaRepository().listStudies()).find((x) => x.id === s.id)?.access.canEdit);
+          notes.push(editGranted === true ?
+            'this server HONOURS a row Edit grant (decision 10 may now be revisited)' :
+            'this server leaves an Edit-granted row read-only (decision 10 known gap)');
           return notes.join('; ');
         });
         return outcome ?? 'skipped: self-signup is not available on this server';

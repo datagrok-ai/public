@@ -83,7 +83,7 @@ export async function runDiffStudioTreeBrowser(treeNode: any) : Promise<void> {
 //input: double a = 45 { category: Throw parameters; caption: Angle; min: 20; max: 70; units: deg }
 //output: double maxDist { caption: Max distance }
 //output: double maxHeight { caption: Max height }
-//output: dataframe df { caption: Trajectory; viewer: Line chart(multiAxis: "false", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | Grid() }
+//output: dataframe df { caption: Trajectory; viewer: Line chart(multiAxis: "false", autoLayout: "false", showAggrSelectors: "false") | Grid() }
 //meta.role: model
 //editor: Compute2:RichFunctionViewEditor
 //meta.runOnOpen: true
@@ -173,7 +173,7 @@ export async function runModel(model: string, inputsTabDockRatio: number, graphs
 //input: double Ko = 0.000363 {nullable: false; units: g/L; category: Parameters} [Monod type model parameter]
 //input: double Kla = 0.017 {nullable: false; units: 1/s; category: Parameters} [Volumetric mass transfer coefficient]
 //input: double Cod = 15 {nullable: false; units: kg/m³; category: Parameters} [Liquid phase dissolved oxygen saturation concentration]
-//output: dataframe df {caption: Acid Production; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", segmentColumnName: "_Stage", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100, segmentColumnName: "_Stage")}
+//output: dataframe df {caption: Acid Production; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", segmentColumnName: "_Stage", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100, segmentColumnName: "_Stage")}
 export async function ivpModel_Acid_Production(_t0: number, _t1: number, _h: number, X: number, S: number, O: number, P: number, overall: number, muM: number, alpha: number, beta: number, gamma: number, lambda: number, delta: number, phi: number, Ks: number, Ko: number, Kla: number, Cod: number): Promise<DG.DataFrame> {
   return await runDiffStudioModel('System:AppData/DiffStudio/library/acid-production.ivp', {_t0, _t1, _h, X, S, O, P, overall, muM, alpha, beta, gamma, lambda, delta, phi, Ks, Ko, Kla, Cod});
 }
@@ -236,7 +236,7 @@ export async function ivpModel_Acid_Production(_t0: number, _t1: number, _h: num
 //input: double k23 = 0.0474 {nullable: false; category: Reaction constants} [NO2 + O3 -> NO3]
 //input: double k24 = 1780 {nullable: false; category: Reaction constants} [NO3 + NO2 -> N2O5]
 //input: double k25 = 3.12 {nullable: false; category: Reaction constants} [N2O5 -> NO3 + NO2]
-//output: dataframe df {caption: Pollution; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100)}
+//output: dataframe df {caption: Pollution; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100)}
 export async function ivpModel_Pollution(_t0: number, _t1: number, _h: number, y1: number, y2: number, y3: number, y4: number, y5: number, y6: number, y7: number, y8: number, y9: number, y10: number, y11: number, y12: number, y13: number, y14: number, y15: number, y16: number, y17: number, y18: number, y19: number, y20: number, k1: number, k2: number, k3: number, k4: number, k5: number, k6: number, k7: number, k8: number, k9: number, k10: number, k11: number, k12: number, k13: number, k14: number, k15: number, k16: number, k17: number, k18: number, k19: number, k20: number, k21: number, k22: number, k23: number, k24: number, k25: number): Promise<DG.DataFrame> {
   return await runDiffStudioModel('System:AppData/DiffStudio/library/pollution.ivp', {_t0, _t1, _h, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14, y15, y16, y17, y18, y19, y20, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18, k19, k20, k21, k22, k23, k24, k25});
 }
@@ -274,7 +274,7 @@ export async function ivpModel_Pollution(_t0: number, _t1: number, _h: number, y
 //input: double T = 300 {nullable: false; units: K;     caption: Temperature; category: Parameters;  min: 250; max: 350}            [Reactor temperature (K). 300 K ≈ 27 °C]
 //input: double P = 1 {nullable: false; units: atm;   caption: Pressure;    category: Parameters;  min: 1;   max: 2}              [Total headspace pressure]
 //input: double switchTime = 135 {nullable: false; units: min;   caption: Switch;   category: Duration;        min: 70;  max: 180; step: 10}  [Transition from UF concentration (VL falls) to diafiltration (VL constant)]
-//output: dataframe df {caption: Bioreactor; comparison: {"index": "t"}; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", segmentColumnName: "_Stage", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100, segmentColumnName: "_Stage")}
+//output: dataframe df {caption: Bioreactor; comparison: {"index": "t"}; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", segmentColumnName: "_Stage", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100, segmentColumnName: "_Stage")}
 export async function ivpModel_Bioreactor(mode: string, _t0: number, _t1: number, _h: number, FFox: number, KKox: number, FFred: number, KKred: number, Ffree: number, Kfree: number, FKred: number, FKox: number, MEAthiol: number, DO2: number, yO2P: number, CYST: number, VL: number, filtration: number, qin: number, yO2in: number, T: number, P: number, switchTime: number): Promise<DG.DataFrame> {
   return await runDiffStudioModel('System:AppData/DiffStudio/models/bioreactor.ivp', {_t0, _t1, _h, FFox, KKox, FFred, KKred, Ffree, Kfree, FKred, FKox, MEAthiol, DO2, yO2P, CYST, VL, filtration, qin, yO2in, T, P, switchTime});
 }
@@ -307,7 +307,7 @@ export async function ivpModel_Bioreactor(mode: string, _t0: number, _t1: number
 //input: double V3 = 30 {nullable: false; caption: Peri volume;   category: PK parameters; min: 20;  max: 40}         [Volume of the peripheral compartment]
 //input: double EC50 = 8 {nullable: false; caption: Effect;        category: PD parameters; min: 1;   max: 10}         [Drug concentration giving half-maximal effect]
 //input: double Rate = 0.2 {nullable: false; category: PD parameters; min: 0.1; max: 0.5}                                [Turnover rate of the effect variable]
-//output: dataframe df {caption: PK-PD; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100)}
+//output: dataframe df {caption: PK-PD; viewer: Grid(block: 100) | Line chart(block: 100, multiAxis: "true", autoLayout: "false", showAggrSelectors: "false") | DiffStudio Facet(block: 100)}
 export async function ivpModel_PK_PD(_count: number, _t0: number, _t1: number, _h: number, depot: number, centr: number, peri: number, eff: number, C2: number, C3: number, dose: number, KA: number, CL: number, V2: number, Q: number, V3: number, EC50: number, Rate: number): Promise<DG.DataFrame> {
   return await runDiffStudioModel('System:AppData/DiffStudio/models/pk-pd.ivp', {_count, _t0, _t1, _h, depot, centr, peri, eff, C2, C3, dose, KA, CL, V2, Q, V3, EC50, Rate});
 }

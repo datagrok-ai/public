@@ -4,7 +4,7 @@ declare let grok: typeof _grok, DG: typeof _DG;
 
 import * as ui from 'datagrok-api/ui';
 
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, settled, test} from '@datagrok-libraries/test/src/test';
 import {withRestrictedUser} from './domain-lifecycle';
 
 // DG.DomainFrameEditor — THE single writer of the '~state'/'~changes'/'~errors'
@@ -217,6 +217,71 @@ category('Dapi: domain frame editor', () => {
         `stale original survived the rewrite (still '${before}')`);
       editor.discard();
       expect(df.get('name', 0), 'Rewritten', 'discard restored the pre-rewrite value');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
+  /** Edits a cell the way a grid does: writes it, then hands it to the editor. */
+  function type(editor: DomainFrameEditor, row: number, value: string): void {
+    editor.dataFrame.getCol('name').set(row, value, false);
+    editor.commitEdit(row, 'name');
+  }
+
+  test('a cell put back and changed again after a walk over other rows is pending', async () => {
+    const prefix = `fe-again-${stamp()}`;
+    await seed(prefix, 10);
+    try {
+      const editor = await editorFor(prefix);
+      const visit = () => {
+        for (let row = 0; row < 10; row++)
+          editor.beginEdit(row);
+        editor.beginEdit(0);
+      };
+      visit();
+      type(editor, 0, 'New');
+      visit();
+      type(editor, 0, 'Item 0');
+      expect(editor.isDirty, false, 'the cell is back to its value');
+      type(editor, 0, 'New');
+      expect(editor.changesOf(0)['name'], 'Item 0', 'the edit is not pending');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
+  test('discard restores a cell edited again without leaving it', async () => {
+    const prefix = `fe-twice-${stamp()}`;
+    await seed(prefix, 1);
+    try {
+      const editor = await editorFor(prefix);
+      const df = editor.dataFrame;
+      df.currentRowIdx = 0;
+      editor.beginEdit(0);
+      for (const value of ['First', 'Second']) {
+        type(editor, 0, value);
+        editor.discard();
+        expect(df.get('name', 0), 'Item 0', `discard after "${value}"`);
+      }
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
+  test('an edit of the last row is pending when the grid adds a new row before reporting it', async () => {
+    const prefix = `fe-last-${stamp()}`;
+    await seed(prefix, 1);
+    try {
+      const editor = await editorFor(prefix);
+      editor.dataFrame.currentRowIdx = 0;
+      editor.beginEdit(0);
+      editor.dataFrame.getCol('name').set(0, 'Edited', false);
+      editor.dataFrame.rows.addNew();
+      editor.commitEdit(0, 'name', 'Item 0');
+      expect(editor.changesOf(0)['name'], 'Item 0', 'the edit is not pending');
       editor.detach();
     } finally {
       await cleanup(prefix);
@@ -690,6 +755,30 @@ category('Dapi: domain frame editor', () => {
     }
   });
 
+  test('refresh: rows that arrive after an edit or a newer refresh are dropped', async () => {
+    const prefix = `fe-late-${stamp()}`;
+    await seed(prefix, 2);
+    try {
+      const editor = await editorFor(prefix);
+      const before = editor.dataFrame;
+      const late = editor.refresh();
+      editor.setValue(0, 'name', 'Mine');
+      expect(await late === before, true, 'the frame was replaced under the edit');
+      expect(before.get('name', 0), 'Mine');
+      expect(editor.changeCount, 1);
+      const frames = await Promise.all([editor.refresh({...specFor(prefix), limit: 1}), editor.refresh()]);
+      expect(frames[1] === before, false, 'the last refresh did not land');
+      expect(editor.dataFrame === frames[1], true, 'an older refresh won');
+      expect(frames[1].rowCount, 1, 'the query of the superseded refresh is forgotten');
+      const checked = editor.refresh();
+      editor.validate();
+      expect(await checked === frames[1], false, 'a refresh with nothing pending dropped its rows');
+      editor.detach();
+    } finally {
+      await cleanup(prefix);
+    }
+  });
+
   test('onDirtyChanged: every transition, refresh() included', async () => {
     const prefix = `fe-dirty-${stamp()}`;
     await seed(prefix, 2);
@@ -926,6 +1015,37 @@ category('Dapi: domain frame editor', () => {
       expect(grid.dataFrame.dart === editor.dataFrame.dart, true, 'the grid and editor drifted apart');
     } finally {
       grid?.detach();
+      editor?.detach();
+      await cleanup(prefix);
+    }
+  });
+
+  test('Grid.attachEditor: pasted rows are pending changes, and discard restores each', async () => {
+    const prefix = `fe-paste-${stamp()}`;
+    await seed(prefix, 3);
+    let grid: _DG.Grid | null = null;
+    let editor: DomainFrameEditor | null = null;
+    try {
+      editor = await editorFor(prefix);
+      const df = editor.dataFrame;
+      const names = () => df.getCol('name').toList().join('|');
+      const original = names();
+      grid = DG.Grid.create(df);
+      document.body.append(grid.root);
+      grid.attachEditor(editor);
+      await settled(grid);
+      df.currentCell = df.cell(0, 'name');
+      grid.overlay.focus();
+      const data = new DataTransfer();
+      data.setData('text', 'p0\np1\np2\n');
+      grid.overlay.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+      expect(names(), 'p0|p1|p2', 'the paste did not reach the frame');
+      expect(editor.changeCount, 3, 'the pasted rows are not pending');
+      editor.discard();
+      expect(names(), original, 'discard did not restore the pasted rows');
+    } finally {
+      grid?.detach();
+      grid?.root.remove();
       editor?.detach();
       await cleanup(prefix);
     }

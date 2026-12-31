@@ -267,7 +267,7 @@ by active code. All active AI features now route through `ClaudeRuntimeClient`.
 
 The model provider, key and model are the Grokky package's credentials, per group: `provider`, `apiKey`, `model`
 (the one model every turn runs on) and, where a provider needs them, `baseUrl`, `region`, `apiFormat` and
-`service`. The runtime reads the user's set with the container token of their WebSocket (`src/credentials.ts`);
+`service`; for a gateway also `header.<name>`, `apiKeyHeader` and `baseModel` (the model behind an alias). The runtime reads the user's set with the container token of their WebSocket (`src/credentials.ts`);
 it has no other source, so a user without credentials gets an error. Wire formats are classes in `agent/grokky_agent/formats.py`, providers in `agent/grokky_agent/providers/`.
 Claude subscription logins are not supported. Details: [Credentials](docs/CLAUDE_CODE_FLOW.md#credentials).
 

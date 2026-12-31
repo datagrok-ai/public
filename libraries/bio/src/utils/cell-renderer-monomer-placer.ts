@@ -393,6 +393,7 @@ export class MonomerPlacer extends CellRendererBackBase<string> {
         this.sysMonomerLib = libHelper.getMonomerLib();
       })(),
     ]);
+    if (this.destroyed) return;
 
     this.subs.push(this.sysMonomerLib!.onChanged.subscribe(() => {
       this.reset();

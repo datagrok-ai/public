@@ -258,6 +258,21 @@ category('JS: domain handlers', () => {
     }
   });
 
+  test('DomainObjectHandler: a command it registers does not break the lookup for other objects', async () => {
+    const checked: any[] = [];
+    class CommandDoh extends DG.DomainObjectHandler {
+      isApplicable(x: any): boolean {
+        checked.push(x);
+        return super.isApplicable(x);
+      }
+    }
+    new CommandDoh('apitests.item').registerParamFunc('ApiTests: param func probe', () => {});
+    // Looks through the commands of every type; a string has no default one to run.
+    const other = 'apitests: not a domain row';
+    DG.ObjectHandler.runDefaultAction(other);
+    expect(checked.includes(other), true, 'the check of the registered command was not called');
+  });
+
   test('renderMarkup: the platform passes its render context to a registered handler', async () => {
     // Many-to-many chips render their target rows through the winning handler
     // with {relation, table, input} (ARCHITECTURE §5.8) so one handler can tell

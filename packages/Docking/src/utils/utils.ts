@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import { BiostructureData } from '@datagrok-libraries/bio/src/pdb/types';
 
-import { BINDING_ENERGY_COL, POSE_COL, setAffinity, setPose, TARGET_PATH } from './constants';
+import { BINDING_ENERGY_COL, ERROR_COL_NAME, ERROR_MESSAGE, POSE_COL, setAffinity, setPose, TARGET_PATH } from './constants';
 
 export function getRemarksFromPdb(pdbString: string): { [name: string]: number } {
   const result: { [name: string]: number } = {};
@@ -161,4 +161,33 @@ export function processAutodockResults(autodockResults: DG.DataFrame, table: DG.
   const processedTable = DG.DataFrame.fromColumns([poseCol, affinityCol]);
   affinityCol.setTag(DG.TAGS.DESCRIPTION, affinityDescription);
   return processedTable;
+}
+
+// Re-applied on render: a Molecule3D renderer loaded later resets the sizes.
+export function styleDockingGrid(grid: DG.Grid, poseColName: string, energyColName: string): void {
+  const rowHeight = 100;
+  const poseWidth = 100;
+  const energyWidth = 150;
+
+  grid.onCellRender.subscribe((args: DG.GridCellRenderArgs) => {
+    const {cell, g, bounds} = args;
+    const poseGridCol = grid.col(poseColName);
+    const energyGridCol = grid.col(energyColName);
+    const value = cell.cell.value;
+    const isErrorPose = cell.isTableCell && cell.tableColumn?.name === poseColName &&
+      typeof value === 'string' && value.toLowerCase().includes(ERROR_COL_NAME);
+
+    if (grid.props.rowHeight !== rowHeight)
+      grid.setOptions({rowHeight});
+    if (poseGridCol)
+      poseGridCol.width = poseWidth;
+    if (energyGridCol)
+      energyGridCol.width = energyWidth;
+
+    if (isErrorPose) {
+      g.fillStyle = 'black';
+      g.fillText(ERROR_MESSAGE, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      args.preventDefault();
+    }
+  });
 }

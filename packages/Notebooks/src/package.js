@@ -49,6 +49,12 @@ function attachWidget(widget, host) {
   widget.processMessage(Widget.Msg.AfterAttach);
 }
 
+function detachWidget(widget) {
+  widget.processMessage(Widget.Msg.BeforeDetach);
+  widget.node.remove();
+  widget.processMessage(Widget.Msg.AfterDetach);
+}
+
 function scopeOutputStyles(container) {
   const prefix = '@scope (.notebooks-editor)';
   const scope = (css) => {
@@ -138,11 +144,14 @@ class NotebookView extends DG.ViewBase {
     this.nbContext = null;
     this.subs.splice(0).forEach((sub) => sub.unsubscribe());
     ui.empty(this.root);
+    // set when the view closes or renders again while this render still waits
+    const rendering = {stale: false};
+    this.subs.push({unsubscribe: () => rendering.stale = true});
     try {
       ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
       await ensureContainer();
       ui.setUpdateIndicator(this.root, true, 'Loading notebook...');
-      await build();
+      await build(rendering);
     } catch (e) {
       ui.empty(this.root);
       this.root.appendChild(ui.divV([
@@ -284,10 +293,10 @@ class NotebookView extends DG.ViewBase {
   }
 
   editMode() {
-    return this.render(() => this.buildEditor());
+    return this.render((rendering) => this.buildEditor(rendering));
   }
 
-  async buildEditor() {
+  async buildEditor(rendering) {
     await this.initNotebook();
 
     this.subs.push(grok.events.onEvent('d4-entity-edited').subscribe((e) => {
@@ -300,6 +309,10 @@ class NotebookView extends DG.ViewBase {
     const metadata = await datagrokMetadata(this.notebook);
     const manager = new ServiceManager({serverSettings: NotebookView.getSettings()});
     await manager.ready;
+    if (rendering.stale) {
+      manager.dispose();
+      return;
+    }
 
     const renderMime = new RenderMimeRegistry({
       initialFactories: initialFactories,
@@ -372,6 +385,12 @@ class NotebookView extends DG.ViewBase {
       {unsubscribe: () => {
         completer.processMessage(Widget.Msg.BeforeDetach);
         outputStyles.disconnect();
+        this.nbContext = null;
+        // The widget goes first: closing it through the manager would ask to save a dirty notebook again.
+        detachWidget(nbWidget);
+        nbWidget.dispose();
+        docManager.dispose();
+        manager.dispose();
       }},
     );
 
@@ -470,6 +489,66 @@ class NotebookView extends DG.ViewBase {
     return script.join('');
   }
 
+  /** The proxied socket as JupyterLab expects it: open once the proxy reached the container. */
+  static wrapKernelSocket(ws) {
+    let connected = false;
+    let onopen = null;
+    const buffer = [];
+    // The proxy accepts the socket before it dials the container: the socket is open only once the proxy
+    // says CONNECTED. Opening earlier makes JupyterLab reset its reconnect count on every failed attempt.
+    ws.addEventListener('message', (event) => {
+      if (event.data !== 'CONNECTED')
+        return;
+      connected = true;
+      for (const m of buffer)
+        ws.send(m);
+      buffer.length = 0;
+      onopen?.call(ws, new Event('open'));
+    });
+    return new Proxy(ws, {
+      set(target, prop, value) {
+        if (prop === 'onopen')
+          onopen = value;
+        else if (prop === 'onmessage') {
+          target[prop] = function(event) {
+            if (event.data === 'CONNECTED')
+              return;
+            if (typeof event.data === 'string')
+              event = new MessageEvent(event.type, {data: scrubToken(event.data)});
+            value(event);
+          };
+        } else
+          target[prop] = value;
+
+        return true;
+      },
+
+      get(target, prop) {
+        if (prop === 'send') {
+          return new Proxy(target[prop], {
+            apply: (sendMethod, thisArg, argumentsList) => {
+              if (typeof argumentsList[0] === 'string')
+                argumentsList[0] = fillPlaceholders(argumentsList[0]);
+              if (!connected)
+                buffer.push(argumentsList[0]);
+              else
+                return Reflect.apply(sendMethod, target, argumentsList);
+            },
+          });
+        } else if (prop === 'close') {
+          // Intercept close method to ensure correct context
+          return function(...args) {
+            console.log('Calling WebSocket close...');
+            return Reflect.apply(target[prop], target, args); // Call close on the actual WebSocket
+          };
+        } else if (prop === 'onopen')
+          return onopen;
+        else
+          return Reflect.get(target, prop);
+      },
+    });
+  }
+
   static getSettings() {
     const _settings = {
       baseUrl: 'http://localhost:8080/notebook', // host will be removed, needed only to extract path and use it in proxy request to container
@@ -526,54 +605,7 @@ function createDockerWebSocket(url, _) {
 
 const DockerWebSocket = new Proxy(createDockerWebSocket, {
   construct(target, args) {
-    const ws = target(...args);
-    let connected = false;
-    const buffer = [];
-    return new Proxy(ws, {
-      set(target, prop, value) {
-        if (prop === 'onmessage') {
-          target[prop] = function(event) {
-            if (event.data === 'CONNECTED') {
-              connected = true;
-              if (buffer.length !== 0) {
-                for (const m of buffer)
-                  ws.send(m);
-                buffer.length = 0;
-              }
-              return;
-            }
-            if (typeof event.data === 'string')
-              event = new MessageEvent(event.type, {data: scrubToken(event.data)});
-            value(event);
-          };
-        } else
-          target[prop] = value;
-
-        return true;
-      },
-
-      get(target, prop) {
-        if (prop === 'send') {
-          return new Proxy(target[prop], {
-            apply: (sendMethod, thisArg, argumentsList) => {
-              if (typeof argumentsList[0] === 'string')
-                argumentsList[0] = fillPlaceholders(argumentsList[0]);
-              if (!connected)
-                buffer.push(argumentsList[0]);
-              else
-                return Reflect.apply(sendMethod, target, argumentsList);
-            },
-          });
-        } else if (prop === 'close') {
-          // Intercept close method to ensure correct context
-          return function(...args) {
-            console.log('Calling WebSocket close...');
-            return Reflect.apply(target[prop], target, args); // Call close on the actual WebSocket
-          };
-        } else
-          return Reflect.get(target, prop);
-      },
-    });
+    return NotebookView.wrapKernelSocket(target(...args));
   },
 });
 

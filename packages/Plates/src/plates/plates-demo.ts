@@ -24,9 +24,19 @@ export function __createDummyPlateData(): Promise<void> {
   return demoPlatesSeeding;
 }
 
+/** Keep in sync with the grant loop of scripts/setup-plts-schema.js: a grant needs Share on the table. */
+const pltsSecuringTables = ['plate_type', 'property', 'template', 'plate'];
+
+async function canSetupPltsSchema(): Promise<boolean> {
+  const access = await Promise.all(pltsSecuringTables.map((t) => grok.dapi.domains.table(`plts.${t}`).access()));
+  return access.every((a) => a.can.share);
+}
+
 async function seedDemoPlateData() {
   await initPlates();
   if (plateTypes.length === 0) {
+    if (!await canSetupPltsSchema())
+      return;
     await grok.functions.call('Plates:SetupPltsSchema');
     await initPlates(true);
   }

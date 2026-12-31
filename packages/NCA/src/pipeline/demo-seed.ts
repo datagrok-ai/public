@@ -115,7 +115,7 @@ function demoSourceFrame(table: DG.DataFrame, study: DemoStudySpec, spec: DemoAn
 }
 
 /** The demo recipe: `recipeFor` (the pipeline's, replayed on open to the same fingerprint) with the
- *  pinned thresholds, the grouping, the annotations and — Study 5 only — the infusion fields (PD-5). */
+ *  pinned thresholds, the grouping and the annotations. */
 function demoRecipe(m: PipelineMapping, pr: PipelineRules, src: DG.DataFrame, study: DemoStudySpec):
   AnalysisRecipe {
   const sex = sexOf(src, m);
@@ -126,10 +126,14 @@ function demoRecipe(m: PipelineMapping, pr: PipelineRules, src: DG.DataFrame, st
     acceptanceRSquared: DEMO_THRESHOLDS.acceptanceRSquared,
     groupByCols: [...study.groupBy],
     ...(study.derived !== undefined ? {derived: study.derived} : {}),
-    columns: study.infusion !== undefined ?
-      {...base.columns, infusionSource: 'value', infusionDurationCol: null,
-        infusionDurationScalar: study.infusion.hours} :
-      base.columns,
+    // No infusion override: `recipeFor` carries the mapped duration COLUMN (demo mapping, `:87`), and
+    // the app now reads it off the contract. The PD-5 workaround that pinned Study 5 to a `value`
+    // scalar existed only because `buildContract` dropped the column (BUG-INFUSION-COLUMN-IGNORED), so
+    // the column path computed a duration-less infusion; with that fixed both paths give the same
+    // numbers to the last digit (asserted by `infusion-duration-column-tests.ts`), and the demo now
+    // exercises the column path a scientist actually uses. `study.infusion.hours` stays as the drift
+    // assertion at `:217` — the pinned demo values rely on that duration being uniform.
+    columns: base.columns,
   };
   const subjectCol = src.col(m.subject);
   const passthroughCols: PassthroughColumnSpec[] = study.passthrough.map((name) => {

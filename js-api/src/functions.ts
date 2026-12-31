@@ -70,7 +70,9 @@ const FuncCallParamMapProxy = new Proxy(class {
       return new Proxy(new target(...args), {
         get: function (target: any, prop: string) {
           const val = target[prop];
-          if (typeof val === 'function') {
+          const isMethod = typeof val === 'function' &&
+            (typeof prop !== 'string' || ['get', 'set', 'has', 'keys'].includes(prop) || !target.has(prop));
+          if (isMethod) {
             return function (...args :string[]) {
               return val.apply(target, args);
             };
@@ -154,10 +156,17 @@ export class Functions {
    * An output declared with `action: join(table)` is joined into that input table, and the call returns it
    * emptied. To get the result and leave the input unchanged, prepare the call, set
    * `call.setAuxValue('addColumn', false)`, and read `call.getOutputParamValue()` after `await call.call()`.
+   * With [showProgress], the call is shown in the task bar until it ends, unless [progress] is given.
    * @example
    * const mw = await grok.functions.call('Chem:SmilesToMw', {smiles: 'CCO'}); */
   async call(name: string, parameters: object = {}, showProgress: boolean = false, progress: ProgressIndicator | null = null): Promise<any> {
-    return toJs(await api.grok_CallFunc(name, parameters, showProgress, toDart(progress)));
+    const taskBar = showProgress && !progress ? DG.TaskBarProgressIndicator?.create(name) ?? null : null;
+    try {
+      return toJs(await api.grok_CallFunc(name, parameters, showProgress, toDart(progress ?? taskBar)));
+    }
+    finally {
+      taskBar?.close();
+    }
   }
 
   /** Evaluates a GrokScript expression (or a bare function name) in [context] and returns the result;
@@ -186,8 +195,14 @@ export class Functions {
   /** Returns a function with the specified name, or null if not found.
    * See also {@link find}. */
   async find(name: string): Promise<Func | null> {
-    let f = await this.eval(name);
-    return (f instanceof Func) ? f : null;
+    try {
+      const f = await this.eval(name);
+      return (f instanceof Func) ? f : null;
+    }
+    catch (e) {
+      console.warn(`Function "${name}" is not found:`, e);
+      return null;
+    }
   }
 
   /** Synchronously evaluates a GrokScript expression.
@@ -345,8 +360,10 @@ export class FuncCall extends Entity {
   get parentCall(): FuncCall { return toJs(api.grok_FuncCall_Get_ParentCall(this.dart)); }
   set parentCall(c: FuncCall) { api.grok_FuncCall_Set_ParentCall(this.dart, c.dart); }
 
-  /** When the call started. */
-  get started(): dayjs.Dayjs { return dayjs(api.grok_FuncCall_Get_Started(this.dart)); }
+  private static _toDayjs(ms: number | null): dayjs.Dayjs { return (ms == null ? null : dayjs(ms))!; }
+
+  /** When the call started, or null when it has not. */
+  get started(): dayjs.Dayjs { return FuncCall._toDayjs(api.grok_FuncCall_Get_Started(this.dart)); }
 
   set started(value: dayjs.Dayjs) {
     if (!(dayjs.isDayjs(value) || value == null))
@@ -354,8 +371,8 @@ export class FuncCall extends Entity {
     api.grok_FuncCall_Set_Started(this.dart, value?.valueOf());
   }
 
-  /** When the call finished. */
-  get finished(): dayjs.Dayjs { return dayjs(api.grok_FuncCall_Get_Finished(this.dart)); }
+  /** When the call finished, or null when it has not. */
+  get finished(): dayjs.Dayjs { return FuncCall._toDayjs(api.grok_FuncCall_Get_Finished(this.dart)); }
 
   /** Execution status: `Created`, `Running`, `Completed`, `Error`, or `Canceled`. */
   get status(): string { return api.grok_FuncCall_Get_Status(this.dart); }
@@ -447,9 +464,9 @@ export class FuncCall extends Entity {
     return this;
   }
 
-  /** Requests cancellation of a running call. */
-  cancel(): Promise<void> {
-    return api.grok_FuncCall_Cancel(this.dart);
+  /** Requests cancellation of a running call; does not wait for the server to stop it. */
+  async cancel(): Promise<void> {
+    api.grok_FuncCall_Cancel(this.dart);
   }
 
   /** Executes the function call synchronously*/

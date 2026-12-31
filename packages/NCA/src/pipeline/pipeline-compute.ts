@@ -393,7 +393,14 @@ export function rowRoutes(sub: DG.DataFrame, m: PipelineMapping):
     r.codes !== null && r.codes[i] !== DG.INT_NULL ? r.codes[i] : ROUTE_STRING_TO_CODE[m.defaultRoute!]])};
 }
 
-function contractFor(sub: DG.DataFrame, m: PipelineMapping, blqName: string | null,
+/**
+ * Exported ONLY so `contract-builder-parity-tests.ts` can assert that every role a
+ * `PipelineMapping` can supply actually reaches the contract — the guard against the
+ * drift that lost the infusion-duration column in the app builder
+ * (TEST-GAP-CONTRACT-BUILDER-DRIFT). The sparse roles (`animalId`, `nominalTime`,
+ * `samplingType`) are deliberately absent here: `PipelineMapping` cannot carry them.
+ */
+export function contractFor(sub: DG.DataFrame, m: PipelineMapping, blqName: string | null,
   routeName: string | null): ColumnContract {
   const u = unitsOf(m);
   const subjectCol = sub.col(m.subject)!;

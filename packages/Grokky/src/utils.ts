@@ -264,10 +264,78 @@ export function linkBareUrls(text: string): string {
     part.replace(/(^|\s)(https?:\/\/[^\s<>()[\]`]*[^\s<>()[\]`.,;:!?'"*_])/g, '$1<$2>')).join('');
 }
 
-/** Null when the platform's markdown parser throws (it did on a paragraph ending in `](`). */
+const MARKED_JS = '/js/common/quill/marked.min.js';
+const INERT_TAGS = new Set(['P', 'BR', 'HR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'STRONG', 'B', 'EM', 'I', 'DEL', 'S',
+  'CODE', 'PRE', 'BLOCKQUOTE', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'IMG']);
+const INERT_ATTRS = new Set(['href', 'src', 'alt', 'title', 'align', 'start']);
+let platformSanitizes: boolean | undefined;
+
+/** Whether `ui.markdown` honors `sanitize`. The js-api of a 1.28.1 platform drops the option and renders the HTML
+ * as is, event handlers and `#{...}` markup included; there marked, which that platform ships, starts loading. */
+export function platformSanitizesMarkdown(): boolean {
+  if (platformSanitizes === undefined) {
+    platformSanitizes = !ui.markdown('<b onclick="">x</b>', {sanitize: true}).querySelector('[onclick]');
+    if (!platformSanitizes)
+      DG.Utils.loadJsCss([MARKED_JS]);
+  }
+  return platformSanitizes;
+}
+
+/** Renders markdown from a model or data with its HTML sanitized. Where the platform cannot sanitize, marked parses
+ * it in an inert document, of which only plain markup and web links are kept; null until marked has loaded. */
+export function untrustedMarkdown(text: string): HTMLElement | null {
+  if (platformSanitizesMarkdown())
+    return ui.markdown(text, {sanitize: true});
+  const marked = (window as any).marked;
+  if (!marked)
+    return null;
+  const body = new DOMParser().parseFromString(marked.parse(text), 'text/html').body;
+  keepInertMarkup(body);
+  const root = ui.element('span', 'd4-markup');
+  root.append(...body.childNodes);
+  return root;
+}
+
+function keepInertMarkup(parent: Element): void {
+  for (const node of [...parent.childNodes]) {
+    if (node.nodeType === Node.TEXT_NODE)
+      continue;
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      node.remove();
+      continue;
+    }
+    const el = node as Element;
+    keepInertMarkup(el);
+    if (!INERT_TAGS.has(el.tagName)) {
+      el.replaceWith(...el.childNodes);
+      continue;
+    }
+    for (const {name, value} of [...el.attributes]) {
+      const keep = name === 'class' ? el.tagName === 'CODE' && /^language-[\w-]+$/.test(value) :
+        INERT_ATTRS.has(name) && (name !== 'href' && name !== 'src' || isWebUrl(value));
+      if (!keep)
+        el.removeAttribute(name);
+    }
+    if (el.tagName === 'A') {
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+}
+
+function isWebUrl(url: string): boolean {
+  try {
+    return ['http:', 'https:', 'mailto:'].includes(new URL(url, location.href).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Null when the platform's markdown parser throws (it did on a paragraph ending in `](`), or before the
+ * fallback parser has loaded. */
 export function tryMarkdown(content: string): HTMLElement | null {
   try {
-    return ui.markdown(normalizeMarkdownTables(linkBareUrls(content)), {sanitize: true});
+    return untrustedMarkdown(normalizeMarkdownTables(linkBareUrls(content)));
   } catch {
     return null;
   }

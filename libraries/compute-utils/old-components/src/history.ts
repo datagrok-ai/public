@@ -112,10 +112,11 @@ export const setGridCellRendering = (
 
       if (!run) return;
 
-      const authorIcon = run.author.picture as HTMLElement;
+      const authorIcon = (run.author?.picture ?? ui.iconFA('user')) as HTMLElement;
       $(authorIcon).css({'width': '25px', 'height': '25px', 'fontSize': '20px'});
 
-      ui.bind(run.author, authorIcon);
+      if (run.author)
+        ui.bind(run.author, authorIcon);
 
       const experimentalTag = ui.iconFA('flask', null, 'Experimental run');
       experimentalTag.classList.add('fad', 'fa-sm');

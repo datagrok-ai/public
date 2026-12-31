@@ -1,5 +1,9 @@
 # Compute2 changelog
 
+## v.next
+
+* core#2988: Sensitivity analysis: Fixed a click in the results grid failing for a function with scalar outputs only
+
 ## 1.8.1 (2026-12-17)
 
 * Lowered the required Datagrok API version to 1.28.1

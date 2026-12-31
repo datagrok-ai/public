@@ -21,7 +21,7 @@ export class UserSettingsStorage {
   }
 
   /**
-   * Adds key-value pairs of object to storage
+   * Adds key-value pairs of object to storage; only the values that differ from the ones here are saved.
    * @param name - Storage name
    * @param {{[key: string]: string}} data
    * @param isPrivate - Value will be available only for current user. If false, shared storage is used. */

@@ -20,7 +20,7 @@ import {
 import {validateGraph} from './compiler/validator';
 import {selfCallChain, chainText} from './compiler/self-call';
 import {spaceOf} from './utils/space-of';
-import {emitScript} from './compiler/script-emitter';
+import {emitHeaderLines, emitScript} from './compiler/script-emitter';
 import {emitCreationScript, emitCreationScriptsForTables} from './compiler/creation-script-emitter';
 import {
   serializeFlow, deserializeFlow, downloadFlow, loadFlowFromFile, loadReportMessage, FlowLoadReport,
@@ -2142,17 +2142,11 @@ export class FuncFlowView extends DG.ViewBase {
     'Inputs/File Input', 'Inputs/Blob Input', 'Inputs/Map Input', 'Inputs/Dynamic Input',
   ]);
 
-  /** How many outputs the flow script declares (output nodes + SetVar
-   *  terminals). Decides whether the creation script needs the output
-   *  accessor — `.param` is only valid with more than one output. */
+  /** How many outputs the flow script declares (its `//output:` lines). Decides whether the creation script
+   *  needs the output accessor — `.param` is only valid with more than one output. */
   private flowOutputCount(): number {
-    let count = 0;
-    for (const n of this.flow.getNodes()) {
-      if (n.dgNodeType === 'output') count++;
-      else if (isSetVarNode(n) && String(n.inputValues['variableName'] ?? '').trim() !== '' &&
-          this.flow.getInputSource(n.id, 'value') != null) count++;
-    }
-    return count;
+    return emitHeaderLines(this.flow, {name: '', description: '', tags: []}, FLOW_LANGUAGE)
+      .filter((l) => l.startsWith('//output:')).length;
   }
 
   /** Belt-and-braces before stamping creation scripts: a bound script whose
