@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## 1.1.6 (2026-12-31)
+
+* Sketchers: Grokky works in the molecule and reaction sketchers open on the page, in a view, an app or a dialog (`DG.Widget.getAll()`). Its context names them first, so that a request such as "draw aspirin" goes to the open sketcher, and `list_sketchers` gives each a ref (`sk1`, ...) to pass as `widget` to the view function tools. A sketcher's own functions are used when it offers them (Chem's Crux sketchers read and edit the drawing); any other sketcher is read and set through `getMolecule` and `setMolecule`. While a sketcher is in a dialog or the current view, a short prompt such as "clear" is the sketcher's, not the platform's command. An open dialog's widgets come first in the context
+
 ## 1.1.5 (2026-12-24)
 
 * Bedrock: `apiFormat: bedrock-converse` runs Claude behind a gateway that serves only the Converse API

@@ -115,9 +115,10 @@ The assistant reaches a view's operations through the platform's `getFunctions()
    `db-view-functions.ts`, discovering the connection through the view's native `getQueryInfo`).
 
 Because a view can have hundreds of functions (TableView commands), Grokky never declares them all
-to Claude. Instead `viewFunctionTools()` declares four STATIC meta-tools every full-mode turn
+to Claude. Instead `viewFunctionTools()` declares five STATIC meta-tools every full-mode turn
 (stable defs — prompt-cache friendly): `list_view_functions(query, widget?)` (search, ≤10 results),
 `list_view_widgets()` (the view's widget tree: per-widget ref/type/aiDescription/function count),
+`list_sketchers()` (the molecule sketchers open anywhere on the page, below),
 `get_view_function_result(name, parameters, widget?)` (read-only invoke), and `call_view_function`
 (state-changing invoke — the verifier demands `datagrok_verify` after it). Runners resolve the live
 `grok.shell.v` at call time, inject the `view` argument, run `func.apply()`, and serialize the
@@ -125,6 +126,14 @@ result. The optional `widget` argument (a ref like `"0.2"` from `list_view_widge
 through `Widget.children`) retargets listing/invocation at a sub-widget's own `getFunctions()`.
 Defs go to the runtime as `clientTools`; the runtime exposes them via an in-process
 `datagrok-view` MCP server whose calls round-trip to the browser as `input_request`.
+
+**Sketchers** (`src/ai/sketcher-tools.ts`): the molecule and reaction sketchers the user sees, found through
+`DG.Widget.getAll()` (every `DG.chem.SketcherBase`, and every widget whose type names a sketcher and that offers
+functions; a host wrapping another, as core's sketcher wraps the one the user picked, is left out for the one inside),
+get `sk<N>` refs, kept per root and never reused. An `sk` ref works as `widget` in the view-function tools. A sketcher
+with functions of its own (Chem's Crux sketchers, core's sketcher) is driven through them; any other gets Grokky's
+`getMolecule` / `setMolecule` through its `DG.chem.Sketcher` host. `buildWorkspaceContext()` lists the sketchers first,
+those in dialogs first, with their briefings and what they hold, so that a request to draw goes to them.
 
 `aiDescription` and `getFunctions()` are WIDGET-level concepts (Dart `Widget` in d4, js-api
 `Widget`/`DartWidget`/`Viewer`/`ViewBase`) — views inherit them; the interop surface is
@@ -203,7 +212,9 @@ Setup functions called from `init()` that attach AI panels to platform UI elemen
 - `setupAgentScriptsUI()` — adds a Run button to file views under `MyFiles/agents/scripts/`
 
 `runPromptWithLifecycle()` is the central routing function: intercepts `!`/`!!` prefixes,
-skips `grok.ai.processPrompt()` when `rawRender` is on, and calls `runClaudeStreaming()`.
+skips `grok.ai.processPrompt()` when `rawRender` is on or a sketcher holds the user's attention (`sketcherInFocus()`:
+one in a dialog, or one filling much of the current view), so that a short prompt such as "clear" reaches the
+sketcher, and calls `runClaudeStreaming()`.
 
 Also exports `askWiki()` and `smartExecution()`, which back the Help and Execute search providers respectively.
 
