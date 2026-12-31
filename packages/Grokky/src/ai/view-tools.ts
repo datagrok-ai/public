@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {TABLE_TOOL_DEFS, TABLE_TOOL_RUNNERS} from './table-tools';
+import {listSketchers, sketcherByRef, sketcherFunctions, sketcherGone, sketcherRoots} from './sketcher-tools';
 
 export interface ViewToolDef {
   name: string;
@@ -31,7 +32,7 @@ function widgetChildren(w: any): any[] {
   }
 }
 
-function widgetAiDescription(w: any): string | null {
+export function widgetAiDescription(w: any): string | null {
   try {
     const d = w?.aiDescription;
     if (d)
@@ -40,7 +41,7 @@ function widgetAiDescription(w: any): string | null {
   return null;
 }
 
-function widgetFunctions(w: any): DG.Func[] {
+export function widgetFunctions(w: any): DG.Func[] {
   try {
     const list = w?.getFunctions?.();
     return Array.isArray(list) ? list.filter((f: any) => f?.name) : [];
@@ -58,7 +59,7 @@ export interface WidgetBrief {
 
 /** Dialogs are widgets too, but they live outside the view's DOM subtree —
  * surface them as extra widget roots (refs 'dlg0', 'dlg0.1', ...). */
-function openDialogs(): any[] {
+export function openDialogs(): any[] {
   try {
     const list = (DG.Dialog as any).getOpenDialogs?.();
     return Array.isArray(list) ? list.filter(Boolean) : [];
@@ -93,10 +94,20 @@ export function collectWidgets(view: DG.ViewBase | null): WidgetBrief[] {
   return result;
 }
 
-/** Resolves a ref from collectWidgets back to the live widget; '' / null → the view itself. */
+const SKETCHER_REF = /^sk\d+$/;
+
+/** What a tool says of a widget ref that names nothing open. */
+function noWidget(ref: unknown): string {
+  return SKETCHER_REF.test(String(ref)) ? sketcherGone(String(ref)) :
+    `No widget '${ref}' in the current view — call list_view_widgets for the current refs`;
+}
+
+/** Resolves a ref from collectWidgets back to the live widget; '' / null → the view itself; `sk1`... a sketcher. */
 function resolveWidgetRef(view: DG.ViewBase | null, ref: string | null | undefined): any {
   if (ref == null || ref === '')
     return view;
+  if (SKETCHER_REF.test(String(ref)))
+    return sketcherByRef(String(ref))?.widget ?? null;
   const parts = String(ref).split('.');
   const dlg = /^dlg(\d+)$/.exec(parts[0]);
   let w: any = view;
@@ -114,7 +125,13 @@ function resolveWidgetRef(view: DG.ViewBase | null, ref: string | null | undefin
 
 /** Widgets of [view] that carry an AI briefing — used in the workspace context snapshot. */
 export function widgetBriefings(view: DG.ViewBase | null, max: number = 6): WidgetBrief[] {
-  return collectWidgets(view).filter((w) => w.aiDescription).slice(0, max);
+  // the sketchers have a line of their own in the context
+  const sketchers = sketcherRoots();
+  const briefed = collectWidgets(view)
+    .filter((w) => w.aiDescription && !sketchers.has(resolveWidgetRef(view, w.ref)?.root));
+  // an open dialog's widgets first: it is what the user looks at, and the view's own would push it past the cut
+  const dialogs = briefed.filter((w) => w.ref.startsWith('dlg'));
+  return [...dialogs, ...briefed.filter((w) => !dialogs.includes(w))].slice(0, max);
 }
 
 /** Functions applicable to a view, via `view.getFunctions()`: registered functions whose
@@ -204,6 +221,10 @@ function serializeResult(value: any): any {
 function targetFunctions(view: DG.ViewBase | null, widgetRef: string | null | undefined): DG.Func[] | null {
   if (widgetRef == null || widgetRef === '')
     return viewFunctions(view);
+  if (SKETCHER_REF.test(String(widgetRef))) {
+    const s = sketcherByRef(String(widgetRef));
+    return s ? sketcherFunctions(s) : null;
+  }
   const w = resolveWidgetRef(view, widgetRef);
   return w ? widgetFunctions(w) : null;
 }
@@ -213,7 +234,7 @@ async function invokeViewFunction(args: any): Promise<any> {
   const name = args?.name;
   const funcs = targetFunctions(view, args?.widget);
   if (funcs === null)
-    return {success: false, error: `No widget '${args?.widget}' in the current view — call list_view_widgets for the current refs`};
+    return {success: false, error: noWidget(args?.widget)};
   const f = funcs.find((x) => x.name === name);
   if (!f) {
     return {
@@ -239,7 +260,8 @@ async function invokeViewFunction(args: any): Promise<any> {
 }
 
 const widgetRefProperty = {
-  widget: {type: 'string', description: 'Optional widget ref from list_view_widgets (e.g. "0.2", or "dlg0" for an open dialog) to target that widget instead of the view itself.'},
+  widget: {type: 'string', description: 'Optional widget ref from list_view_widgets (e.g. "0.2", or "dlg0" for an ' +
+    'open dialog), or a sketcher ref from list_sketchers ("sk1"), to target that widget instead of the view itself.'},
 };
 
 const invocationSchema = {
@@ -293,6 +315,14 @@ const VIEW_TOOL_DEFS: ViewToolDef[] = [
     inputSchema: {type: 'object', properties: {}},
   },
   {
+    name: 'list_sketchers',
+    description: 'List the molecule and reaction sketchers open anywhere on the page (views, dialogs, panels), ' +
+      'each with its ref (sk1, sk2, ...), where it is, what it is for and what it holds, and the functions it offers. ' +
+      'Pass a ref as `widget` to list_view_functions / get_view_function_result / call_view_function to read or ' +
+      'change it.',
+    inputSchema: {type: 'object', properties: {}},
+  },
+  {
     name: 'get_view_function_result',
     description: 'Invoke a READ-ONLY function of the current view or one of its widgets (one that inspects ' +
       'state without changing anything, e.g. getQueryInfo, listFlowNodes) and return its result. ' +
@@ -329,7 +359,7 @@ export function viewFunctionTools(): CollectedViewTools {
   runners.set('list_view_functions', (args: any) => {
     const funcs = targetFunctions(grok.shell.v, args?.widget);
     if (funcs === null)
-      return {total: 0, functions: [], note: `No widget '${args?.widget}' in the current view — call list_view_widgets for the current refs`};
+      return {total: 0, functions: [], note: noWidget(args?.widget)};
     let matched = funcs;
     if (args?.query) {
       matched = funcs
@@ -346,6 +376,7 @@ export function viewFunctionTools(): CollectedViewTools {
       ...(matched.length > FIND_LIMIT ? {note: `Showing ${FIND_LIMIT} of ${matched.length} — refine the query`} : {}),
     };
   });
+  runners.set('list_sketchers', () => listSketchers());
   runners.set('get_view_function_result', invokeViewFunction);
   runners.set('call_view_function', invokeViewFunction);
   return {defs: [...VIEW_TOOL_DEFS, ...TABLE_TOOL_DEFS], runners};

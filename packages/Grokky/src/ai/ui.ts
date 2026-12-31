@@ -3,6 +3,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {sketcherInFocus} from './sketcher-tools';
 import * as rxjs from 'rxjs';
 
 import {CombinedAISearchAssistant} from './search/combined-search';
@@ -317,7 +318,7 @@ export async function runPromptWithLifecycle(
     } else
       session.session.addUserMessage({role: 'user', content: [{type: 'text', text: prompt}]}, prompt);
 
-    if (!isAnswer && await grok.ai.processPrompt(prompt)) {
+    if (!isAnswer && !sketcherInFocus() && await grok.ai.processPrompt(prompt)) {
       // Built-in handler claimed the prompt — no AI response, just a green check next to it.
       session.session.markHandledNatively();
       session.endSession();

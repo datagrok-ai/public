@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {sketchersContext} from '../ai/sketcher-tools';
 import {widgetBriefings} from '../ai/view-tools';
 import {undoable} from './undoable';
 
@@ -97,6 +98,9 @@ export function buildViewContext(view: DG.ViewBase): string {
 /** Snapshot of everything the user has open: current view (detailed), other views, and workspace tables. */
 export function buildWorkspaceContext(): string {
   const lines: string[] = [];
+  const sketchers = sketchersContext();
+  if (sketchers)
+    lines.push(sketchers);
   const current = grok.shell.v;
   if (current) {
     lines.push(`Current view: "${current.name}" (${current.type})`);
