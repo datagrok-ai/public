@@ -1,0 +1,21 @@
+# Someone who builds dashboards: explores a database, writes SQL, opens a file, saves a dashboard with data sync and
+# shares it, then changes and saves it again.
+description: Explores a database and a file share, saves a dynamic dashboard, shares it, changes and saves it again
+weight: 1
+think: 20
+steps:
+  - op: startup.tab.returning
+    chance: 0.5
+  - db.schema
+  - op: query.adhoc
+    repeat: 2
+  - files.openCsv
+  - op: files.openCsv.large
+    chance: 0.3
+  - dashboard.save
+  - op: share.first
+    chance: 0.5
+  - op: dashboard.refresh
+    repeat: 2
+  - op: dashboard.resave
+    chance: 0.7

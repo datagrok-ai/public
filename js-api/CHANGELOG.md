@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2851: Functions: `FuncCall.call(showProgress, progress, {receiveOnly: true})` receives the dataframes a server call streams back without decoding them: each d42 output is a dataframe with the row count and no columns (other formats are decoded), and the call is not cached. For load generators such as `grok-core perf`
 * core#2883: Node: Fixed concurrent users of one process (a queue worker with `DATAGROK_MAX_CONCURRENT_TASKS` above 1, an app with `tokenContextMiddleware` or `withTokenContext`) sometimes getting each other's token in file reads, function calls and table uploads
 * core#3468: Groups: `groups.first()` loads the members and memberships again and `projects.first()` the children (`list()` does not); `groups.saveRelations` of a group read from a list keeps the members it was read without; membership changes made at the same time are all saved
 * core#3468: Files: `createDirectory` with a path makes that folder; `write`, `rename` and `move` of a source with a root (`_package.files`) stay inside it, and `move` no longer changes the list it is given; `readFilesAs...` read a folder with `#` or `%` in its name

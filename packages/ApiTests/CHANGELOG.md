@@ -2,6 +2,11 @@
 
 ## v.next
 
+* core#2851: Performance: dynamic dashboards as operations (`dashboard.save`, `.open`, `.refresh`, `.resave`), with `files.openCsv`, `db.schema`, `query.adhoc`, `browse.dashboards` and `search.global`, the `dashboard` and `author` journeys, and `packages.publish.release` (a plugin of 50 functions)
+* core#2851: Performance: a tab's real startup as operations (`login.password`, `startup.tab`, `startup.tab.returning`, the sockets, package files, home view, Browse tree), journeys that open like tabs (`oneOf` steps) and an `arrive` journey; specs install synthetic plugins (`packages:`)
+* core#2851: Performance: Added the operations `login`, `session.refresh`, `events.connect` (an open tab's event socket), `share.first`, `packages.publish` and `projects.save.large`, the `idle` journey, and `before` for what one call uses up
+* core#2851: Performance: Added the server benchmarks (DBTests queries, the query builder, function-call save, groups, CSV read) as operations, and the `Perf: operations` test category that runs each operation once
+* core#2851: Performance: Added the operations, journeys (`perf/journeys/*.yaml`) and database specs (`perf/specs/*.yaml`) that `grok-core perf bench` and `perf stress --journeys` run, with the runner and the generator in `src/perf` (see `perf/README.md`)
 * core#2851: Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
 * core#3468: Server API: Added tests of group members read from a list and changed at the same time, files of a rooted source, `fetchProxy` with `Headers`, and user settings saved from two tabs
 * core#3454: Domains: Added `Dapi: domain frame editor` and `Dapi: domain session` tests for repeated edits, late refreshes and `onDirtyChanged`

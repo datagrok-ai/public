@@ -1,0 +1,20 @@
+# Someone who manages the platform: users, groups, connections, files.
+description: Looks through users, groups and connections, checks permissions, moves files
+weight: 1
+think: 10
+steps:
+  - op: login.password      # some sessions start at the login page; the rest have a session already
+    chance: 0.3
+  - oneOf:                   # how the tab opens
+      - op: startup.tab.returning   # a returning tab: functions changed since, a new token, files cached
+        weight: 8
+      - op: startup.tab             # nothing cached: a first visit, a new browser, the day after a release
+        weight: 2
+  - op: startup.restore      # Browse groups left open last time load as the tab starts
+    chance: 0.5
+  - users.list
+  - groups.list
+  - connections.list
+  - permissions.check
+  - files.write
+  - files.read

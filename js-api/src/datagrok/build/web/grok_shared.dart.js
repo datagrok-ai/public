@@ -13386,7 +13386,7 @@
       t1 = A._arrayInstanceType(keyCols);
       t2 = t1._eval$1("MappedListIterable<1,Column<@>?>");
       srcCols = A.List_List$_of(new A.MappedListIterable(keyCols, new A.GroupByBuilder_splitByGroups_closure0(df), t2), t2._eval$1("ListIterable.E"));
-      for (t2 = groups.get$rows(0).get$_rows(0), t2 = new A._SyncStarIterator(t2._outerHelper(), t2.$ti._eval$1("_SyncStarIterator<1>")), t3 = type$._SyncBroadcastStreamController_nullable_Object, t1 = t1._eval$1("MappedListIterable<1,String>"); t2.moveNext$0();) {
+      for (t2 = groups.get$rows(0).get$_ddt$_rows(0), t2 = new A._SyncStarIterator(t2._outerHelper(), t2.$ti._eval$1("_SyncStarIterator<1>")), t3 = type$._SyncBroadcastStreamController_nullable_Object, t1 = t1._eval$1("MappedListIterable<1,String>"); t2.moveNext$0();) {
         t4 = t2._async$_current;
         $name = new A.MappedListIterable(keyCols, new A.GroupByBuilder_splitByGroups_closure1(t4), t1).join$1(0, "|");
         t5 = df._rowCount;
@@ -30921,7 +30921,7 @@
       _.__DataFrame__highlight_FI = $;
       _._rowCount = t0;
       _._mouseOverRow = _._currentRow = -1;
-      _._rows = _._mouseOverCol = _._currentCol = null;
+      _._ddt$_rows = _._mouseOverCol = _._currentCol = null;
       _._eventBus = t1;
       _.version = 0;
       _.batchEditContext = null;
@@ -39922,29 +39922,31 @@
       _.acked = t2;
       _.onError = t3;
     },
-    BinaryDataSocketReceiver: function BinaryDataSocketReceiver(t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14) {
+    BinaryDataSocketReceiver: function BinaryDataSocketReceiver(t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16) {
       var _ = this;
       _.live = t0;
-      _.onDataFrameExceedsMemoryLimit = t1;
+      _.receiveOnly = t1;
+      _.onDataFrameExceedsMemoryLimit = t2;
       _.currentBytes = null;
-      _._parts = t2;
-      _._tables = t3;
-      _._sizes = t4;
-      _._unmerged = t5;
-      _._lastMerge = t6;
-      _._sinceMerge = t7;
+      _._parts = t3;
+      _._tables = t4;
+      _._sizes = t5;
+      _._rows = t6;
+      _._unmerged = t7;
+      _._lastMerge = t8;
+      _._sinceMerge = t9;
       _._mergeTimer = null;
-      _._merging = t8;
-      _._mergeErrors = t9;
-      _._wanted = t10;
-      _.logger = t11;
-      _.socket = t12;
+      _._merging = t10;
+      _._mergeErrors = t11;
+      _._wanted = t12;
+      _.logger = t13;
+      _.socket = t14;
       _.currentBytesAccepted = _.expectedDataLength = 0;
       _.currentBatchChunkId = _.currentBatchId = 1;
       _.subscription = _.currentTags = null;
       _.listening = false;
-      _._processing = t13;
-      _._emptyValues = t14;
+      _._processing = t15;
+      _._emptyValues = t16;
       _._heldAcks = _._pendingBytes = 0;
     },
     BinaryDataSocketReceiver_close_closure: function BinaryDataSocketReceiver_close_closure(t0) {
@@ -108419,8 +108421,8 @@
       return t1 == null ? this._selection = A.BitSet$(this._rowCount, false) : t1;
     },
     get$rows(_) {
-      var t1 = this._rows;
-      return t1 == null ? this._rows = new A.RowList(this, A._setArrayType([], type$.JSArray_String), A._setArrayType([], type$.JSArray_nullable_Map_String_dynamic)) : t1;
+      var t1 = this._ddt$_rows;
+      return t1 == null ? this._ddt$_rows = new A.RowList(this, A._setArrayType([], type$.JSArray_String), A._setArrayType([], type$.JSArray_nullable_Map_String_dynamic)) : t1;
     },
     get$temp() {
       var t1 = this._temp;
@@ -112539,10 +112541,10 @@
       return this.dataFrame._rowCount;
     },
     get$iterator(_) {
-      var t1 = this.get$_rows(0);
+      var t1 = this.get$_ddt$_rows(0);
       return new A._SyncStarIterator(t1._outerHelper(), t1.$ti._eval$1("_SyncStarIterator<1>"));
     },
-    get$_rows(_) {
+    get$_ddt$_rows(_) {
       return new A._SyncStarIterable(this._rows$body$RowList(0), type$._SyncStarIterable_Row);
     },
     _rows$body$RowList($async$_) {
@@ -112550,7 +112552,7 @@
       return function() {
         var _ = $async$_;
         var $async$goto = 0, $async$handler = 1, $async$errorStack = [], t1, i;
-        return function $async$get$_rows($async$iterator, $async$errorCode, $async$result) {
+        return function $async$get$_ddt$_rows($async$iterator, $async$errorCode, $async$result) {
           if ($async$errorCode === 1) {
             $async$errorStack.push($async$result);
             $async$goto = $async$handler;
@@ -113382,8 +113384,8 @@
       while (t1.moveNext$0()) {
         t7 = t1.get$current(t1);
         if (t7 === "selection to filter") {
-          t8 = t2._rows;
-          (t8 == null ? t2._rows = new A.RowList(t2, A._setArrayType([], t3), A._setArrayType([], t4)) : t8).requestFilter$0();
+          t8 = t2._ddt$_rows;
+          (t8 == null ? t2._ddt$_rows = new A.RowList(t2, A._setArrayType([], t3), A._setArrayType([], t4)) : t8).requestFilter$0();
         }
         if (t7 === "selection to selection") {
           t7 = t5._selection;
@@ -113444,8 +113446,8 @@
           _this.bitsetToBitset$3(t8, t9, false);
         }
         if (t7 === "filter to filter") {
-          t7 = t2._rows;
-          (t7 == null ? t2._rows = new A.RowList(t2, A._setArrayType([], t5), A._setArrayType([], t6)) : t7).requestFilter$0();
+          t7 = t2._ddt$_rows;
+          (t7 == null ? t2._ddt$_rows = new A.RowList(t2, A._setArrayType([], t5), A._setArrayType([], t6)) : t7).requestFilter$0();
         }
       }
     },
@@ -113467,8 +113469,8 @@
         while (t2.moveNext$0()) {
           linkType = t2.get$current(t2);
           if (J.$eq$(linkType, "row to filter")) {
-            t7 = t3._rows;
-            (t7 == null ? t3._rows = new A.RowList(t3, A._setArrayType([], t4), A._setArrayType([], t5)) : t7).requestFilter$0();
+            t7 = t3._ddt$_rows;
+            (t7 == null ? t3._ddt$_rows = new A.RowList(t3, A._setArrayType([], t4), A._setArrayType([], t5)) : t7).requestFilter$0();
           }
           if (J.$eq$(linkType, "row to selection")) {
             t7 = t1._currentRow;
@@ -113508,8 +113510,8 @@
       while (t1.moveNext$0()) {
         t7 = t1.get$current(t1);
         if (t7 === "mouse-over to filter") {
-          t8 = t2._rows;
-          (t8 == null ? t2._rows = new A.RowList(t2, A._setArrayType([], t3), A._setArrayType([], t4)) : t8).requestFilter$0();
+          t8 = t2._ddt$_rows;
+          (t8 == null ? t2._ddt$_rows = new A.RowList(t2, A._setArrayType([], t3), A._setArrayType([], t4)) : t8).requestFilter$0();
         }
         if (t7 === "mouse-over to selection") {
           t7 = t5._mouseOverRow;
@@ -121364,6 +121366,7 @@
         J.remove$1$ax(_this.get$aux(), "console");
         J.remove$1$ax(_this.get$aux(), "view");
         J.remove$1$ax(_this.get$aux(), "funcLogger");
+        J.remove$1$ax(_this.get$aux(), "receiveOnly");
         map = A.PropMixin_convertToMap(_this, false, _null, _null, false);
         _this._aux = aux;
         if (_this.progress != null)
@@ -130311,9 +130314,9 @@
                 currentRow.toString;
                 t11 = $call.context;
                 t11.toString;
-                t12 = t1._rows;
+                t12 = t1._ddt$_rows;
                 if (t12 == null)
-                  t12 = t1._rows = new A.RowList(t1, A._setArrayType([], t9), A._setArrayType([], t10));
+                  t12 = t1._ddt$_rows = new A.RowList(t1, A._setArrayType([], t9), A._setArrayType([], t10));
                 currentRow.value = t11.batchRow = new A.Row(t12.dataFrame, i);
                 rowNumber.toString;
                 t12 = i;
@@ -141694,7 +141697,7 @@
     onBatchReceived$body$BinaryDataSocketReceiver(batch) {
       var $async$goto = 0,
         $async$completer = A._makeAsyncAwaitCompleter(type$.Null),
-        $async$self = this, t2, id, t3, size, t1;
+        $async$returnValue, $async$self = this, t2, id, t3, type, size, t1;
       var $async$onBatchReceived$1 = A._wrapJsFunctionForAsync(function($async$errorCode, $async$result) {
         if ($async$errorCode === 1)
           return A._asyncRethrow($async$result, $async$completer);
@@ -141716,23 +141719,58 @@
                 $async$self._unmerged.remove$1(0, id);
                 $async$self._mergeErrors.remove$1(0, id);
                 $async$self._sizes.remove$1(0, id);
+                $async$self._rows.remove$1(0, id);
               }
+              if ($async$self.receiveOnly) {
+                type = t2.$index(t1, ".type");
+                t3 = batch.bytes != null && type !== "blob" && type !== "csv" && type !== "parquet" && type !== "arrow-ipc";
+              } else
+                t3 = false;
+              $async$goto = t3 ? 3 : 4;
+              break;
+            case 3:
+              // then
+              t1 = $async$self._rows;
+              t2 = t1.$index(0, id);
+              if (t2 == null)
+                t2 = 0;
+              $async$goto = 5;
+              return A._asyncAwait($async$self._rowsOf$1(batch), $async$onBatchReceived$1);
+            case 5:
+              // returning from await.
+              t3 = $async$result;
+              if (typeof t3 !== "number") {
+                $async$returnValue = A.iae(t3);
+                // goto return
+                $async$goto = 1;
+                break;
+              }
+              t1.$indexSet(0, id, t2 + t3);
+              t3 = $async$self._sizes;
+              t2 = t3.$index(0, id);
+              t1 = t2 == null ? 0 : t2;
+              t3.$indexSet(0, id, t1 + batch.get$length(0));
+              // goto return
+              $async$goto = 1;
+              break;
+            case 4:
+              // join
               if (!$async$self._tables.containsKey$1(0, id))
                 t1 = t2.$index(t1, ".type") !== "blob";
               else
                 t1 = true;
-              $async$goto = t1 ? 2 : 4;
+              $async$goto = t1 ? 6 : 8;
               break;
-            case 2:
+            case 6:
               // then
-              $async$goto = 5;
+              $async$goto = 9;
               return A._asyncAwait($async$self._merge$2(id, batch), $async$onBatchReceived$1);
-            case 5:
+            case 9:
               // returning from await.
               // goto join
-              $async$goto = 3;
+              $async$goto = 7;
               break;
-            case 4:
+            case 8:
               // else
               t1 = $async$self._parts;
               t2 = t1.$index(0, id);
@@ -141743,7 +141781,7 @@
               } else
                 t1 = t2;
               t1.push(batch);
-            case 3:
+            case 7:
               // join
               t1 = $async$self._sizes;
               t2 = t1.$index(0, id);
@@ -141755,8 +141793,9 @@
                 $async$self.logger.warning$2$flag("Memory limit exceeded", "ERROR");
                 $async$self.onDataFrameExceedsMemoryLimit.call$0();
               }
-              // implicit return
-              return A._asyncReturn(null, $async$completer);
+            case 1:
+              // return
+              return A._asyncReturn($async$returnValue, $async$completer);
           }
       });
       return A._asyncStartSync($async$onBatchReceived$1, $async$completer);
@@ -141860,7 +141899,7 @@
     getAsDataFrame$1(id) {
       var $async$goto = 0,
         $async$completer = A._makeAsyncAwaitCompleter(type$.nullable_DataFrame),
-        $async$returnValue, $async$self = this, t1;
+        $async$returnValue, $async$self = this, t1, t2, t3;
       var $async$getAsDataFrame$1 = A._wrapJsFunctionForAsync(function($async$errorCode, $async$result) {
         if ($async$errorCode === 1)
           return A._asyncRethrow($async$result, $async$completer);
@@ -141873,6 +141912,18 @@
             case 3:
               // returning from await.
               id = $async$self._getId$1(id);
+              if ($async$self.receiveOnly && $async$self._rows.containsKey$1(0, id)) {
+                t1 = $async$self._rows.$index(0, id);
+                t1.toString;
+                t1 = A.DataFrame$(t1);
+                t2 = t1.get$tags();
+                t3 = $async$self._sizes.$index(0, id);
+                t2.$indexSet(0, ".received-bytes", "" + (t3 == null ? 0 : t3));
+                $async$returnValue = t1;
+                // goto return
+                $async$goto = 1;
+                break;
+              }
               t1 = $async$self._parts.remove$1(0, id);
               t1 = J.get$iterator$ax(t1 == null ? B.List_empty7 : t1);
             case 4:
@@ -141940,6 +141991,54 @@
       if (id instanceof A.TableInfo)
         return id.PackageEntityMixin_id;
       return id;
+    },
+    _rowsOf$1(batch) {
+      return this._rowsOf$body$BinaryDataSocketReceiver(batch);
+    },
+    _rowsOf$body$BinaryDataSocketReceiver(batch) {
+      var $async$goto = 0,
+        $async$completer = A._makeAsyncAwaitCompleter(type$.int),
+        $async$returnValue, $async$self = this, t2, bytes, t1;
+      var $async$_rowsOf$1 = A._wrapJsFunctionForAsync(function($async$errorCode, $async$result) {
+        if ($async$errorCode === 1)
+          return A._asyncRethrow($async$result, $async$completer);
+        for (;;)
+          switch ($async$goto) {
+            case 0:
+              // Function start
+              t1 = batch.bytes;
+              t1.toString;
+              t2 = batch.tags;
+              t2.toString;
+              $async$goto = J.$index$asx(t2, "gzip") === "true" ? 3 : 5;
+              break;
+            case 3:
+              // then
+              $async$goto = 6;
+              return A._asyncAwait(A.GrokSocketDecoder__gunzip(t1, $async$self.logger), $async$_rowsOf$1);
+            case 6:
+              // returning from await.
+              bytes = $async$result;
+              // goto join
+              $async$goto = 4;
+              break;
+            case 5:
+              // else
+              bytes = t1;
+            case 4:
+              // join
+              t1 = A.TablesBlob$fromByteArray(bytes).tables;
+              t1 = t1 == null ? null : J.get$first$ax(t1).rowCount;
+              $async$returnValue = t1 == null ? 0 : t1;
+              // goto return
+              $async$goto = 1;
+              break;
+            case 1:
+              // return
+              return A._asyncReturn($async$returnValue, $async$completer);
+          }
+      });
+      return A._asyncStartSync($async$_rowsOf$1, $async$completer);
     },
     _merge$2(id, batch) {
       return this._merge$body$BinaryDataSocketReceiver(id, batch);
@@ -153686,7 +153785,7 @@
               hasCatalog = table.get$columns(0).$index(0, "table_catalog") != null;
               hasIsUniqueInfo = table.get$columns(0).$index(0, "is_unique") != null;
               hasIsPrimaryInfo = table.get$columns(0).$index(0, "is_primary_key") != null;
-              for (t3 = table.get$rows(0).get$_rows(0), t3 = new A._SyncStarIterator(t3._outerHelper(), t3.$ti._eval$1("_SyncStarIterator<1>")), t4 = type$.JSArray_EntityTag, t5 = type$.JSArray_ProjectRelation, t6 = type$.JSArray_String, t7 = type$.JSArray_Column_dynamic, t8 = type$.Column_dynamic, t9 = type$.String; t3.moveNext$0();) {
+              for (t3 = table.get$rows(0).get$_ddt$_rows(0), t3 = new A._SyncStarIterator(t3._outerHelper(), t3.$ti._eval$1("_SyncStarIterator<1>")), t4 = type$.JSArray_EntityTag, t5 = type$.JSArray_ProjectRelation, t6 = type$.JSArray_String, t7 = type$.JSArray_Column_dynamic, t8 = type$.Column_dynamic, t9 = type$.String; t3.moveNext$0();) {
                 t10 = t3._async$_current;
                 t11 = t10.getField$1("table_name");
                 tableName = t11 == null ? null : J.toString$0$(t11);
@@ -153737,7 +153836,7 @@
               // returning from await.
               foreignKeys = $async$result;
               if (foreignKeys._rowCount > 0)
-                for (t3 = foreignKeys.get$rows(0).get$_rows(0), t3 = new A._SyncStarIterator(t3._outerHelper(), t3.$ti._eval$1("_SyncStarIterator<1>")); t3.moveNext$0();) {
+                for (t3 = foreignKeys.get$rows(0).get$_ddt$_rows(0), t3 = new A._SyncStarIterator(t3._outerHelper(), t3.$ti._eval$1("_SyncStarIterator<1>")); t3.moveNext$0();) {
                   t4 = t3._async$_current;
                   t5 = t4.getField$1("table_name");
                   srcTable = infos.$index(0, t5 == null ? null : J.toString$0$(t5));
@@ -185434,7 +185533,7 @@
     executeCall$body$ServerExecutableMixin($call) {
       var $async$goto = 0,
         $async$completer = A._makeAsyncAwaitCompleter(type$.dynamic),
-        $async$handler = 1, $async$errorStack = [], $async$next = [], logger, c, ownSocket, callCancel, onMessage, onFrame, onReconnect, p, connection, socket, jsonCall, boundOn, logger0, _box_0, t1, t2, _i, connection0, t3, t4, _box_1, $async$temp1;
+        $async$handler = 1, $async$errorStack = [], $async$next = [], logger, c, ownSocket, callCancel, onMessage, onFrame, onReconnect, p, connection, socket, receiveOnly, jsonCall, boundOn, logger0, _box_0, t1, t2, _i, connection0, t3, t4, t5, _box_1, $async$temp1;
       var $async$executeCall$1 = A._wrapJsFunctionForAsync(function($async$errorCode, $async$result) {
         if ($async$errorCode === 1) {
           $async$errorStack.push($async$result);
@@ -185491,6 +185590,7 @@
               onMessage = new A._MapStream(new A.ServerExecutableMixin_executeCall_closure1(), new A._WhereStream(new A.ServerExecutableMixin_executeCall_closure2(), t1, t2), t2._eval$1("_MapStream<Stream.T,String>")).listen$2$onDone(new A.ServerExecutableMixin_executeCall_closure3(_box_0, _box_1, c, logger, socket), new A.ServerExecutableMixin_executeCall_closure4(c));
               B.JSArray_methods.forEach$1(_box_1.$call.get$inputParams(), new A.ServerExecutableMixin_executeCall_closure5());
               J.$indexSet$ax(_box_1.$call.get$aux(), "serializeParentCall", false);
+              receiveOnly = J.$eq$(J.$index$asx(_box_1.$call.get$aux(), "receiveOnly"), true);
               logger.debug$1("Sending message with serialized call to the server...");
               jsonCall = B.C_JsonCodec.encode$2$toEncodable(_box_1.$call, null);
               J.remove$1$ax(_box_1.$call.get$aux(), "serializeParentCall");
@@ -185505,13 +185605,14 @@
               J.send$1$z(socket, "CALL " + A.S(jsonCall));
               t2 = logger;
               t1 = type$.nullable_String;
-              t3 = new A.Stopwatch();
+              t3 = type$.int;
+              t4 = new A.Stopwatch();
               $.$get$Stopwatch__frequency();
-              t3.start$0(0);
-              t4 = A.Future_Future$value(null, type$.Null);
+              t4.start$0(0);
+              t5 = A.Future_Future$value(null, type$.Null);
               if (t2 == null)
                 t2 = $.$get$log();
-              _box_1.socketReceiver = new A.BinaryDataSocketReceiver(true, new A.ServerExecutableMixin_executeCall_closure9(_box_1), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.List_SocketBatch), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.DataFrame), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.int), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.List_DataFrame), B.Duration_0, t3, A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.Future_Null), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.Object), A.LinkedHashSet_LinkedHashSet$_empty(t1), t2, socket, t4, A.LinkedHashSet_LinkedHashSet$_empty(type$.String));
+              _box_1.socketReceiver = new A.BinaryDataSocketReceiver(true, receiveOnly, new A.ServerExecutableMixin_executeCall_closure9(_box_1), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.List_SocketBatch), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.DataFrame), A.LinkedHashMap_LinkedHashMap$_empty(t1, t3), A.LinkedHashMap_LinkedHashMap$_empty(t1, t3), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.List_DataFrame), B.Duration_0, t4, A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.Future_Null), A.LinkedHashMap_LinkedHashMap$_empty(t1, type$.Object), A.LinkedHashSet_LinkedHashSet$_empty(t1), t2, socket, t5, A.LinkedHashSet_LinkedHashSet$_empty(type$.String));
               logger.debug$1("Created receiver for socket byte data");
               A.runZoned(new A.ServerExecutableMixin_executeCall_closure10(_box_1), new A.ServerExecutableMixin_executeCall_closure11(c), null, type$.void);
               $async$temp1 = _box_1;

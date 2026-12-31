@@ -1,0 +1,27 @@
+# Someone who works with data: opens projects, queries a database, saves and shares results.
+description: Opens a project, queries a database, uploads and saves data, shares a table
+weight: 3
+think: 15
+steps:
+  - op: login.password      # some sessions start at the login page; the rest have a session already
+    chance: 0.3
+  - oneOf:                   # how the tab opens
+      - op: startup.tab.returning   # a returning tab: functions changed since, a new token, files cached
+        weight: 8
+      - op: startup.tab             # nothing cached: a first visit, a new browser, the day after a release
+        weight: 2
+  - op: startup.restore      # Browse groups left open last time load as the tab starts
+    chance: 0.5
+  - projects.list
+  - projects.open
+  - op: query.table
+    repeat: 2
+  - op: tables.download
+    chance: 0.5
+  - op: tables.upload
+    chance: 0.3
+  - op: projects.save
+    chance: 0.2
+  - op: share.first
+    chance: 0.2
+  - settings.write
