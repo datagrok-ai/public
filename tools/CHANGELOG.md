@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2851: `grok stresstest`: Added `--duration` (seconds to hold each thread level) and `--tokens-file` (one session token per line: the runner's worker processes act as different users)
 * core#2389: `grok testall`: Fails with the error when the platform's Dart tests fail to load, instead of running without the Core tests
 * core#3381: `grok s`, `grok publish`: Show why the server refused a request instead of "Operation caused an exception"
 
