@@ -16,6 +16,8 @@ steps:
   - projects.open
   - op: query.table
     repeat: 2
+  - op: funccalls.history
+    chance: 0.3
   - op: tables.download
     chance: 0.5
   - op: tables.upload

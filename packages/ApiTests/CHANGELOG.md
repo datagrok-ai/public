@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2851: Performance: Added the operations `share.dialog`, `funccalls.history`, `projects.open.many`, `users.create` and `packages.publish.schema`; run history is in the `analyst` journey and the Share dialog in `author`
 * core#2851: Performance: dynamic dashboards as operations (`dashboard.save`, `.open`, `.refresh`, `.resave`), with `files.openCsv`, `db.schema`, `query.adhoc`, `browse.dashboards` and `search.global`, the `dashboard` and `author` journeys, and `packages.publish.release` (a plugin of 50 functions)
 * core#2851: Performance: a tab's real startup as operations (`login.password`, `startup.tab`, `startup.tab.returning`, the sockets, package files, home view, Browse tree), journeys that open like tabs (`oneOf` steps) and an `arrive` journey; specs install synthetic plugins (`packages:`)
 * core#2851: Performance: Added the operations `login`, `session.refresh`, `events.connect` (an open tab's event socket), `share.first`, `packages.publish` and `projects.save.large`, the `idle` journey, and `before` for what one call uses up
