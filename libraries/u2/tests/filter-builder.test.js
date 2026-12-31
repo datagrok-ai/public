@@ -507,6 +507,24 @@ smoke('a custom editor factory wins over the kind default and round-trips the va
   assert.equal(part(name, 'value').querySelector('input').value, 'c');
 });
 
+smoke('utcDates: a date is edited by its UTC parts, also on a day whose midnight the clocks skip', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Africa/Cairo';
+  try {
+    const cond = Filters.cond('created', '=', new Date('2026-04-24T00:00:00.000Z'), {id: 'f1'});
+    const fb = mount(new FilterBuilder({schema: SCHEMA, utcDates: true, value: Filters.group('and', [cond])}));
+    const box = part(rows(fb)[0], 'value').querySelector('input');
+    assert.equal(box.value, '2026-04-24 00:00');
+    type(box, '2015-04-24 00:00');
+    assert.equal(fb.peek().nodes[0].value.toISOString(), '2015-04-24T00:00:00.000Z');
+  } finally {
+    if (zone === undefined)
+      delete process.env.TZ;
+    else
+      process.env.TZ = zone;
+  }
+});
+
 smoke('problems follow validate; the target narrows what is expressible', () => {
   const fb = mount(new FilterBuilder({schema: SCHEMA, target: 'dataframe',
     value: tree(Filters.cond('name', 'fuzzy', 'x'), Filters.cond('nope', '=', 1))}));

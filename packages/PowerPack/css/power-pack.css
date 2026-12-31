@@ -1876,6 +1876,26 @@ div.power-pack-formula-input:not(:has([aria-invalid])) {
     line-height: 16px;
 }
 
+/* a query rule: text that opens the builder */
+button.power-pack-query-rule.power-pack-query-rule {
+    height: auto;
+    min-height: 22px;
+    padding: 0 4px;
+    border: none;
+    border-bottom: var(--dg-input-border);
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 20px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+button.power-pack-query-rule:focus-visible {
+    outline: var(--dg-focus-ring);
+}
+
 button.power-pack-color-rule-swatch {
     height: 18px;
     padding: 0;

@@ -39,6 +39,8 @@ export interface FilterBuilderOptions extends InputOptions<FilterGroup> {
   showQuery?: boolean;
   /** Value editors beyond the core kind defaults; {@link FilterBuilder.defaultEditors} otherwise. */
   editors?: FilterValueEditorFactory;
+  /** The dates of the tree are UTC instants, shown and edited by their UTC parts; local moments by default. */
+  utcDates?: boolean;
 }
 
 export interface FilterBuilderStatus extends IWidgetStatus {
@@ -208,6 +210,7 @@ export class FilterBuilder extends Input<FilterGroup, FilterBuilderOptions> {
       schema: o.schema,
       editors: o.editors ?? FilterBuilder.defaultEditors,
       allowAdd: o.template?.allowAdd !== false,
+      utcDates: o.utcDates === true,
       properties: () => this._properties(),
       operators: (prop) => this._operators(prop),
       lockOf: (id) => this._lockOf(id),

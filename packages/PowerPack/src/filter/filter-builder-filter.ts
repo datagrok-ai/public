@@ -7,39 +7,13 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Subscription} from 'rxjs';
-import {signal, Scope, FilterBuilder, FilterQueryInput, Filters, OperatorRegistry} from '@datagrok-libraries/u2';
-import type {FilterGroup as FilterTree, FilterOperatorSet} from '@datagrok-libraries/u2';
+import {signal, Scope, FilterBuilder, FilterQueryInput, Filters} from '@datagrok-libraries/u2';
+import type {FilterGroup as FilterTree} from '@datagrok-libraries/u2';
 import {FilterSchemas, toBitSet} from '@datagrok-libraries/u2/dg';
 import type {DataFrameFilterSchema} from '@datagrok-libraries/u2/dg';
+import {OperatorSets} from './operator-sets';
 
 const NOT_FILTERING = 'Not filtering: no complete condition';
-
-/** The operator sets of the `meta.role: filterOperators` package functions (Chem's Molecule
- * operators): discovered, validated and registered once per page. */
-class OperatorSets {
-  private static _discovery: Promise<void> | null = null;
-  static done = false;
-
-  static discover(): Promise<void> {
-    return OperatorSets._discovery ??= OperatorSets._register()
-      .catch((e: any) => console.warn(`Filter builder: operator discovery failed: ${e?.message ?? e}`))
-      .finally(() => OperatorSets.done = true);
-  }
-
-  private static async _register(): Promise<void> {
-    for (const f of DG.Func.find({meta: {role: 'filterOperators'}})) {
-      try {
-        const set: FilterOperatorSet = await f.apply();
-        const problems = OperatorRegistry.checkSet(set);
-        if (problems.length > 0)
-          throw new Error(problems.join('; '));
-        Filters.operators.registerSet(set);
-      } catch (e: any) {
-        console.warn(`Filter builder: operators from ${f.nqName} skipped: ${e?.message ?? e}`);
-      }
-    }
-  }
-}
 
 export class FilterBuilderFilter extends DG.Filter {
   builder: FilterBuilder | null = null;

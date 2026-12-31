@@ -277,6 +277,17 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'rowQuery',
+    description: 'The rows of a table that match a query of the filter builder, given as the JSON of its condition tree',
+    tags: ['rowQuery'],
+    outputs: [{name: 'result', type: 'bitset'}],
+  })
+  static async rowQuery(table: DG.DataFrame, query: string): Promise<DG.BitSet> {
+    const {queryRows} = await import('./widgets/query-rule');
+    return queryRows(table, query);
+  }
+
+  @grok.decorators.func({
     name: 'formulaInput',
     description: 'A one-line formula field with completion (u2)',
     tags: ['formulaInput', 'ignorePanel'],

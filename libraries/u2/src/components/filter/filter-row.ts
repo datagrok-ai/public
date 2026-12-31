@@ -36,6 +36,7 @@ export interface FilterRowHost {
   /** Advanced mode: handles, `not`, `+ group`. */
   advanced(): boolean;
   allowAdd: boolean;
+  utcDates: boolean;
   change(id: string, patch: Partial<FilterCondition> | Partial<FilterGroup>): void;
   add(parentId: string, kind: 'condition' | 'group'): void;
   remove(id: string): void;
@@ -369,7 +370,8 @@ export class FilterRow extends Control {
           isSpan(v) ? markSpan(resolveSpan(v.span, new Date()), v.span) : v instanceof Date ? v : null;
         const same = (a: Date | null, b: Date | null) =>
           a === b || a !== null && b !== null && (spanOf(a) ?? a.getTime()) === (spanOf(b) ?? b.getTime());
-        const input = new DateTimeInput({inline: true, relative: true, value: toDate(initial),
+        const input = new DateTimeInput({inline: true, relative: true, utcDates: this._host.utcDates,
+          value: toDate(initial),
           onChanged: (v) => onChange(v === null ? undefined : spanOf(v) === undefined ? v : {span: spanOf(v)!})});
         return scalarEditor(input, (v) => {
           if (!same(input.peek(), toDate(v)))
