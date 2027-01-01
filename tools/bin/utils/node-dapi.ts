@@ -72,7 +72,7 @@ const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
  * never consumed leaks a connection. Enough of them exhaust the pool, and the requests that
  * follow queue forever — before the request starts, so no deadline ever fires.
  */
-const discard = (res: Response): Promise<void> => res.body?.cancel() ?? Promise.resolve();
+const discard = (res: Response): Promise<unknown> => res.arrayBuffer(); // a node-fetch body has no cancel()
 
 /**
  * Without a deadline one unresponsive entity stalls a whole pull — `GET /projects/{id}` on a

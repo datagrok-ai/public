@@ -1,3 +1,4 @@
+import {Readable} from 'stream';
 import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest';
 // @ts-ignore
 import nodeFetch from 'node-fetch';
@@ -136,5 +137,11 @@ describe('fetchOrRetry', () => {
       vi.unstubAllEnvs();
       deadline.mockRestore();
     }
+  });
+
+  it('a long call that answers with no content returns null', async () => {
+    const {Response: NodeFetchResponse} = await vi.importActual<any>('node-fetch');
+    vi.mocked(nodeFetch).mockImplementation(async () => new NodeFetchResponse(Readable.from([]), {status: 204}));
+    expect(await new NodeDapi(new NodeApiClient(URL, 'token')).functions.run('Pkg:silent')).toBeNull();
   });
 });
