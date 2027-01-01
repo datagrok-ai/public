@@ -444,9 +444,23 @@ export class FuncCall extends Entity {
   }
 
   /** Executes the function call. The promise rejects when the function fails; with [showProgress],
-   * the error is also shown in a balloon. */
-  async call(showProgress: boolean = false, progress?: ProgressIndicator, options?: {processed?: boolean, report?: boolean}): Promise<FuncCall> {
-    await api.grok_FuncCall_Call(this.dart, showProgress, toDart(progress), options?.processed, options?.report);
+   * the error is also shown in a balloon. With `receiveOnly`, the dataframes a server call streams back are
+   * received but not decoded: each output is a dataframe with their row count and no columns (d42 results; others
+   * are decoded), and the call is not cached. For load generators, which need the server's work and the transfer,
+   * not the tables. */
+  async call(showProgress: boolean = false, progress?: ProgressIndicator,
+      options?: {processed?: boolean, report?: boolean, receiveOnly?: boolean}): Promise<FuncCall> {
+    if (!options?.receiveOnly) {
+      await api.grok_FuncCall_Call(this.dart, showProgress, toDart(progress), options?.processed, options?.report);
+      return this;
+    }
+    // Through the call, not this.aux: serializing the call replaces its aux map.
+    this.setAuxValue('receiveOnly', true);
+    try {
+      await api.grok_FuncCall_Call(this.dart, showProgress, toDart(progress), options?.processed, options?.report);
+    } finally {
+      this.setAuxValue('receiveOnly', null);
+    }
     return this;
   }
 

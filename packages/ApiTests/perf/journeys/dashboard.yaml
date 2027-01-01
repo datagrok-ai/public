@@ -1,0 +1,22 @@
+# Someone who reads dashboards others built: finds one in Browse, opens it (its query runs again and its file is read
+# again: data sync), changes the query's parameter a few times, sometimes looks at another file or SQL.
+description: Opens a dynamic dashboard from Browse, changes its query parameter, looks at a file or a query
+weight: 4
+think: 10
+steps:
+  - op: startup.tab.returning
+    chance: 0.5
+  - browse.dashboards
+  - dashboard.open
+  - op: dashboard.refresh
+    repeat: 2
+    chance: 0.7
+  - op: search.global
+    chance: 0.3
+  - oneOf:
+      - op: files.openCsv
+        weight: 3
+      - op: query.adhoc
+        weight: 2
+      - op: dashboard.open
+        weight: 2

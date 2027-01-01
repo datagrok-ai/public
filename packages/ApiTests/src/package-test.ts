@@ -116,6 +116,7 @@ import './utils/progressIndicator';
 import './utils/audit-fixes';
 import './utils/api-additions';
 import './ai/ai-tests';
+import './perf/operations-tests';
 
 import { runTests, tests, TestContext, initAutoTests as initTests } from '@datagrok-libraries/test/src/test';
 import { setTestPackage } from './test-package';

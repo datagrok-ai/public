@@ -1,0 +1,17 @@
+# Someone logging in: the login page, the startup of a tab with the Browse groups they left open, a look at the home
+# view, and gone. Many of these at once is the morning, or everybody after a release; installed plugins make each
+# one heavier (perf/specs: packages).
+description: Logs in, waits for the tab to start, looks at the home view and leaves
+weight: 3
+think: 4
+steps:
+  - login.password
+  - oneOf:
+      - op: startup.tab.returning
+        weight: 6
+      - op: startup.tab
+        weight: 4
+  - op: startup.restore
+    chance: 0.7
+  - op: startup.home
+    chance: 0.5
