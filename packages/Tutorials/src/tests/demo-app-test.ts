@@ -112,4 +112,15 @@ category('Demo App', () => {
       late?.close();
     }
   });
+
+  test('A failed step of a demo script is not marked as done', async () => {
+    const script = new DemoScript('Test script', '').step('Fails', async () => {throw new Error('Test: failed step');});
+    try {
+      await script.start();
+      await runStep(script);
+      expect(marks(script)[0].classList.contains('fa-times'), true);
+    } finally {
+      script.cancelScript();
+    }
+  });
 });

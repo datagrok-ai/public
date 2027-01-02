@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: DemoScript: A failed step shows a cross and an error message instead of a check mark
 * core#3504: DemoScript: A click on the spinner of a running step no longer runs it again
 * core#3504: DemoScript: `cancelScript()` closes the panel of the script
 * core#3504: DemoScript: A demo script names only the views its steps open; Restart no longer closes a table of the user

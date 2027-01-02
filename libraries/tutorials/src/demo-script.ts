@@ -211,6 +211,7 @@ export class DemoScript {
     const stepDelay = this._steps[this._currentStep].options?.delay ?
       this._steps[this._currentStep].options?.delay! : 2000;
 
+    let failed = false;
     const viewsBefore = new Set<DG.ViewBase>(grok.shell.views);
     try {
       this._setViewParams();
@@ -221,7 +222,10 @@ export class DemoScript {
       }
       this._setViewParams();
     } catch (e) {
+      failed = true;
       console.error(e);
+      if (!this._isCancelled)
+        grok.shell.error(`Step "${this._steps[this._currentStep].name}" failed`);
     }
 
     this._scrollTo(this._root, currentStep.offsetTop - this._mainHeader.offsetHeight);
@@ -232,7 +236,7 @@ export class DemoScript {
 
     const newEntryIndicator = ui.iconFA('check');
     entryIndicator.replaceWith(newEntryIndicator);
-    newEntryIndicator.className = 'grok-icon far fa-check';
+    newEntryIndicator.className = `grok-icon far fa-${failed ? 'times' : 'check'}`;
 
     this._progress.value++;
     this._progressSteps.innerText = `Step: ${this._progress.value} of ${this.stepNumber}`;
