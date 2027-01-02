@@ -71,8 +71,7 @@ export class ActiveFiles {
     }) as DG.InputBase<boolean>;
     cb.addOptions(ui.button(ui.iconFA('trash'), () => {
       const remDialog = ui.dialog({title: 'Warning'}).add(ui.divText(`Delete file '${available}'?`)).onOK(() => {
-        cb.root.remove();
-        this.availableRemove(available); //async
+        this.availableRemove(available, cb); //async
       });
 
       remDialog.show();
@@ -141,7 +140,18 @@ export class ActiveFiles {
     this.setUserSettings(settings);
   }
 
-  private async availableRemove(available: string): Promise<void> {
+  private async availableRemove(available: string, input: DG.InputBase<boolean>): Promise<void> {
+    try {
+      await grok.dapi.files.delete(this.path + available);
+    }
+    catch (e: any) {
+      const left = await this.getAllAvailable().catch(() => [available]);
+      if (left.includes(available)) {
+        grok.shell.error(`Failed to delete '${available}': ${e?.message ?? e}`);
+        return;
+      }
+    }
+    input.root.remove();
     this.inputs!.delete(available);
     this.fireOnValueChanged();
     const settings = await this.getUserSettings();
@@ -149,7 +159,6 @@ export class ActiveFiles {
     if (index > -1)
       settings.excluded.splice(index, 1);
     this.setUserSettings(settings);
-    await grok.dapi.files.delete(this.path + available);
     grok.shell.info(`File ${available} successfully deleted`);
   }
 
