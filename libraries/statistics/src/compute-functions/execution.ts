@@ -123,8 +123,9 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   if (!molCol)
     throw new Error('There is no molecule column in dataframe');
 
+  const molecules = molCol.toList();
   const molSmilesCol = DG.Column.fromList(DG.COLUMN_TYPE.STRING, molColName,
-    molCol.toList().map((value, i) => molCol.isNone(i) || !value ? null : convertToSmiles(value)));
+    molecules.map((value, i) => molCol.isNone(i) || !value ? null : convertToSmiles(value)));
   molSmilesCol.semType = DG.SEMTYPE.MOLECULE;
   const table = DG.DataFrame.fromColumns([molSmilesCol, ...dataFrame.columns.toList()
     .filter((c) => c.name && !c.name.startsWith('~') && c.name !== molColName).map((c) => c.clone())]);
@@ -226,6 +227,7 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   };
   await Promise.all(promises);
   pg.close();
+  const sourceRow = sourceRows(molecules, dataFrame.col(molColName)?.toList() ?? new Array(dataFrame.rowCount).fill(null));
   for (const col of table.columns.toList()) {
     const was = given.get(col.name);
     if (col.name === molColName || (was !== undefined && was.dart === col.dart && was.version === col.version))
@@ -234,14 +236,19 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
     const target = dataFrame.col(name);
     // a number column takes counts in place: replacing it would take what is bound to it (a filter) away
     if (target?.type === col.type || (target?.type === DG.COLUMN_TYPE.FLOAT && col.type === DG.COLUMN_TYPE.INT)) {
-      for (let i = 0; i < col.length; i++)
-        target.set(i, col.isNone(i) ? null : col.get(i), false);
+      // a row whose molecule was edited meanwhile keeps its value: the edit calculates it anew
+      for (let i = 0; i < sourceRow.length; i++) {
+        if (sourceRow[i] >= 0)
+          target.set(i, col.isNone(sourceRow[i]) ? null : col.get(sourceRow[i]), false);
+      }
       if (col.semType)
         target.semType = col.semType;
       continue;
     }
-    const added = col.clone();
-    added.name = name;
+    const added = DG.Column.fromType(col.type, name, dataFrame.rowCount);
+    for (const [tag, value] of col.tags)
+      added.setTag(tag, value);
+    added.init((i) => sourceRow[i] < 0 || col.isNone(sourceRow[i]) ? null : col.get(sourceRow[i]));
     if (!target) {
       dataFrame.columns.add(added);
       continue;
@@ -253,6 +260,12 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
       viewer.setOptions(settings);
   }
   dataFrame.fireValuesChanged();
+}
+
+/** The row of the calculated copy for each row the table has now, -1 for none: rows may be added, removed or edited meanwhile. */
+function sourceRows(before: any[], now: any[]): number[] {
+  const byMolecule = new Map(before.map((m, i) => [m, i]));
+  return now.map((m, i) => i < before.length && before[i] === m ? i : m ? byMolecule.get(m) ?? -1 : -1);
 }
 
 // a Filters viewer takes its `filters` as the whole list, so the list is kept whole
