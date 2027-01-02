@@ -156,18 +156,39 @@ export class ActiveFiles {
     grok.shell.info(`File ${available} successfully deleted`);
   }
 
+  private confirmReplace(name: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const dialog = ui.dialog({title: 'Warning'})
+        .add(ui.divText(`File '${name}' already exists. Replace it?`))
+        .onOK(() => resolve(true));
+      dialog.onClose.subscribe(() => resolve(false));
+      dialog.show();
+    });
+  }
+
   private async addFile(file: File, inputsDiv: HTMLElement): Promise<void> {
-    const name = file.name;
+    let name = file.name;
     try {
+      const available = await this.getAllAvailable();
+      const existing = available.find((f) => f === name) ??
+        available.find((f) => f.toLowerCase() === name.toLowerCase());
+      if (existing && !await this.confirmReplace(existing))
+        return;
+      name = existing ?? name;
       await grok.dapi.files.write(this.path + name, new Uint8Array(await file.arrayBuffer()));
     }
     catch (e: any) {
       grok.shell.error(`Failed to add '${name}': ${e?.message ?? e}`);
       return;
     }
-    const input = this.createInput(name, true);
-    inputsDiv.append(input.root);
-    this.inputs!.set(name, input);
+    const existingInput = this.inputs!.get(name);
+    if (existingInput)
+      existingInput.value = true;
+    else {
+      const input = this.createInput(name, true);
+      inputsDiv.append(input.root);
+      this.inputs!.set(name, input);
+    }
     this.fireOnValueChanged();
   }
 }
