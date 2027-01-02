@@ -1,6 +1,6 @@
 // Lotka-Volterra — API / Validation tests
 
-import {category, test, expect} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect} from '@datagrok-libraries/test/src/test';
 
 import {DEFAULTS, validate} from '../lotka-volterra/core';
 

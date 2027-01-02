@@ -8,7 +8,7 @@
     "email": "vmakarichev@datagrok.ai"
   },
   "dependencies": {
-    "@datagrok-libraries/utils": "^4.6.5",
+    "@datagrok-libraries/test": "^1.6.0",
     "cash-dom": "^8.1.5",
     "datagrok-api": "^1.26.0",
     "dayjs": "^1.11.13",

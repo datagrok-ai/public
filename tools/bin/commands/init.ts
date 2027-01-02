@@ -183,9 +183,7 @@ export function init(args: InitArgs) {
       }
 
       const packageData = JSON.parse(fs.readFileSync(packageJsonPath, 'utf-8'));
-      Object.assign(packageData.dependencies, {
-        '@datagrok-libraries/utils': 'latest',
-      });
+      packageData.dependencies['@datagrok-libraries/test'] ??= 'latest';
       Object.assign(packageData.scripts, {
         'test': 'grok test',
       });

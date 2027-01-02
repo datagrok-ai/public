@@ -99,9 +99,6 @@ function createDirectoryContents(name: string, friendlyName: string, config: uti
           });
         }
         if (test) {
-          Object.assign(_package.dependencies, {
-            '@datagrok-libraries/utils': 'latest',
-          });
           Object.assign(_package.scripts, {
             'test': 'grok test',
           });

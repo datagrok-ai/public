@@ -41,7 +41,7 @@ npm install
 Create a `src/tests/` directory. Each file covers one test category.
 
 ```ts
-import {category, expect, test} from '@datagrok-libraries/utils/src/test';
+import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
 
 category('MyCategory', () => {
@@ -119,7 +119,7 @@ Tests can also be run from the Datagrok console or Test Manager in the platform 
 
 ### Key points
 
-- Import `category`, `test`, `expect` from `@datagrok-libraries/utils/src/test`
+- Import `category`, `test`, `expect` from `@datagrok-libraries/test/src/test`
 - Always register test files in `src/package-test.ts`
 - Use `skipReason` with a GitHub issue (e.g., `public#4256`) when skipping tests
 - The `//test:` annotation on functions is for simple input/output validation
