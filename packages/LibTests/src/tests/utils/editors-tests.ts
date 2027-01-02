@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {FuncCallParamsEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
+import {ItemsGrid} from '@datagrok-libraries/utils/src/items-grid';
 import {SchemaEditor} from '@datagrok-libraries/utils/src/schema-editor';
 
 function type(input: HTMLInputElement, text: string) {
@@ -46,5 +47,14 @@ category('Utils: Editors', () => {
     typeInput.dispatchEvent(new Event('input', {bubbles: true}));
     expect(getSettings(), 'Min');
     expect('choices' in editor.properties[0], false);
+  });
+
+  test('ItemsGrid: removing an item keeps the new one', async () => {
+    const grid = new ItemsGrid([DG.Property.js('name', DG.TYPE.STRING)], [{name: 'a'}, {name: 'b'}]);
+    type(grid.root.querySelectorAll('input')[2], 'c');
+    grid.root.querySelector<HTMLElement>('.grok-icon')!.click();
+    expect(JSON.stringify(grid.items), '[{"name":"b"}]');
+    expect(grid.addingItem.name, 'c');
+    expect(grid.root.querySelectorAll('input').length, 2);
   });
 });

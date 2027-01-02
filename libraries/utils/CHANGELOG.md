@@ -21,6 +21,7 @@
 * core#3506: SchemaEditor, PropertyTable: Added the Add icon to an empty list: there was no way to add the first item
 * core#3506: SchemaEditor: Fixed the settings of a property not following its type: choices were missing for a string, the slider options for a number. A change of the type drops the settings that do not apply to the new one, and blank items of a list are not stored
 * core#3506: SchemaEditor: Fixed the settings of a removed property staying on screen
+* core#3506: ItemsGrid: Fixed the removal of an item clearing what is typed in the row of the new item
 
 ## 4.8.2 (2026-12-09)
 
