@@ -164,6 +164,8 @@ export class DoseRatioAnalysis extends AnalysisBase {
     const antagonistColName = mappings.get('Antagonist_Concentration_M')!;
     const responseColName = mappings.get('Percent_Inhibition')!;
     const antagonistCol = plate.data.col(antagonistColName)!;
+    const agonistCol = plate.data.col(agonistColName)!;
+    const responseCol = plate.data.col(responseColName)!;
     const uniqueConcs = Array.from(new Set(antagonistCol.toList())).filter((c) => c !== null) as number[];
     const antagonistConcentrations = uniqueConcs.sort((a, b) => a - b);
     const series: IFitSeries[] = [];
@@ -178,10 +180,11 @@ export class DoseRatioAnalysis extends AnalysisBase {
         droplines: ['IC50'], showPoints: 'points',
       };
       for (let j = 0; j < plate.data.rowCount; j++) {
-        if (antagonistCol.get(j) === antagConc) {
+        // DataFrame.get gives an empty float cell as its null marker, a real-looking number
+        if (antagonistCol.get(j) === antagConc && !agonistCol.isNone(j) && !responseCol.isNone(j)) {
           currentSeries.points.push({
-            x: plate.data.get(agonistColName, j),
-            y: plate.data.get(responseColName, j),
+            x: agonistCol.get(j),
+            y: responseCol.get(j),
           });
         }
       }

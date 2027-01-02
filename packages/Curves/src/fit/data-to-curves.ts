@@ -513,6 +513,8 @@ export async function convertDataToCurves(df: DG.DataFrame,
   }
 
   for (let i = 0; i < df.rowCount; i++) {
+    if (concentrationCol.isNone(i) || readoutCol.isNone(i))
+      continue;
     const assay = getAssay(i);
     const batchID = getBatchID(i);
     const concentration = getConcentration(i);
