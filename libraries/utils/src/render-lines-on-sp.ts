@@ -59,6 +59,9 @@ export class ScatterPlotLinesRenderer {
    * curve's midpoint. Recorded where the stroke happens rather than recomputed, because whether a
    * line reaches the canvas depends on its length on screen as well as on the filter. */
   private _drawn: number[] = [];
+  /** Screen position and marker radius of the rows the last frame's lines join, null for a row that is not shown.
+   * The hit test reads them, so it finds lines where they are on the canvas. */
+  private _points = new Map<number, {point: DG.Point, radius: number} | null>();
 
   get currentLineId(): number {
     return this._currentLineIdx;
@@ -120,8 +123,23 @@ export class ScatterPlotLinesRenderer {
 
   /** Whether line [i] is a candidate for the frame: both ends pass the filter and its visibility bit
    * is set. Whether it then reaches the canvas depends on its length on screen too. */
-  private isLineVisible(i: number, filter: DG.BitSet): boolean {
-    return filter.get(this.lines.from[i]) && filter.get(this.lines.to[i]) && this.visibility.getBit(i);
+  private isLineVisible(i: number): boolean {
+    return this.visibility.getBit(i) && !!this._points.get(this.lines.from[i]) && !!this._points.get(this.lines.to[i]);
+  }
+
+  private locatePoints(): void {
+    const filter = this.sp.dataFrame.filter;
+    this._points.clear();
+    for (let i = 0; i < this.lines.from.length; i++) {
+      if (!this.visibility.getBit(i))
+        continue;
+      for (const row of [this.lines.from[i], this.lines.to[i]]) {
+        if (this._points.has(row))
+          continue;
+        this._points.set(row, filter.get(row) ?
+          {point: this.sp.pointToScreen(row), radius: this.sp.getMarkerSize(row) / 2} : null);
+      }
+    }
   }
 
   /** What the series reports about itself: one hit area per line the last frame drew, named both by
@@ -161,6 +179,7 @@ export class ScatterPlotLinesRenderer {
 
   updateLines(lines: ILineSeries) {
     this.lines = lines;
+    this._points.clear();
     this.multipleLinesCounts = new Uint8Array(this.lines.from.length);
     if (!lines.skipMultiLineCalculation)
       this.createMultiLinesIndices();
@@ -174,21 +193,17 @@ export class ScatterPlotLinesRenderer {
       this.ctx.lineWidth = this.lines.width ?? 1;
       this.ctx.strokeStyle = `rgba(${this.lines.color ?? '0,128,0'},${this.lines.opacity ?? 1})`;
     }
-    const filter = this.sp.dataFrame.filter;
+    this.locatePoints();
+    const minAxis = Math.min(this.sp.viewBox.width, this.sp.viewBox.height);
     const shortLineSquare = (this.lines.shortLineThreshold ?? 5) ** 2;
     this._drawn.length = 0;
     for (let i = 0; i < this.lines.from.length; i++) {
-      if (this.isLineVisible(i, filter)) {
+      if (this.isLineVisible(i)) {
         let lineLen = 0;
-        const sizeFrom = this.sp.getMarkerSize(this.lines.from[i]) / 2;
-        const sizeTo = this.sp.getMarkerSize(this.lines.to[i]) / 2;
-        const pointFrom = this.sp.pointToScreen(this.lines.from[i]);
-        let aX = pointFrom?.x;
-        let aY = pointFrom?.y;
-        const pointTo = this.sp.pointToScreen(this.lines.to[i]);
-        let bX = pointTo?.x;
-        let bY = pointTo?.y;
-        const minAxis = Math.min(this.sp.viewBox.width, this.sp.viewBox.height);
+        const {point: pointFrom, radius: sizeFrom} = this._points.get(this.lines.from[i])!;
+        const {point: pointTo, radius: sizeTo} = this._points.get(this.lines.to[i])!;
+        let {x: aX, y: aY} = pointFrom;
+        let {x: bX, y: bY} = pointTo;
         this.ctx.beginPath();
         if (aX && aY && bX && bY && Math.hypot(bX! - aX!, bY! - aY!) / minAxis > 0.01) {
           if (individualLineStyles) {
@@ -302,13 +317,10 @@ export class ScatterPlotLinesRenderer {
     let candidateIdx = -1;
     let minDist = null;
     let dist = null;
-    const filter = this.sp.dataFrame.filter;
     for (let i = 0; i < this.lines.from.length; i++) {
-      if (this.isLineVisible(i, filter)) {
-        const sizeFrom = this.sp.getMarkerSize(this.lines.from[i]) / 2;
-        const sizeTo = this.sp.getMarkerSize(this.lines.to[i]) / 2;
-        const pFrom = this.sp.worldToScreen(this.xAxisCol.get(this.lines.from[i]), this.yAxisCol.get(this.lines.from[i]));
-        const pTo = this.sp.worldToScreen(this.xAxisCol.get(this.lines.to[i]), this.yAxisCol.get(this.lines.to[i]));
+      if (this.isLineVisible(i)) {
+        const {point: pFrom, radius: sizeFrom} = this._points.get(this.lines.from[i])!;
+        const {point: pTo, radius: sizeTo} = this._points.get(this.lines.to[i])!;
         if (this.multipleLinesCounts[i]) {
           const len = this.getLineLength(pFrom.x, pFrom.y, pTo.x, pTo.y);
           const fromMarker = this.getPointOnDistance(pFrom.x, pFrom.y, pTo.x, pTo.y, sizeTo, len);

@@ -10,6 +10,7 @@
 * color: Added `setCategoryColors`: sets the colours as the column's categorical colour coding; the colours it had stay, also for categories not in it now, and a column coloured by rules (match type other than `equals`) is left alone
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
+* core#3508: Lines on a scatter plot: a line is found under the pointer on a plot with jitter and after an axis is changed, and moving the pointer over many lines is faster
 
 ## 4.8.2 (2026-12-09)
 

@@ -1,5 +1,6 @@
 import * as DG from 'datagrok-api/dg';
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, expectArray, test, waitUntil} from '@datagrok-libraries/test/src/test';
+import {ScatterPlotCurrentLineStyle, ScatterPlotLinesRenderer} from '@datagrok-libraries/utils/src/render-lines-on-sp';
 import {demog, expectPropAndLook, look, subscribeAll, withAttachedViewer} from '../helpers';
 
 // ScatterPlot JS API: factory, meta helpers, zoom, events, addViewer geometry.
@@ -97,6 +98,23 @@ category('AI: Viewers: ScatterPlot JS API', () => {
         const info = v.getInfo();
         expect('canvas' in info, true);
         expect('overlay' in info, true);
+      });
+  });
+
+  test('ScatterPlotLinesRenderer finds the lines where they are drawn', async () => {
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromList(DG.TYPE.FLOAT, 'x', [0, 10, 0, 10, 0, 10]),
+      DG.Column.fromList(DG.TYPE.FLOAT, 'y', [0, 0, 10, 10, 20, 20]),
+    ]);
+    await withAttachedViewer<DG.ScatterPlotViewer>(df, DG.VIEWER.SCATTER_PLOT,
+      {xColumnName: 'x', yColumnName: 'y', jitterSize: 30}, async (v) => {
+        const lines = new ScatterPlotLinesRenderer(v, 'x', 'y',
+          {from: new Uint32Array([0, 2, 4]), to: new Uint32Array([1, 3, 5])}, ScatterPlotCurrentLineStyle.bold);
+        v.invalidateCanvas();
+        await waitUntil(() => lines.linesStatus().values['lines drawn'] === 3, 'lines are not drawn');
+        const areas = lines.linesStatus().hitAreas;
+        expectArray([0, 1, 2].map((i) => areas[`line ${i}`])
+          .map((a) => lines.checkCoordsOnLine(a.x + a.width / 2, a.y + a.height / 2)), [0, 1, 2]);
       });
   });
 });
