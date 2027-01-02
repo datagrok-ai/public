@@ -91,8 +91,7 @@ export async function calculateCellValues(
           .filter((s) => s.type === funcTypeNames.query && s.id === query.id)[0];
         if (queryFunc) {
           const listPropName = queryFunc.inputs[0].name;
-          const valueList = [canonicalSmiles];
-          const qRes = await queryFunc.apply({...props, [listPropName]: valueList});
+          const qRes = await queryFunc.apply({...props, [listPropName]: canonicalSmiles});
           if (!qRes || qRes.rowCount === 0) {
             resolve();
             return;
