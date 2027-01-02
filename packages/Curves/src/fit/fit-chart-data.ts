@@ -142,6 +142,7 @@ export function mergeSeries(series: IFitSeries[]): IFitSeries | null {
     fitLineColor: series[0].fitLineColor,
     confidenceIntervalColor: series[0].confidenceIntervalColor,
     outlierColor: series[0].outlierColor,
+    outlierMarkerType: series[0].outlierMarkerType,
     connectDots: series[0].connectDots,
     showFitLine: series[0].showFitLine,
     showPoints: series[0].showPoints,
