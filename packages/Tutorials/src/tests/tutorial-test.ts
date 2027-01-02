@@ -215,4 +215,16 @@ category('Tutorials', () => {
     }
     expect(bar() == null && !t.root.isConnected, true);
   });
+
+  test('A tutorial closed while its body loads a table leaves none', async () => {
+    const t = new OneStepTutorial('Test: closed while loading');
+    t.action = async () => {
+      const loading = grok.data.getDemoTable('demog.csv');
+      t.close();
+      t.t = await loading;
+      grok.shell.addTableView(t.t);
+    };
+    await TutorialRunner.run(t, new Track('Test track', [t], ''));
+    expect(Array.from(grok.shell.tables).some((df) => df.dart === t.t!.dart), false);
+  });
 });

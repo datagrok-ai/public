@@ -226,39 +226,42 @@ export abstract class Tutorial extends DG.Widget {
       }
     }
 
-    const services = await grok.dapi.admin.getServiceInfos();
-
-    for (const [service, flag] of Object.entries(this.prerequisites)) {
-      if (service in Tutorial.SERVICES && flag === true) {
-        const serviceAvailable = await this.checkService(Tutorial.SERVICES[service], services);
-        if (!serviceAvailable)
-          return;
-      }
-    }
-
     const id = tutorials.indexOf(this);
-    if (this.closed)
-      return;
-
-    if (this.demoTable) {
-      this._t = await grok.data.getDemoTable(this.demoTable);
-      grok.shell.addTableView(this._t);
-      this._setViewPath();
-    }
-
     try {
+      const required = Object.keys(Tutorial.SERVICES)
+        .filter((s) => this.prerequisites[s as keyof TutorialPrerequisites] === true);
+      if (required.length > 0) {
+        const services = await grok.dapi.admin.getServiceInfos();
+        for (const service of required) {
+          if (this.closed || !await this.checkService(Tutorial.SERVICES[service], services))
+            return;
+        }
+      }
+
+      if (this.demoTable) {
+        const table = await grok.data.getDemoTable(this.demoTable);
+        if (this.closed)
+          return;
+        this._t = table;
+        grok.shell.addTableView(table);
+        this._setViewPath();
+      }
+
       await this._run();
       await this.cleanup();
     } catch (error) {
-      // If the tutorial was closed during execution (its steps throw TutorialClosedError), exit without error
+      // a closed tutorial ends here: its steps throw TutorialClosedError
       if (!this.closed) {
         this.showFailure(error);
         return;
       }
     }
 
-    if (this.closed)
+    if (this.closed) {
+      // the body may have opened its table after the close
+      this._closeTable();
       return;
+    }
 
     this.endSection();
 
@@ -736,6 +739,10 @@ export abstract class Tutorial extends DG.Widget {
   /** Closes all visual components that were added when working on tutorial, e.g., table views. */
   _closeAll(): void {
     this.cleanup();
+    this._closeTable();
+  }
+
+  private _closeTable(): void {
     // TODO: Take into account dialogs and other views
     if (this.t)
       grok.shell.closeTable(this.t);

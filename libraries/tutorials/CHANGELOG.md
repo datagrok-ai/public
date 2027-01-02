@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Tutorial: A table or service list that fails to load is reported; a tutorial closed while loading leaves no table
 * core#3504: Tutorial: A failed step shows its message and Restart in the steps pane, and the bar stays
 * core#3504: Tutorial: Closing a tutorial no longer closes the user's own table that has the same name
 * core#3504: Tutorial: Closing a completed tutorial midway no longer records it as not completed
