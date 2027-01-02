@@ -242,7 +242,8 @@ in it is an ordinary character. Named arguments are JSON with optional quotes ar
 strings need double quotes; an object that does not parse is an error.
 
 A function call, a batch and a package install wait for the answer for up to an hour, other JSON
-requests for a minute. `GROK_HTTP_TIMEOUT` (milliseconds) replaces both.
+requests for a minute. `GROK_HTTP_TIMEOUT` (milliseconds) replaces both. File and table transfers wait for
+10 minutes, `GROK_HTTP_BYTES_TIMEOUT` changes that.
 
 ## Listing functions with filters
 
