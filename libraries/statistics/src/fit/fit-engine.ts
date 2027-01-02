@@ -427,6 +427,18 @@ export class LinearFunction extends FitFunction<LinearFit> {
   }
 }
 
+function fallsWithX(x: number[], y: number[]): boolean {
+  let lowest = 0;
+  let highest = 0;
+  for (let i = 1; i < x.length; i++) {
+    if (x[i] < x[lowest])
+      lowest = i;
+    if (x[i] > x[highest])
+      highest = i;
+  }
+  return y[lowest] > y[highest];
+}
+
 /** Class that implements the sigmoid function */
 export class SigmoidFunction extends FitFunction<SigmoidFit> {
   get name(): string {
@@ -487,7 +499,7 @@ export class SigmoidFunction extends FitFunction<SigmoidFit> {
       }
     }
     const xAtMedY = x[nearestXIndex];
-    const slope = y[0] > y[y.length - 1] ? 1 : -1;
+    const slope = fallsWithX(x, y) ? 1 : -1;
 
     // params are: [max, tan, IC50, min]
     const params = new Float32Array(4);
@@ -630,7 +642,7 @@ export class FourPLRegressionFunction extends FitFunction<FourPLRegressionFit> {
       }
     }
     const ec50 = x[nearestXIndex];
-    const slope = y[0] > y[y.length - 1]? -10 : 10;
+    const slope = fallsWithX(x, y) ? 1 : -1;
     params.set([top, slope, ec50, bottom]);
     return params;
   }
@@ -662,21 +674,10 @@ export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
     return fourPLDoseResponse(params, x);
   }
 
-  /** The regression's start with a Hill slope of 1 per decade, falling where y falls from the lowest x to the
-   * highest. At 10, a curve sampled at dilution steps is a step between two concentrations and the fit stayed
-   * where it started; the regression reads the direction from the first and last points, the wrong one for a
-   * series listed from the highest concentration down. */
+  /** The regression's start with the Hill slope's sign the other way round: here a falling curve has a negative one. */
   override getInitialParameters(x: number[], y: number[]): Float32Array {
     const params = super.getInitialParameters(x, y);
-    let lowest = 0;
-    let highest = 0;
-    for (let i = 1; i < x.length; i++) {
-      if (x[i] < x[lowest])
-        lowest = i;
-      if (x[i] > x[highest])
-        highest = i;
-    }
-    params[1] = y[lowest] > y[highest] ? -1 : 1;
+    params[1] = -params[1];
     return params;
   }
 
