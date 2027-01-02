@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: FileInput: A file is accepted again after several files were dropped at once
 * core#3468: History: a run without an author no longer breaks the list
 * core#2988: Sensitivity analysis: Fixed "Cannot set properties of undefined (setting 'expanded')" on a click in the results grid of a function with scalar outputs only; the run's outputs are shown in the context panel
 

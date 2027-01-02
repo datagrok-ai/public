@@ -4,6 +4,7 @@ import * as grok from 'datagrok-api/grok';
 import '@datagrok-libraries/bio/src/types/ngl'; // To enable import from the NGL module declared in bio lib
 import {runTests, tests, TestContext, initAutoTests as initTests } from '@datagrok-libraries/test/src/test';
 
+import './tests/docking-app-tests';
 import './tests/autodock-tests';
 import './tests/autodock-panel-tests';
 import './tests/utils-tests';

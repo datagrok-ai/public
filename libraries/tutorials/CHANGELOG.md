@@ -2,6 +2,10 @@
 
 ## v.next
 
+* core#3504: BaseViewApp (Admetica): A file with the extension `.CSV` is accepted
+* core#3504: BaseViewApp (Admetica): An uploaded CSV and its results stay in the File tab until the app is closed
+* core#3504: BaseViewApp (Admetica, Docking): Switching the tab or closing the app stops a pending calculation
+* core#3504: BaseViewApp (Admetica, Docking): The result of a slow or failed calculation is no longer shown for another molecule
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
 * core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
 

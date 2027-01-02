@@ -38,6 +38,11 @@ export abstract class BaseViewApp {
   subs: Subscription[] = [];
 
   private debounceTimeout: number | null = null;
+  /** Number of the current calculation; the result of an older one is not shown. */
+  protected run = 0;
+  private closed = false;
+  private lastFile?: File;
+  private uploaded?: {table: DG.DataFrame, state: 'new' | 'calculating' | 'calculated' | 'failed'};
 
   constructor(parentCall: DG.FuncCall | null) {
     this.parentCall = parentCall;
@@ -116,6 +121,7 @@ export abstract class BaseViewApp {
 
   private async handleModeChange(tab: DG.TabPane): Promise<void> {
     this.mode = tab.header.innerText.split(' ')[0].toLowerCase();
+    this.startRun();
     this.clearTable();
     this.clearForm();
 
@@ -192,22 +198,31 @@ export abstract class BaseViewApp {
       this.formContainer.appendChild(choiceElement);
   }
 
+  /** Cancels the pending calculation and outdates the running one. */
+  private startRun(): number {
+    if (this.debounceTimeout)
+      clearTimeout(this.debounceTimeout);
+    return ++this.run;
+  }
+
   async onChanged(smiles: string) {
+    const run = this.startRun();
+    if (this.closed)
+      return;
     if (!smiles) {
       this.clearForm();
       return;
     }
 
-    if (this.debounceTimeout)
-      clearTimeout(this.debounceTimeout);
-
     this.debounceTimeout = window.setTimeout(async () => {
       if (this.abort && this.runningProcesses.length > 0) {
         await this.abort();
         this.runningProcesses = [];
+        if (run !== this.run)
+          return;
       }
 
-      const newProcessAbort = this.addNewProcess(smiles);
+      const newProcessAbort = this.addNewProcess(smiles, run);
       this.runningProcesses.push(newProcessAbort);
 
       try {
@@ -218,7 +233,7 @@ export abstract class BaseViewApp {
     }, 1000);
   }
 
-  private addNewProcess(smiles: string): () => Promise<void> {
+  private addNewProcess(smiles: string, run: number): () => Promise<void> {
     return async () => {
       if (!this.tableView) return;
 
@@ -227,6 +242,8 @@ export abstract class BaseViewApp {
 
       const col = dataFrame.columns.getOrCreate('smiles', DG.TYPE.STRING);
       await grok.data.detectSemanticTypes(dataFrame);
+      if (run !== this.run)
+        return;
       col.set(0, smiles);
       col.semType = DG.SEMTYPE.MOLECULE;
       dataFrame.currentCell = dataFrame.cell(0, 'smiles');
@@ -239,22 +256,25 @@ export abstract class BaseViewApp {
 
       const splashScreen = this.buildSplash(this.formContainer, 'Calculating...');
 
+      let form: HTMLElement | null = null;
       try {
-        if (isCachedUploadAvailable) {
-          const widget = await this.uploadCachedData();
-          this.clearForm();
-          if (widget) this.formContainer.appendChild(widget);
-        } else if (this.formGenerator) {
-          const form = await this.formGenerator();
-          if (form) {
-            this.clearForm();
-            this.formContainer.appendChild(form);
-          }
-        } else
+        if (isCachedUploadAvailable)
+          form = await this.uploadCachedData();
+        else if (this.formGenerator)
+          form = await this.formGenerator();
+        else
           console.warn('No form generator provided.');
+      } catch (e) {
+        form = ui.divText('The calculation failed');
+        throw e;
       } finally {
         splashScreen.close();
         grid.invalidate();
+        if (run === this.run) {
+          this.clearForm();
+          if (form)
+            this.formContainer.appendChild(form);
+        }
       }
     };
   }
@@ -269,40 +289,62 @@ export abstract class BaseViewApp {
       grid.root.style.visibility = 'visible';
       dockManager.dock(this.container, DG.DOCK_TYPE.TOP, null, '', 0.2);
 
-      const df = await openMoleculeDataset(this.filePath);
+      const run = this.run;
+      const df = this.uploaded?.table ?? await openMoleculeDataset(this.filePath);
       await grok.data.detectSemanticTypes(df);
+      if (run !== this.run)
+        return;
 
       df.name = this.tableName;
       this.tableView!.dataFrame = df;
 
-      await this.processFileData();
+      if (this.uploaded?.state === 'new')
+        await this.calculateUploaded();
+      else if (!this.uploaded || this.uploaded.state === 'calculated')
+        await this.processFileData();
     }
   }
 
   private async processFile(file: File) {
     if (!file) return;
 
-    const extension = file.name.split('.').pop()!;
+    const extension = file.name.split('.').pop()!.toLowerCase();
     if (!['csv'].includes(extension)) {
       grok.shell.info(`The file extension ${extension} is not supported!`);
       return;
     }
 
+    this.lastFile = file;
     const csvData = await file.text();
     const table = DG.DataFrame.fromCsv(csvData);
     await grok.data.detectSemanticTypes(table);
+    if (this.closed || this.lastFile !== file)
+      return;
+    table.name = this.tableName;
+    this.uploaded = {table, state: 'new'};
+    // read after a switch to the Sketch tab: the File tab shows and calculates it when it is opened
+    if (this.mode !== 'file')
+      return;
+    this.startRun();
     this.tableView!.dataFrame = table;
-    this.tableView!.dataFrame.name = this.tableName;
+    await this.calculateUploaded();
+  }
 
+  /** Calculates the uploaded table, which the view shows now. */
+  private async calculateUploaded(): Promise<void> {
+    const uploaded = this.uploaded!;
+    uploaded.state = 'calculating';
     const splashScreen = this.buildSplash(this.tableView!.grid.root, 'Calculating...');
     try {
       if (this.setFunction)
         await this.setFunction();
       else
         console.warn('No form generator provided.');
-      await this.processFileData();
+      uploaded.state = 'calculated';
+      if (this.mode === 'file' && this.uploaded === uploaded)
+        await this.processFileData();
     } catch (e) {
-
+      uploaded.state = 'failed';
     } finally {
       splashScreen.close();
     }
@@ -340,8 +382,11 @@ export abstract class BaseViewApp {
     );
 
     this.subs.push(grok.events.onViewRemoved.subscribe((view) => {
-      if (view.id === this.tableView?.id)
+      if (view.id === this.tableView?.id) {
+        this.closed = true;
+        this.startRun();
         this.subs.forEach((v) => v.unsubscribe());
+      }
     }));
   }
 }

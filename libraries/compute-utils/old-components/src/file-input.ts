@@ -85,6 +85,9 @@ export class FileInput extends DG.InputBase<File | null> {
       if (!files || !files.length || !this.enabled)
         return;
 
+      if (!this.isValid.value)
+        this.isValid.next(true);
+
       if (files.length > 1) {
         this.isValid.next(false);
         throw new Error('Please specify single input file');
@@ -95,10 +98,7 @@ export class FileInput extends DG.InputBase<File | null> {
         throw new Error('File type is not supported');
       }
 
-      if (this.isValid.value)
-        this.uploadedFile$.next(files[0]);
-      else
-        this.uploadedFile$.next(null);
+      this.uploadedFile$.next(files[0]);
     };
 
     this.root.classList.add('fi-drop-area');
