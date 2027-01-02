@@ -253,6 +253,44 @@ category('fit', () => {
     expectFloat(Math.pow(10, curve.parameters[2]), 0.3, 0.01);
   });
 
+  test('4PL regression fits the Hill slope on a log x axis', async () => {
+    const logOptions = {logX: true, logY: false};
+    const series: IFitSeries = {fitFunction: FIT_FUNCTION_4PL_REGRESSION, points: Array.from({length: 8}, (_, i) => {
+      const x = 1e-5 / Math.pow(3, i);
+      return {x, y: 100 / (1 + Math.pow(x / 1e-7, 1.2))};
+    })};
+    const fit = toDataSpace(getSeriesFit(series, fitFunctions[FIT_FUNCTION_4PL_REGRESSION], undefined, logOptions), logOptions) as any;
+    expectFloat(Math.abs(fit.slope), 1.2, 0.02);
+    expectFloat(fit.ec50 / 1e-7, 1, 0.02);
+  });
+
+  test('a series listed from the highest x down starts the same way', async () => {
+    const x = [-9, -8, -7, -6, -5];
+    const y = x.map((v) => sigmoid(new Float32Array([100, 1, -7, 0]), v));
+    for (const name of [FIT_FUNCTION_SIGMOID, FIT_FUNCTION_4PL_REGRESSION, FIT_FUNCTION_4PL_DOSE_RESPONSE]) {
+      const fitFunc = fitFunctions[name];
+      expect(fitFunc.getInitialParameters([...x].reverse(), [...y].reverse())[1], fitFunc.getInitialParameters(x, y)[1], name);
+    }
+  });
+
+  test('parameterBounds hold the fit and stay as given', async () => {
+    const bounds = [{min: 100, max: 100}, {}, {min: 1e-8, max: 1e-6}, {min: 0, max: 0}];
+    const series: IFitSeries = {fitFunction: FIT_FUNCTION_SIGMOID, parameterBounds: bounds, points: Array.from({length: 8}, (_, i) => {
+      const x = 1e-5 / Math.pow(3, i);
+      return {x, y: sigmoid(new Float32Array([90, 1, -7, 10]), Math.log10(x))};
+    })};
+    const curve = fitSeries(series, sigmoidFitFunc, undefined, {logX: true, logY: false});
+    expectFloat(curve.parameters[0], 100, 1e-4);
+    expectFloat(curve.parameters[3], 0, 1e-4);
+    expect(JSON.stringify(series.parameterBounds), JSON.stringify([{min: 100, max: 100}, {}, {min: 1e-8, max: 1e-6}, {min: 0, max: 0}]));
+  });
+
+  test('a custom fit function may use arrows and blocks', async () => {
+    const fitFunc = getSeriesFitFunction({points: [], fitFunction: {name: 'Mean line', parameterNames: ['Mean'],
+      function: '([m], x) => m', getInitialParameters: '(xs, ys) => { const m = ys.reduce((s, y) => s + y, 0) / ys.length; return [m]; }'}});
+    expectArray(fitFunc.getInitialParameters([1, 2], [2, 4]), [3]);
+  });
+
   test('fillParams custom function', async () => {
     const curve = fitSeries(polynomialSeries, polynomialFitFunc);
     const fit = polynomialFitFunc.fillParams(curve, polynomialSeries) as JSFunctionFit;
