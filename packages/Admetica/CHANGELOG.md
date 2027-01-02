@@ -1,5 +1,9 @@
 # Admetica changelog
 
+## v.next
+
+* core#3504: App: The result of a slow or failed calculation is no longer shown for another molecule; a look at another view during a calculation no longer loses its result
+
 ## 1.4.0 (2026-11-27)
 
 * Dependencies: Pinned `uuid` to ^11.1.1 through `overrides`, so the `uuid` 8.3.2 that exceljs 4.4.0 brings is no longer resolved (GHSA-w5hq-g745-h8pq)

@@ -13,12 +13,11 @@ export class AdmeticaViewApp extends BaseViewApp {
   protected STORAGE_NAME: string = 'admetica-sketcher-values';
   private _gen = 0;
 
-  private get _stale(): boolean {
-    return !this.tableView?.root.isConnected;
-  }
-
-  private _outdated(gen: number): boolean {
-    return gen !== this._gen || this._stale;
+  // the returned function tells whether a newer calculation, another tab or a close replaced this one
+  private _start(): () => boolean {
+    const gen = ++this._gen;
+    const run = this.run;
+    return () => gen !== this._gen || run !== this.run;
   }
 
   constructor(parentCall: DG.FuncCall | null) {
@@ -31,10 +30,10 @@ export class AdmeticaViewApp extends BaseViewApp {
   }
 
   protected async processFileData(): Promise<void> {
-    const gen = ++this._gen;
+    const outdated = this._start();
     await setProperties();
     await grok.data.detectSemanticTypes(this.tableView!.dataFrame);
-    if (this._outdated(gen))
+    if (outdated())
       return;
     const models = properties.subgroup.flatMap((subg: Subgroup) => subg.models).map((model: Model) => model);
     const queryParams = models.map((model: Model) => model.name);
@@ -52,7 +51,7 @@ export class AdmeticaViewApp extends BaseViewApp {
     for (const model of models)
       updateColumnProperties(this.tableView?.grid.col(model.name)!, model);
 
-    if (this._outdated(gen))
+    if (outdated())
       return;
 
     const uniqueSubgroupNames: string[] = Array.from(
@@ -68,19 +67,24 @@ export class AdmeticaViewApp extends BaseViewApp {
       i += 1;
     }
 
-    if (this._outdated(gen))
+    if (outdated())
       return;
     this.tableView!.grid.scrollToCell(molColName, 0);
   }
 
   private async customFormGenerator(cached: boolean = false): Promise<HTMLElement | null> {
-    const gen = ++this._gen;
+    const outdated = this._start();
     const models = await getQueryParams();
-    if (this._outdated(gen))
+    if (outdated())
       return null;
 
-    if (cached)
-      await this.loadCachedData();
+    if (cached) {
+      const sampleData = await this.loadCachedData();
+      if (outdated())
+        return null;
+      this.tableView!.dataFrame = sampleData;
+      this.tableView!.dataFrame.name = this.tableName;
+    }
     else {
       try {
         await performChemicalPropertyPredictions(
@@ -98,12 +102,12 @@ export class AdmeticaViewApp extends BaseViewApp {
       }
     }
 
-    if (this._outdated(gen))
+    if (outdated())
       return null;
     const molIdx = this.tableView?.dataFrame.columns.names().indexOf('smiles');
     await addSparklines(this.tableView!.dataFrame, models, molIdx! + 1);
 
-    if (this._outdated(gen))
+    if (outdated())
       return null;
     const form = createDynamicForm(this.tableView!.dataFrame, models, 'smiles', true);
     const ribbon = form.root.querySelector('.d4-ribbon');
@@ -112,14 +116,13 @@ export class AdmeticaViewApp extends BaseViewApp {
     return form.root;
   }
 
-  private async loadCachedData(): Promise<void> {
+  private async loadCachedData(): Promise<DG.DataFrame> {
     const datasetPath = 'System:AppData/Admetica/demo_files/sketcher-demo-app.csv';
     const csvText = await grok.dapi.files.readAsText(datasetPath);
     const sampleData = DG.DataFrame.fromCsv(csvText);
 
     await grok.data.detectSemanticTypes(sampleData);
-    this.tableView!.dataFrame = sampleData;
-    this.tableView!.dataFrame.name = this.tableName;
+    return sampleData;
   }
 
   protected async setFunction() {

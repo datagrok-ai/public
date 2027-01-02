@@ -38,6 +38,8 @@ export abstract class BaseViewApp {
   subs: Subscription[] = [];
 
   private debounceTimeout: number | null = null;
+  /** Number of the current calculation; the result of an older one is not shown. */
+  protected run = 0;
 
   constructor(parentCall: DG.FuncCall | null) {
     this.parentCall = parentCall;
@@ -192,22 +194,29 @@ export abstract class BaseViewApp {
       this.formContainer.appendChild(choiceElement);
   }
 
+  /** Cancels the pending calculation and outdates the running one. */
+  private startRun(): number {
+    if (this.debounceTimeout)
+      clearTimeout(this.debounceTimeout);
+    return ++this.run;
+  }
+
   async onChanged(smiles: string) {
+    const run = this.startRun();
     if (!smiles) {
       this.clearForm();
       return;
     }
 
-    if (this.debounceTimeout)
-      clearTimeout(this.debounceTimeout);
-
     this.debounceTimeout = window.setTimeout(async () => {
       if (this.abort && this.runningProcesses.length > 0) {
         await this.abort();
         this.runningProcesses = [];
+        if (run !== this.run)
+          return;
       }
 
-      const newProcessAbort = this.addNewProcess(smiles);
+      const newProcessAbort = this.addNewProcess(smiles, run);
       this.runningProcesses.push(newProcessAbort);
 
       try {
@@ -218,7 +227,7 @@ export abstract class BaseViewApp {
     }, 1000);
   }
 
-  private addNewProcess(smiles: string): () => Promise<void> {
+  private addNewProcess(smiles: string, run: number): () => Promise<void> {
     return async () => {
       if (!this.tableView) return;
 
@@ -227,6 +236,8 @@ export abstract class BaseViewApp {
 
       const col = dataFrame.columns.getOrCreate('smiles', DG.TYPE.STRING);
       await grok.data.detectSemanticTypes(dataFrame);
+      if (run !== this.run)
+        return;
       col.set(0, smiles);
       col.semType = DG.SEMTYPE.MOLECULE;
       dataFrame.currentCell = dataFrame.cell(0, 'smiles');
@@ -239,22 +250,25 @@ export abstract class BaseViewApp {
 
       const splashScreen = this.buildSplash(this.formContainer, 'Calculating...');
 
+      let form: HTMLElement | null = null;
       try {
-        if (isCachedUploadAvailable) {
-          const widget = await this.uploadCachedData();
-          this.clearForm();
-          if (widget) this.formContainer.appendChild(widget);
-        } else if (this.formGenerator) {
-          const form = await this.formGenerator();
-          if (form) {
-            this.clearForm();
-            this.formContainer.appendChild(form);
-          }
-        } else
+        if (isCachedUploadAvailable)
+          form = await this.uploadCachedData();
+        else if (this.formGenerator)
+          form = await this.formGenerator();
+        else
           console.warn('No form generator provided.');
+      } catch (e) {
+        form = ui.divText('The calculation failed');
+        throw e;
       } finally {
         splashScreen.close();
         grid.invalidate();
+        if (run === this.run) {
+          this.clearForm();
+          if (form)
+            this.formContainer.appendChild(form);
+        }
       }
     };
   }
