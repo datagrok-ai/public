@@ -191,7 +191,7 @@ export class ItemsGrid {
       const removeButton = ui.icons.delete(() => {
         this._items.splice(this._items.indexOf(item), 1);
         this.onItemRemoved.next(item);
-        this.render();
+        editors.forEach((editor) => editor.remove());
       }, this.options.removeButtonTooltip);
       companionButton = removeButton;
     }

@@ -3,10 +3,13 @@ import * as grok from 'datagrok-api/grok';
 
 import { waitUntil, category, expect, test } from '@datagrok-libraries/test/src/test';
 import { openRevvityNode } from '../view-utils';
-import { Operators } from '@datagrok-libraries/utils/src/query-builder/query-builder';
+import { ComplexCondition, Operators, QueryBuilder, SimpleCondition } from '@datagrok-libraries/utils/src/query-builder/query-builder';
 import { funcs } from '../package-api';
 import { MOL_COL_NAME } from '../constants';
 import { getLibrariesWithEntityTypes } from '../libraries';
+import { getDefaultProperties } from '../properties';
+import { convertComplexConditionToSignalsSearchQuery } from '../signals-search-query';
+import dayjs from 'dayjs';
 
 const ciSkip = DG.Test.isCiCd ? 'needs Revvity Signals credentials, which CI does not have' : undefined;
 
@@ -104,4 +107,56 @@ category('revvity signals functions', () => {
     await waitUntil(() => widget.root.querySelector('table') != null, 'Widget hasn\'t been created', 30000);
   }, {timeout: 60000, skipReason: ciSkip});
 
+});
+
+category('revvity signals filters', () => {
+  const mw = DG.Property.fromOptions({name: 'mw', type: DG.TYPE.FLOAT});
+  const match = (...conditions: (SimpleCondition | ComplexCondition)[]): ComplexCondition =>
+    ({logicalOperator: Operators.Logical.and, conditions});
+  const toQuery = (condition: ComplexCondition) => JSON.stringify(convertComplexConditionToSignalsSearchQuery(condition).query);
+  const fill = (qb: QueryBuilder, index: number, text: string) => {
+    const input = qb.root.querySelectorAll<HTMLInputElement>('.query-builder-filter-value input')[index];
+    input.value = text;
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  };
+
+  test('loaded dates', async () => {
+    const saved = match({field: 'createdAt', operator: Operators.BETWEEN, value: [dayjs('2026-01-02'), dayjs('2026-02-03')]});
+    const qb = new QueryBuilder(getDefaultProperties());
+    qb.loadCondition(saved);
+    expect(toQuery(qb.condition), toQuery(saved));
+  });
+
+  test('no search while a filter is empty', async () => {
+    const greater: SimpleCondition = {field: 'mw', operator: Operators.GT, value: undefined};
+    const qb = new QueryBuilder([mw], match({...greater}, {...greater}));
+    await waitUntil(() => qb.invalid, 'Empty filters are valid');
+    fill(qb, 1, '5');
+    expect(qb.invalid, true);
+    fill(qb, 0, '5');
+    expect(qb.invalid, false);
+  });
+
+  test('empty group', async () => {
+    const filter: SimpleCondition = {field: 'mw', operator: Operators.GT, value: 5};
+    const qb = new QueryBuilder([mw]);
+    qb.loadCondition(match(filter, match(match())));
+    expect(toQuery(qb.condition), toQuery(match(filter)));
+  });
+
+  test('numeric list', async () => {
+    const qb = new QueryBuilder([mw], match({field: 'mw', operator: Operators.IN, value: []}));
+    const getState = () => JSON.stringify([(qb.condition.conditions[0] as SimpleCondition).value, qb.invalid]);
+    await waitUntil(() => qb.invalid, 'An empty list is valid');
+    fill(qb, 0, '1, 2.5, ');
+    expect(getState(), '[[1,2.5],false]');
+    fill(qb, 0, '1, abc');
+    expect(getState(), '[[1],true]');
+  });
+
+  test('false, 0 and blank', async () => {
+    const getOperator = (value: any) => Object.keys(convertComplexConditionToSignalsSearchQuery(
+      match({field: 'mw', operator: Operators.EQ, value})).query)[0];
+    expect([false, 0, '', null, undefined].map(getOperator).join(), '$match,$match,$not,$not,$not');
+  });
 });

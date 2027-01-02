@@ -67,7 +67,7 @@ export class BaseConditionEditor<T = any> {
         const inputs = this.initializeEditor(prop).then((inputs) => {
             inputs.forEach((input) => {
                 input.onChanged.subscribe(() => {
-                    this.onValidationError.next(!input.validate());
+                    this.onValidationError.next(inputs.some((it) => !it.validate()));
                 });
             });
             if(inputs.some((it) => !it.validate()))
@@ -110,14 +110,17 @@ export class BaseConditionEditor<T = any> {
     async addSuggestions(prop: DG.Property, input: DG.InputBase) {
         if (this.showSuggestions && !this.suggestionsMenuClicked) {
             if (input.value) {
-            const suggestions: Array<string> = await prop.options[SUGGESTIONS_FUNCTION](input.value);
+            const text = input.value;
+            const suggestions: Array<string> = await prop.options[SUGGESTIONS_FUNCTION](text);
+            if (input.value !== text)
+                return;
             if (suggestions.length === 1 && suggestions[0] === input.value)
                 return;
             const suggestionsMenu = DG.Menu.popup();
             suggestions.forEach((s) => {
                 suggestionsMenu!.item(s, () => {
-                    input.value = s;
                     this.suggestionsMenuClicked = true;
+                    input.value = s;
                 });
             });
             suggestionsMenu.show({ element: input.root, y: input.root.offsetHeight });
@@ -131,6 +134,10 @@ export class BetweenConditionEditor extends BaseConditionEditor {
     override async initializeEditor(prop: DG.Property): Promise<DG.InputBase[]> {
         if (!this.condition.value || !Array.isArray(this.condition.value)) {
             this.condition.value = [this.condition.value, undefined];
+            this.onChanged.next(this.condition);
+        }
+        if (prop.type === DG.TYPE.DATE_TIME && this.condition.value.some((it: any) => typeof it === 'string')) {
+            this.condition.value = this.condition.value.map((it: any) => typeof it === 'string' ? dayjs(it) : it);
             this.onChanged.next(this.condition);
         }
         const input1 = ui.input.forProperty(prop, undefined, {
@@ -184,7 +191,8 @@ export class MoleculeConditionEditor extends BaseConditionEditor<string> {
                 this.condition.value = '';
         }
         const input = ui.input.molecule('', {
-            value: this.condition.value,
+            nullable: false,
+            value: this.condition.value ?? '',
             onValueChanged: () => {
                 this.condition.value = input.value;
                 this.onChanged.next(this.condition);
@@ -208,14 +216,17 @@ export class MoleculeSimilarityConditionEditor extends BaseConditionEditor<Molec
         if (!this.condition.value || typeof this.condition.value === 'string') {
             this.condition.value = {molecule: this.condition.value ?? '', threshold: 0.7};
         }
+        this.condition.value.threshold ??= 0.7;
         const moleculeInput = ui.input.molecule('', {
-            value: this.condition.value.molecule,
+            nullable: false,
+            value: this.condition.value.molecule ?? '',
             onValueChanged: () => {
                 this.condition.value.molecule = moleculeInput.value;
                 this.onChanged.next(this.condition);
             }
         });
         const tresholdInput = ui.input.float('', {
+            nullable: false,
             value: this.condition.value.threshold,
             min: 0,
             max: 1,
@@ -250,41 +261,39 @@ export class MultiValueConditionEditorString extends BaseConditionEditor<string[
     }
 }
 
-export class MultiValueConditionEditorInt extends BaseConditionEditor<number[]> {
+class MultiValueConditionEditorNumber extends BaseConditionEditor<number[]> {
+    protected getError(item: any): string | null {
+        return Number.isFinite(Number(item)) ? null : `'${item}' is not a number`;
+    }
+
     override async initializeEditor(prop: DG.Property): Promise<DG.InputBase[]> {
-        if (!Array.isArray(this.condition.value)) {
-            this.condition.value = [];
-        }
+        const getFilled = (items: any[]) => items.filter((it) => `${it ?? ''}`.trim() !== '');
+        this.condition.value = Array.isArray(this.condition.value) ? getFilled(this.condition.value) : [];
         const input = ui.input.list('', {
             nullable: false,
             value: this.condition.value,
             onValueChanged: () => {
-                this.condition.value = input.value!.map((it) => parseInt(it));
+                this.condition.value = getFilled(input.value!).filter((it) => !this.getError(it)).map(Number);
                 this.onChanged.next(this.condition);
             }
+        });
+        input.addValidator(() => {
+            const items = getFilled(input.value!);
+            const wrong = items.find((it) => this.getError(it));
+            return wrong !== undefined ? this.getError(wrong) : items.length === 0 ? 'Enter a number' : null;
         });
         this.root.append(input.root);
         return [input];
     }
 }
 
-export class MultiValueConditionEditorFloat extends BaseConditionEditor<number[]> {
-    override async initializeEditor(prop: DG.Property): Promise<DG.InputBase[]> {
-        if (!Array.isArray(this.condition.value)) {
-            this.condition.value = [];
-        }
-        const input = ui.input.list('', {
-            nullable: false,
-            value: this.condition.value,
-            onValueChanged: () => {
-                this.condition.value = input.value!.map((it) => parseFloat(it));
-                this.onChanged.next(this.condition);
-            }
-        });
-        this.root.append(input.root);
-        return [input];
+export class MultiValueConditionEditorInt extends MultiValueConditionEditorNumber {
+    protected override getError(item: any): string | null {
+        return super.getError(item) ?? (Number.isInteger(Number(item)) ? null : `'${item}' is not a whole number`);
     }
 }
+
+export class MultiValueConditionEditorFloat extends MultiValueConditionEditorNumber {}
 
 // Registry for both operators and editors
 export class ConditionRegistry {
@@ -450,6 +459,7 @@ export class QueryBuilder {
     private _historyCacheKey: string;
     private historyIcon: HTMLElement | null = null;
     private historyIconOnTop = false;
+    private invalidEditors: Set<HTMLElement> = new Set();
 
     constructor(properties: DG.Property[], initialCondition?: ComplexCondition, layout: QueryBuilderLayout = QueryBuilderLayout.Standard,
         historyCacheKey: string = '', historyIconOnTop = false) {
@@ -551,7 +561,8 @@ export class QueryBuilder {
         const field = condition.field || 'Unknown field';
         const operator = condition.operator || 'Unknown operator';
         const value = condition.value !== undefined && condition.value !== null ? 
-            (Array.isArray(condition.value) ? `[${condition.value.join(', ')}]` : String(condition.value)) : 
+            (Array.isArray(condition.value) ? `[${condition.value.join(', ')}]` :
+                condition.value.molecule !== undefined ? `${condition.value.molecule} (${condition.value.threshold})` : String(condition.value)) :
             'No value';
         
         return `${field} ${operator} ${value}`;
@@ -619,8 +630,10 @@ export class QueryBuilder {
     ): HTMLElement {
 
         //reset validation status
-        this.invalid = false;
-        this.validationError.next(false);
+        if (nestingLevel === 0) {
+            this.invalidEditors.clear();
+            this.updateValidity();
+        }
 
         if (!condition) {
             condition = {
@@ -628,6 +641,9 @@ export class QueryBuilder {
                 conditions: []
             };
         }
+
+        if (nestingLevel === 0)
+            this.removeEmptyGroups(condition);
 
         const removeOrReplaceCondition = (condToRemove: Expression, condArray?: Expression[], replaceCond?: ComplexCondition) => {
             if (condArray) {
@@ -673,14 +689,19 @@ export class QueryBuilder {
 
             const createEditor = (property: DG.Property, operator: string, condition: SimpleCondition) => {
                 ui.empty(criteriaDiv);
+                this.invalidEditors.delete(criteriaDiv);
+                this.updateValidity();
                 const registry = ConditionRegistry.getInstance();
                 const editor = registry.getConditionEditor(property, operator, condition);
                 editor.onChanged.subscribe(() => {
                     this.filterValueChanged.next(editor.condition);
                 });
                 editor.onValidationError.subscribe((error) => {
-                    this.invalid = error;
-                    this.validationError.next(error);
+                    //an editor that is replaced while it initializes can still report
+                    if (!this.root.contains(editor.root))
+                        return;
+                    error ? this.invalidEditors.add(criteriaDiv) : this.invalidEditors.delete(criteriaDiv);
+                    this.updateValidity();
                 });
                 criteriaDiv.append(editor.root);
             }
@@ -813,6 +834,17 @@ export class QueryBuilder {
             container.classList.add('property-query-builder-multipe-filelds');
 
         return container;
+    }
+
+    private removeEmptyGroups(condition: ComplexCondition): void {
+        const groups = condition.conditions.filter((it): it is ComplexCondition => !('field' in it));
+        groups.forEach((it) => this.removeEmptyGroups(it));
+        condition.conditions = condition.conditions.filter((it) => 'field' in it || it.conditions.length > 0);
+    }
+
+    private updateValidity(): void {
+        this.invalid = this.invalidEditors.size > 0;
+        this.validationError.next(this.invalid);
     }
 
     generateNestingColor(level: number): string {

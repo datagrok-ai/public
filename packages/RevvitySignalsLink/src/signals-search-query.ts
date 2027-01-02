@@ -326,8 +326,10 @@ export function convertSimpleConditionToQueryOperator(condition: SimpleCondition
     }
   };
   
+  const isBlank = value === undefined || value === null || value === '';
+
   // Special handling for EQ with null value -> EXISTS operator
-  if (operator === Operators.NOT_EQ && !value) {
+  if (operator === Operators.NOT_EQ && isBlank) {
     const existsResult = {
       field: field
     };
@@ -338,7 +340,7 @@ export function convertSimpleConditionToQueryOperator(condition: SimpleCondition
   }
   
   // Special handling for NOT_EQ with empty value -> NOT EXISTS operator
-  if (operator === Operators.EQ && !value) {
+  if (operator === Operators.EQ && isBlank) {
     const notExistsResult = {
       field: field
     };
@@ -412,7 +414,7 @@ export function convertSimpleConditionToQueryOperator(condition: SimpleCondition
       result = {
         field: field,
         from: convertDateValue(value[0]),
-        to: convertDateValue(value[1]),
+        to: convertDateValue(value[1]) ?? undefined,
         as: getAsType(value[0]) // Use the first value to determine type
       };
       break;
@@ -455,7 +457,7 @@ export function convertSimpleConditionToQueryOperator(condition: SimpleCondition
         molecule: value.molecule ?? value,
         mime: 'chemical/x-daylight-smiles'
       };
-      if (value.threshold)
+      if (value.threshold != null)
         chemsearchResult.options = `full=no,similar=yes,simthreshold=${value.threshold * 100}`;
       return { $chemsearch: chemsearchResult } as QueryChemSearchOperator;
 

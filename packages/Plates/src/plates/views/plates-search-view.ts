@@ -27,19 +27,9 @@ function getSearchForm(
   const createInput = (prop: PlateProperty): PropInput | null => {
     let input: DG.InputBase | null = null;
 
-    if (prop.choices && prop.choices.length > 0) {
-      let choicesList: string[];
-      if (typeof prop.choices === 'string') {
-        try {
-          choicesList = JSON.parse(prop.choices as any);
-        } catch {
-          choicesList = [prop.choices as any];
-        }
-      } else {
-        choicesList = prop.choices;
-      }
-      input = ui.input.multiChoice(prop.name, {items: choicesList});
-    } else if (prop.type === DG.TYPE.STRING) {
+    if (prop.choices && prop.choices.length > 0)
+      input = ui.input.multiChoice(prop.name, {items: prop.choices});
+    else if (prop.type === DG.TYPE.STRING) {
       const uniqueValues = getUniqueValues(prop);
       if (uniqueValues.length > 0)
         input = ui.input.multiChoice(prop.name, {items: uniqueValues});

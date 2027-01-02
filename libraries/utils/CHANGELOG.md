@@ -10,6 +10,18 @@
 * color: Added `setCategoryColors`: sets the colours as the column's categorical colour coding; the colours it had stay, also for categories not in it now, and a column coloured by rules (match type other than `equals`) is left alone
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
+* core#3506: Query builder: Fixed a date "between" condition losing its inputs, and its dates turning into text, when it is loaded from a saved search, the history or a link
+* core#3506: Query builder: Fixed `invalid` and `validationError` following only the condition edited last: a query with an empty condition counted as valid, and one switched to a boolean field stayed invalid
+* core#3506: Query builder: Fixed a nested group staying, empty, after its last condition is deleted: the query could not be converted
+* core#3506: Query builder: Made a structure condition invalid until a structure is drawn, and a similarity one without a threshold
+* core#3506: Query builder: Fixed blank items and text in a numeric "in" list becoming empty values: blanks are skipped, and text that is not a number (or not a whole one, for an integer) makes the condition invalid
+* core#3506: Query builder: Fixed the suggestions menu opening again after a pick, and with the suggestions for an earlier text
+* core#3506: Query builder: Fixed the history showing `[object Object]` instead of the structure and threshold of a similarity condition
+* core#3506: FuncCallParamsEditor: Fixed the funccall getting the value an input had before the last key: OK by Enter ran the function without it
+* core#3506: SchemaEditor, PropertyTable: Added the Add icon to an empty list: there was no way to add the first item
+* core#3506: SchemaEditor: Fixed the settings of a property not following its type: choices were missing for a string, the slider options for a number. A change of the type drops the settings that do not apply to the new one, and blank items of a list are not stored
+* core#3506: SchemaEditor: Fixed the settings of a removed property staying on screen
+* core#3506: ItemsGrid: Fixed the removal of an item clearing what is typed in the row of the new item
 
 ## 4.8.2 (2026-12-09)
 
