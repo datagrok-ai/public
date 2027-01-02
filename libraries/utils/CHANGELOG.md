@@ -14,6 +14,7 @@
 * core#3508: Lines on a scatter plot: no lines are drawn to points hidden by the viewer's filter or with no value on an axis or for the marker size
 * core#3508: Lines on a scatter plot: a click after a zoom picks the line under the pointer, not the one that was there before
 * core#3508: `BitArray.andWithCountBits` counts no common bits with an empty array instead of throwing `Lengths differ`: one molecule without a fingerprint failed the whole chemical space
+* core#3508: `BatchCellRenderer`: a cell whose row moved while its value was loading is not painted over the row now in its place, and a failed load does not stop the later ones
 
 ## 4.8.2 (2026-12-09)
 

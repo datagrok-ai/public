@@ -47,28 +47,32 @@ export abstract class BatchCellRenderer<T> extends DG.GridCellRenderer {
     this.currentTimeout = setTimeout(async () => {
       this.isRunning = true;
 
-      const loadedValues = await this.loadData(Array.from(new Set(this.cellsToLoad.map((e) => e.value.cell.valueString))));
+      try {
+        const keys = Array.from(new Set(this.cellsToLoad.map((e) => e.value.cell.valueString)));
+        const loadedValues = await this.loadData(keys);
 
-      for (const [key, value] of loadedValues) {
-        this.cache.set(key, value);
+        for (const [key, value] of loadedValues)
+          this.cache.set(key, value);
+
+        this.cellsToLoad.forEach((x) => {
+          if (!loadedValues.has(x.value.cell.valueString))
+            this.cache.set(x.value.cell.valueString, null);
+          const {grid, gridRow, tableRowIndex} = x.value;
+          for (const [canvas, func] of x.renderFuncs) {
+            // a sort or a filter may have put another row where the cell was
+            if (canvas !== grid?.canvas || grid.gridRowToTable(gridRow) === tableRowIndex)
+              func();
+          }
+        });
       }
-
-      this.cellsToLoad.forEach((x) => {
-        if (!loadedValues.has(x.value.cell.valueString))
-          this.cache.set(x.value.cell.valueString, null);
-        for (const func of x.renderFuncs.values()) {
-          func();
-        }
-      })
-
-      this.cellsToLoad = [];
-      this.currentTimeout = null;
-      this.isRunning = false;
-
-      if (this.cellsToLoadOnTimeoutComplete.length > 0)
-        this.cellsToLoadOnTimeoutComplete.forEach((cell) => { this.retrieveBatch(cell.value, cell.renderFunc, cell.canvas) });
-
-      this.cellsToLoadOnTimeoutComplete = [];
+      finally {
+        this.cellsToLoad = [];
+        this.currentTimeout = null;
+        this.isRunning = false;
+        for (const cell of this.cellsToLoadOnTimeoutComplete)
+          this.retrieveBatch(cell.value, cell.renderFunc, cell.canvas);
+        this.cellsToLoadOnTimeoutComplete = [];
+      }
     }, this.delay);
   }
 }
