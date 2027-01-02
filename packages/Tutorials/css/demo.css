@@ -176,6 +176,10 @@
 	color: var(--green-2);
 }
 
+.demo-app-script .fa-times {
+	color: var(--failure);
+}
+
 .demo-app-script .grok-tutorial-entry-instruction {
 	color: var(--grey-6);
 }

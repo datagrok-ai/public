@@ -1,5 +1,15 @@
 import * as grok from 'datagrok-api/grok';
+import {merge, timer} from 'rxjs';
+import {filter, take} from 'rxjs/operators';
 import {DemoScript} from '@datagrok-libraries/tutorials/src/demo-script';
+
+/** Routing opens the page later: the step ends when its view is there. */
+async function openPage(url: string): Promise<void> {
+  const shown = grok.events.onCurrentViewChanged.pipe(filter(() => grok.shell.v?.path?.includes('/domains')));
+  const opened = merge(shown, timer(5000)).pipe(take(1)).toPromise();
+  grok.shell.route(url);
+  await opened;
+}
 
 /** Northwind on domain databases: entity-mapped tables shipped with this package
  * (databases/northwind_demo/schema.json + seed data), browsed through the standard
@@ -25,7 +35,7 @@ export async function northwindDemo(): Promise<void> {
       delay: 2000,
     })
     .step('Browse domains', async () => {
-      grok.shell.route('/domains');
+      await openPage('/domains');
     }, {
       description: 'The Domains gallery lists every registered domain schema. ' +
         'The "northwind_demo" schema ships with the Tutorials package: eleven tables with ' +
@@ -33,7 +43,7 @@ export async function northwindDemo(): Promise<void> {
       delay: 2000,
     })
     .step('Northwind tables', async () => {
-      grok.shell.route('/domains/northwind_demo');
+      await openPage('/domains/northwind_demo');
     }, {
       description: 'Tables of the northwind_demo schema. Products reference suppliers and categories; ' +
         'orders reference customers, employees, and shippers. Open the schema diagram from the ribbon ' +
@@ -41,7 +51,7 @@ export async function northwindDemo(): Promise<void> {
       delay: 2000,
     })
     .step('Browse orders', async () => {
-      grok.shell.route('/domains/northwind_demo/orders');
+      await openPage('/domains/northwind_demo/orders');
     }, {
       description: 'The Domain View shows the table rows with search, facet filters, and ' +
         'card / brief / grid render modes. Orders use row-level security: an order can be shared ' +
@@ -49,7 +59,7 @@ export async function northwindDemo(): Promise<void> {
       delay: 2000,
     })
     .step('Open an order', async () => {
-      grok.shell.route('/domains/northwind_demo/orders/10248');
+      await openPage('/domains/northwind_demo/orders/10248');
     }, {
       description: 'Each row is addressable by its business key — this is order #10248. ' +
         'The entity view shows the order fields with referenced entities resolved to display names, ' +

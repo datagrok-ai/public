@@ -2,6 +2,10 @@
 
 ## v.next
 
+* core#3504: DemoScript: A failed step shows a cross and an error message instead of a check mark
+* core#3504: DemoScript: A click on the spinner of a running step no longer runs it again
+* core#3504: DemoScript: `cancelScript()` closes the panel of the script
+* core#3504: DemoScript: A demo script names only the views its steps open; Restart no longer closes a table of the user
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
 * core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
 

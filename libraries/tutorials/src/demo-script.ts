@@ -42,10 +42,7 @@ export class DemoScript {
     async () => await this._changeStopState(), 'Play / pause');
   private _restartBtn: HTMLButtonElement = ui.button(ui.iconFA('redo'),
     async () => await this._restartScript(), 'Restart');
-  private _nextStepBtn: HTMLButtonElement = ui.button(ui.iconFA('play'), async () => {
-    if (!this._isStepProcessed)
-      await this._nextStep();
-  }, 'Next step');
+  private _nextStepBtn: HTMLButtonElement = ui.button(ui.iconFA('play'), () => this._nextStep(), 'Next step');
 
   private _activity: HTMLDivElement = ui.panel([], 'tutorials-root-description');
 
@@ -54,10 +51,11 @@ export class DemoScript {
   private _progressSteps: HTMLDivElement = ui.divText('');
 
   private _node?: DG.DockNode;
-  private _closeBtn: HTMLButtonElement = ui.button(ui.iconFA('chevron-left'), () => this._closeDock(), 'Back to demo');
+  private _closeBtn: HTMLButtonElement = ui.button(ui.iconFA('chevron-left'),
+    () => this.cancelScript(), 'Back to demo');
 
   private _path?: string;
-  private _preDemoView: DG.View | null = null;
+  private readonly _stepViews = new Set<DG.ViewBase>();
   DEMO_PATH: string = 'apps/Tutorials/Demo';
 
   private _setBreadcrumbsInViewName(): void {
@@ -184,7 +182,7 @@ export class DemoScript {
   }
 
   private _setViewParams() {
-    if (grok.shell.v && grok.shell.v !== this._preDemoView) {
+    if (!this._isCancelled && grok.shell.v && this._stepViews.has(grok.shell.v)) {
       grok.shell.v.name = this.name;
       grok.shell.v.path = `${this.DEMO_PATH}/${(this._path ?? '').replaceAll(' ', '-')}`;
       this._setBreadcrumbsInViewName();
@@ -193,6 +191,8 @@ export class DemoScript {
 
   /** Processes next step */
   private async _nextStep(): Promise<void> {
+    if (this._isStepProcessed)
+      return;
     this._isStepProcessed = true;
     if (!this._isAutomatic) {
       this._nextStepBtn.classList.add('disabled');
@@ -211,12 +211,21 @@ export class DemoScript {
     const stepDelay = this._steps[this._currentStep].options?.delay ?
       this._steps[this._currentStep].options?.delay! : 2000;
 
+    let failed = false;
+    const viewsBefore = new Set<DG.ViewBase>(grok.shell.views);
     try {
       this._setViewParams();
       await this._steps[this._currentStep].func();
+      if (!this._isCancelled && grok.shell.v && !viewsBefore.has(grok.shell.v)) {
+        this._stepViews.add(grok.shell.v);
+        grok.shell.v.temp['demoApp'] = this.name;
+      }
       this._setViewParams();
     } catch (e) {
+      failed = true;
       console.error(e);
+      if (!this._isCancelled)
+        grok.shell.error(`Step "${this._steps[this._currentStep].name}" failed`);
     }
 
     this._scrollTo(this._root, currentStep.offsetTop - this._mainHeader.offsetHeight);
@@ -227,7 +236,7 @@ export class DemoScript {
 
     const newEntryIndicator = ui.iconFA('check');
     entryIndicator.replaceWith(newEntryIndicator);
-    newEntryIndicator.className = 'grok-icon far fa-check';
+    newEntryIndicator.className = `grok-icon far fa-${failed ? 'times' : 'check'}`;
 
     this._progress.value++;
     this._progressSteps.innerText = `Step: ${this._progress.value} of ${this.stepNumber}`;
@@ -337,6 +346,9 @@ export class DemoScript {
   private async _restartScript(): Promise<void> {
     this._restartBtn.disabled = true;
     grok.shell.dockManager.close(this._node!);
+    for (const view of Array.from(grok.shell.views).filter((v) => this._stepViews.has(v)))
+      view.close();
+    this._stepViews.clear();
     this._clearRoot();
     this._setInitParams();
     await this.start();
@@ -371,15 +383,11 @@ export class DemoScript {
     this._nextStepBtn.classList.remove('disabled');
   }
 
-  /** Closes demo script dock */
-  private _closeDock(): void {
-    grok.shell.dockManager.close(this._node!);
-    this.cancelScript();
-  }
-
-  /** Cancels the script */
+  /** Cancels the script and closes its panel */
   cancelScript(): void {
     this._isCancelled = true;
+    if (this._node)
+      grok.shell.dockManager.close(this._node);
     DemoScript.currentObject = null;
   }
 
@@ -403,7 +411,6 @@ export class DemoScript {
   async start(): Promise<void> {
     if (grok.shell.v?.name === this.name)
       grok.shell.v.close();
-    this._preDemoView = grok.shell.v as DG.View | null;
     this._initRoot();
 
     if (this._isAutomatic) {
