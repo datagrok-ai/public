@@ -7,6 +7,7 @@
 * core#3381: `grok s`, `grok publish`: Show why the server refused a request instead of "Operation caused an exception"
 * core#3480: `grok s files`, `grok s pull`, `grok s push`: Fixed file names with `#`, `?` or `%`: `files delete` of `dir/#x.csv` deleted the whole folder, `files put` could overwrite another file
 * core#3480: `grok s files get`: Writes the exact bytes of the file, whatever `--output` says; binary files were damaged and a JSON file was printed as a table
+* core#3480: `grok s`: `GROK_HTTP_TIMEOUT` over 5 minutes works for every request, and file and table transfers wait their 10 minutes; both stopped after 5 minutes without an answer. A long call whose answer is cut off is an error, it ended silently with exit code 0
 * core#3480: `grok s functions run`, `grok s batch`, `grok s packages install`: Wait for the answer for up to an hour instead of a minute (`GROK_HTTP_TIMEOUT` still overrides it)
 * core#3480: `grok s functions run`: A comma inside quotes stays in the argument, and an object that does not parse is an error instead of a call without arguments
 * core#3480: `grok s pull`, `grok s push`, `grok s files`, `grok s tables upload`: A session rejected in the middle of a run is renewed for file and table data too

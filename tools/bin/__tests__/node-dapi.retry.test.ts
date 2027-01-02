@@ -1,10 +1,7 @@
-import {Readable} from 'stream';
+import {createServer} from 'http';
+import {AddressInfo} from 'net';
 import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest';
-// @ts-ignore
-import nodeFetch from 'node-fetch';
 import {NodeApiClient, NodeDapi} from '../utils/node-dapi';
-
-vi.mock('node-fetch', () => ({default: vi.fn()}));
 
 const URL = 'http://stand/api';
 const ok = (body: any) => new Response(JSON.stringify(body), {status: 200, headers: {'content-type': 'application/json'}});
@@ -117,21 +114,25 @@ describe('fetchOrRetry', () => {
     await expect(client.get('/projects/x')).rejects.toThrow('GET http://stand/api/projects/x: no answer in');
   });
 
-  it('waits an hour for calls and batches, without the 300 s header limit of fetch, unless GROK_HTTP_TIMEOUT is set', async () => {
+  it('waits an hour for calls and batches and 10 minutes for bytes, without the 300 s header limit of fetch', async () => {
     const deadline = vi.spyOn(AbortSignal, 'timeout');
-    const spy = stub(() => ok(1));
-    vi.mocked(nodeFetch).mockImplementation(async () => ok(1));
+    const spy = vi.fn(async (_url: string, _opts: any) => ok(1));
+    vi.stubGlobal('fetch', spy);
     const dapi = new NodeDapi(new NodeApiClient(URL, 'token'));
     try {
       await dapi.functions.run('Pkg:slow');
       await dapi.packages.install('Chem');
       await dapi.batch({operations: []});
-      expect(nodeFetch).toHaveBeenCalledTimes(3);
+      await dapi.client.getBytes('/x');
+      await dapi.client.putBytes('/x', Buffer.from('a'));
+      await dapi.client.postForBytes('/x', {});
+      await dapi.client.get('/projects/x');
+      vi.stubEnv('GROK_HTTP_TIMEOUT', '1800000');
       await dapi.client.get('/projects/x');
       vi.stubEnv('GROK_HTTP_TIMEOUT', '5000');
       await dapi.functions.run('Pkg:slow');
-      expect(spy).toHaveBeenCalledTimes(2);
-      expect(deadline.mock.calls.flat()).toEqual([3600000, 3600000, 3600000, 60000, 5000]);
+      expect(deadline.mock.calls.flat()).toEqual([3600000, 3600000, 3600000, 600000, 600000, 600000, 60000, 1800000, 5000]);
+      expect(spy.mock.calls.map(([, opts]) => !!opts.dispatcher)).toEqual([true, true, true, true, true, true, false, true, false]);
     }
     finally {
       vi.unstubAllEnvs();
@@ -139,9 +140,18 @@ describe('fetchOrRetry', () => {
     }
   });
 
-  it('a long call that answers with no content returns null', async () => {
-    const {Response: NodeFetchResponse} = await vi.importActual<any>('node-fetch');
-    vi.mocked(nodeFetch).mockImplementation(async () => new NodeFetchResponse(Readable.from([]), {status: 204}));
-    expect(await new NodeDapi(new NodeApiClient(URL, 'token')).functions.run('Pkg:silent')).toBeNull();
+  it('an answer cut off in the middle of a long call is an error', async () => {
+    const server = createServer((_, res) => {
+      res.writeHead(200, {'content-type': 'application/json', 'content-length': '1000'});
+      res.write('{"a":', () => res.destroy());
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const dapi = new NodeDapi(new NodeApiClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, 'token'));
+    try {
+      await expect(dapi.functions.run('Pkg:slow')).rejects.toThrow('terminated');
+    }
+    finally {
+      server.close();
+    }
   });
 });

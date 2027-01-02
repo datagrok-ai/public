@@ -47,8 +47,6 @@ export interface NodeApiError {
   body?: any;
 }
 
-// @ts-ignore
-import nodeFetch from 'node-fetch';
 import {keyLogin, keypairFor} from './keypair';
 
 const setting = (name: string, fallback: number): number => {
@@ -61,8 +59,14 @@ const BYTES_TIMEOUT_MS = setting('BYTES_TIMEOUT', 600000);
 /** A function call, a package install or a batch answers only when its work is done. */
 const callTimeout = (): number => setting('TIMEOUT', 3600000);
 
-/** Node's own fetch gives up after this long without response headers, whatever its signal; node-fetch waits. */
-const FETCH_HEADERS_TIMEOUT_MS = 300000;
+/** Node's own fetch gives up after 300 s without response headers, whatever its signal; only a dispatcher lifts that. */
+const noHeaderLimit = (): any => {
+  new Response(); // makes Node load undici; version 8 (Node 26) keeps its agent under 2 and a wrapper under 1
+  const g = globalThis as any;
+  const Agent = (g[Symbol.for('undici.globalDispatcher.2')] ?? g[Symbol.for('undici.globalDispatcher.1')])?.constructor;
+  return Agent && new Agent({headersTimeout: 0, bodyTimeout: 0});
+};
+let dispatcher: any;
 
 /** Load shedding, not a verdict on the request: the same call succeeds once the queue drains. */
 const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
@@ -72,7 +76,7 @@ const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
  * never consumed leaks a connection. Enough of them exhaust the pool, and the requests that
  * follow queue forever — before the request starts, so no deadline ever fires.
  */
-const discard = (res: Response): Promise<unknown> => res.arrayBuffer(); // a node-fetch body has no cancel()
+const discard = (res: Response): Promise<void> => res.body?.cancel() ?? Promise.resolve();
 
 /**
  * Without a deadline one unresponsive entity stalls a whole pull — `GET /projects/{id}` on a
@@ -82,15 +86,17 @@ const discard = (res: Response): Promise<unknown> => res.arrayBuffer(); // a nod
  * by nature rather than stuck (`.d42` table data) asks for a longer one.
  */
 async function fetchOrRetry(url: string, opts: RequestInit, retriable: boolean,
-                            timeoutMs: number = setting('TIMEOUT', 60000), send: typeof fetch = fetch): Promise<Response> {
+                            timeoutMs: number = setting('TIMEOUT', 60000)): Promise<Response> {
+  if (timeoutMs > 300000)
+    opts = {...opts, dispatcher: dispatcher ??= noHeaderLimit()} as RequestInit;
   const retries = setting('RETRIES', 5);
   for (let attempt = 0; ; attempt++) {
     const last = !retriable || attempt >= retries;
     try {
-      const res = await send(url, {...opts, signal: AbortSignal.timeout(timeoutMs)});
+      const res = await fetch(url, {...opts, signal: AbortSignal.timeout(timeoutMs)});
       if (last || !RETRIABLE_STATUS.has(res.status))
         return res;
-      await res.body?.cancel();
+      await discard(res);
     } catch (err: any) {
       if (last)
         throw new Error(`${opts.method ?? 'GET'} ${url}: ` +
@@ -168,11 +174,10 @@ export class NodeApiClient {
   }
 
   /** Sends one request of the session; a rejected session is renewed once and the request sent again. */
-  private async send(path: string, opts: RequestInit, retriable: boolean, timeoutMs?: number,
-                     fetcher?: typeof fetch): Promise<Response> {
+  private async send(path: string, opts: RequestInit, retriable: boolean, timeoutMs?: number): Promise<Response> {
     const attempt = () => fetchOrRetry(`${this.baseUrl}${path}`,
       {...opts, headers: {'Authorization': this.token, ...this.logHeaders, ...opts.headers as Record<string, string>}},
-      retriable, timeoutMs, fetcher);
+      retriable, timeoutMs);
     const res = await attempt();
     if (res.status !== 401)
       return res;
@@ -185,8 +190,7 @@ export class NodeApiClient {
     if (body !== undefined)
       opts.body = JSON.stringify(body);
 
-    const res = await this.send(path, opts, method === 'GET', timeoutMs,
-      (timeoutMs ?? 0) > FETCH_HEADERS_TIMEOUT_MS ? nodeFetch : undefined);
+    const res = await this.send(path, opts, method === 'GET', timeoutMs);
     if (!res.ok)
       await throwHttpError(res);
 
