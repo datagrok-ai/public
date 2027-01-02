@@ -1,5 +1,4 @@
-import {before, category, expect, test} from '@datagrok-libraries/utils/src/test';
-import {uiSettled, waitUntil} from '@datagrok-libraries/test/src/test';
+import {before, category, expect, test, uiSettled, waitUntil} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import {createStudyWithConfig, readClinicalData, studies} from '../utils/app-utils';
