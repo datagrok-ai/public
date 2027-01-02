@@ -252,7 +252,6 @@ export abstract class Tutorial extends DG.Widget {
     } catch (error) {
       // If the tutorial was closed during execution (its steps throw TutorialClosedError), exit without error
       if (!this.closed) {
-        this._exitBarMode();
         this.showFailure(error);
         return;
       }
@@ -708,6 +707,8 @@ export abstract class Tutorial extends DG.Widget {
       ui.divText('Something went wrong. Restart to try again, or copy the details for support.'),
       ui.divH([restart, copy]),
     ], 'tutorials-failure'));
+    this.showAllSteps(true);
+    this.root.querySelector('.tutorials-failure')?.scrollIntoView({block: 'nearest'});
   }
 
   /** Resolves true when the step's event came, false when its stream failed (the step could not

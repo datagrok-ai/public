@@ -196,4 +196,23 @@ category('Tutorials', () => {
       view.close();
     }
   });
+
+  test('A failed tutorial offers Restart', async () => {
+    const t = new OneStepTutorial('Test: failed');
+    const action = t.action;
+    t.action = async () => {throw new Error('Test: the step broke');};
+    try {
+      await TutorialRunner.run(t, new Track('Test track', [t], ''));
+      const restart = Array.from(document.querySelectorAll<HTMLElement>('.tutorials-failure button'))
+        .find((b) => b.textContent === 'Restart');
+      expect(restart != null, true, 'the message is not in the document');
+      t.action = action;
+      restart!.click();
+      await waitUntil(() => isCompleted(t), 'Restart did not run the tutorial', 10000);
+    } finally {
+      t.close();
+      forget(t);
+    }
+    expect(bar() == null && !t.root.isConnected, true);
+  });
 });
