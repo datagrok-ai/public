@@ -99,6 +99,7 @@ export class TypeAhead extends InputBase {
         clearTimeout(timer);   // a pending debounce must not query into a closed dropdown
         timer = null;
       }
+      requestId++; // the answer to a request already sent must not reopen the list
       list.classList.add('tt-hide');
       selectedIdx = -1;
     };

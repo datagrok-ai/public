@@ -252,8 +252,8 @@ function dateOnly(prop: IProperty): boolean {
 }
 
 /** What `NumberInput.bindProperty` applies Dart-side (`number_input.dart`): bounds, step
- * and format from the property, a clicker on bounded ints, a slider on floats or on explicit
- * `showSlider`, units as the postfix. */
+ * and format from the property, a clicker on bounded ints, a slider on floats unless
+ * `showSlider` says otherwise, units as the postfix. */
 function numberOptions(prop: IProperty, kind: 'int' | 'float',
   options: InputOptions<any>): NumberInputOptions {
   const min = finite(prop.min);
@@ -262,7 +262,7 @@ function numberOptions(prop: IProperty, kind: 'int' | 'float',
     mode: kind === 'int' ? 'int' : 'float',
     min, max,
     step: finite(prop.step),
-    slider: prop.showSlider === true || kind === 'float',
+    slider: prop.showSlider ?? kind === 'float',
     clicker: prop.showPlusMinus ?? (kind === 'int' && min !== undefined && max !== undefined),
     format: formatter(prop),
     postfix: options.postfix ?? prop.units ?? undefined,

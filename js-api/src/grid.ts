@@ -14,6 +14,7 @@ import {IFormSettings, IGridSettings} from "./interfaces/d4";
 import {IDartApi} from "./api/grok_api.g";
 import {Balloon} from './widgets/menu';
 import {tooltip} from './widgets/tooltip';
+import dayjs from 'dayjs';
 
 
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -470,6 +471,11 @@ export class Rect {
   }
 }
 
+/** Other values pass as they are: a plain object would come back as a copy. */
+function cellValueToDart(x: any): any {
+  return x instanceof dayjs || typeof x === 'bigint' ? toDart(x) : x;
+}
+
 /** Represents a grid cell */
 export class GridCell<TData = any> {
   dart: any;
@@ -485,7 +491,7 @@ export class GridCell<TData = any> {
 
   /** Returns a synthecic GridCell that only contains value but no row/col. Useful for rendering values. */
   static fromValue(value: any): GridCell {
-    return new GridCell(api.grok_GridCell_FromValue(value));
+    return new GridCell(api.grok_GridCell_FromValue(cellValueToDart(value)));
   }
 
   static createColHeader(gridColumn: GridColumn): GridCell {
@@ -519,12 +525,13 @@ export class GridCell<TData = any> {
 
   /** @returns Corresponding table column, or null. */
   get tableColumn(): Column<TData> | null {
-    return this.gridColumn.column;
+    return toJs(api.grok_GridCell_Get_TableColumn(this.dart));
   }
 
   /** @returns Corresponding table row, or null. */
   get tableRow(): Row | null {
-    return this.cell?.row;
+    const cell = api.grok_GridCell_Get_Cell(this.dart);
+    return cell == null || api.grok_Cell_Get_DataFrame(cell) == null ? null : new Cell(cell).row;
   }
 
   /** @returns Index of the corresponding table row. */
@@ -553,9 +560,9 @@ export class GridCell<TData = any> {
   get customText(): string { return api.grok_GridCell_Get_CustomText(this.dart); }
   set customText(x: string) { api.grok_GridCell_Set_CustomText(this.dart, x); }
 
-  /** @returns this cell belongs to. */
+  /** @returns The grid this cell belongs to; null for a cell outside a grid, such as {@link fromValue}. */
   get grid(): Grid {
-    return new Grid(api.grok_GridCell_Get_Grid(this.dart));
+    return toJs(api.grok_GridCell_Get_Grid(this.dart));
   }
 
   /** @returns Corresponding table cell. */
@@ -607,7 +614,7 @@ export class GridCell<TData = any> {
   set element(e: HTMLElement) { api.grok_GridCell_Set_Element(this.dart, e); }
 
   /** Sets the grid cell value and fires onCellValueEdited if notify is true */
-  setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, x, notify); }
+  setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, cellValueToDart(x), notify); }
 }
 
 /** Renders the content of the specified [gridCell], and provides interactivity as well.

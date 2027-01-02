@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#3479: Tags: Fixed an error for a legend item of a viewer whose table is not open in a view
+* core#3479: Forms: The tooltip of a field shows again on hover
 * core#2407: Forms: Sized a string column by its category count, creating its strings only when it has fewer than 50
 * core#2594: Image URL, Binary image: Fixed "Cannot read properties of null" when an image loads for a cell drawn outside a grid (a tooltip, a form)
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line

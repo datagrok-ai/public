@@ -330,7 +330,7 @@ export class Shell {
 
   /** List of currently open tables */
   get tables(): DataFrame[] {
-    return this.tableNames.map(this.tableByName);
+    return toJs(api.grok_Tables());
   }
 
   /** Returns currently open views*/

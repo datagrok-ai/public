@@ -100,7 +100,10 @@ export function dfBindings(df: ReadonlySignal<DataFrameLike | undefined>, scope:
   const readColumn = (name: string): unknown => {
     const d = df.peek();
     const at = rowAt(d);
-    return at >= 0 && d!.columns.byName(name) !== null ? d!.get(name, at) : undefined;
+    const col = at >= 0 ? d!.columns.byName(name) : null;
+    if (col === null)
+      return undefined;
+    return col.type !== 'string' && col.isNone?.(at) ? null : d!.get(name, at);
   };
   // what each column signal last read: the write-back skips exactly that, as a datetime cell reads a fresh `dayjs`
   const known = new Map<string, unknown>();
@@ -134,8 +137,13 @@ export function dfBindings(df: ReadonlySignal<DataFrameLike | undefined>, scope:
         bump(dataVersion);
         refreshColumns();
       });
-      subs.push(d.onValuesChanged.subscribe(changed), d.onRowsAdded.subscribe(changed),
-        d.onRowsRemoved.subscribe(changed));
+      // the frame moves its current row along with the data and fires no current-row event for it
+      const rowsChanged = () => batch(() => {
+        rowIdx.value = d.currentRowIdx;
+        changed();
+      });
+      subs.push(d.onValuesChanged.subscribe(changed), d.onRowsAdded.subscribe(rowsChanged),
+        d.onRowsRemoved.subscribe(rowsChanged));
       subs.push(d.onSelectionChanged.subscribe(() => selection.set(d.selection)));
       subs.push(d.onFilterChanged.subscribe(() => filter.set(d.filter)));
       subs.push(d.onColumnsChanged.subscribe(() => bump(columnsVersion)));
@@ -178,7 +186,7 @@ export function dfBindings(df: ReadonlySignal<DataFrameLike | undefined>, scope:
           return;
         const d = df.peek();
         const at = rowAt(d);
-        if (at >= 0 && d!.columns.byName(name) !== null && d!.get(name, at) !== v)
+        if (at >= 0 && d!.columns.byName(name) !== null && readColumn(name) !== v)
           d!.set(name, at, v);
       });
       sig = created;

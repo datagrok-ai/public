@@ -321,7 +321,7 @@ export class View extends ViewBase {
 
   /** Creates a new empty view. */
   static create(options?: string | {} | null): View {
-    let v = api.grok_View == null ? new View(null) : new View(api.grok_View());
+    let v: View = api.grok_View == null ? new View(null) : toJs(api.grok_View());
     _options(v.root, 'ui-panel');
     _options(v.root, options);
     return v;

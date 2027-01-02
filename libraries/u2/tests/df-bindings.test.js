@@ -12,9 +12,11 @@ import {Column, DataFrame} from './platform-doubles.mjs';
 function smoke(name, body) {
   test(name, async () => {
     const live = Scope.liveCount;
+    const scope = new Scope();
     try {
-      await body();
+      await body(scope);
     } finally {
+      scope.dispose();
       resetDom();
       await flush();
     }
@@ -46,8 +48,31 @@ smoke('rowCount follows rows added and removed, which fire their own events (the
   assert.equal(df.liveSubscriptions(), 0, 'nothing left subscribed');
 });
 
-smoke('fixed steps: df identity, rowCount, columns, and "" defaults to df', async () => {
-  const scope = new Scope();
+smoke('a row removed above the current one: the cells stay on the row the frame moved along', (scope) => {
+  const df = orders();
+  df.currentRowIdx = 1;
+  const name = dfBindings(signal(df), scope).bindStep('currentRow').bindStep('name');
+  df.dart.rows.splice(0, 1);
+  df.dart.currentRowIdx = 0; // the platform moves it without a current-row event
+  df.onRowsRemoved.fire({});
+  assert.equal(name.value, 'ibuprofen');
+  name.value = 'edited';
+  assert.equal(df.dart.rows[0].name, 'edited');
+});
+
+smoke('an empty number cell reads as null, not as the sentinel get answers', (scope) => {
+  const df = orders();
+  const get = df.get.bind(df);
+  df.get = (column, row) => get(column, row) ?? -2147483648;
+  df.dart.rows[0].total = null;
+  const total = dfBindings(signal(df), scope).bindStep('currentRow').bindStep('total');
+  assert.equal(total.value, null);
+  total.value = 5;
+  total.value = null;
+  assert.equal(df.dart.rows[0].total, null);
+});
+
+smoke('fixed steps: df identity, rowCount, columns, and "" defaults to df', async (scope) => {
   const df = orders();
   const source = dfBindings(signal(df), scope);
 
@@ -64,7 +89,6 @@ smoke('fixed steps: df identity, rowCount, columns, and "" defaults to df', asyn
 
   df.columns.add(new Column('flag', 'bool'));
   assert.deepEqual(source.bindStep('columns').value, ['name', 'total', 'Mol Weight', 'flag']);
-  scope.dispose();
 });
 
 smoke('currentRowIdx: two-way with echo suppression on both sides', async () => {

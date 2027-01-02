@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
+import dayjs from 'dayjs';
 import { before, category, expect, test } from '@datagrok-libraries/test/src/test';
 
 
@@ -157,6 +158,22 @@ category('Grid', () => {
   test('string renderer draws a value cell outside a grid', async () => {
     const g = ui.canvas(100, 20).getContext('2d')!;
     DG.GridCellRenderer.byName('string')!.render(g, 0, 0, 100, 20, DG.GridCell.fromValue('abc'), DG.GridCellStyle.create());
+  });
+
+  test('a cell knows its grid and column, a value cell has none', async () => {
+    const cell = grid.cell('age', 0);
+    expect(cell.grid === cell.gridColumn.grid, true);
+    expect(cell.tableColumn!.name, 'age');
+    const value = DG.GridCell.fromValue('abc');
+    expect(value.grid, null);
+    expect(value.tableColumn, null);
+    expect(value.tableRow, null);
+  });
+
+  test('setValue takes a date', async () => {
+    const cell = DG.Viewer.grid(grok.data.demo.demog(5)).cell('started', 0);
+    cell.setValue(dayjs('2026-06-06'), false);
+    expect(cell.cell.value.format('YYYY-MM-DD'), '2026-06-06');
   });
 
   test('getOptions', async () => {
