@@ -378,7 +378,7 @@ export class GroupAnalysisViewer extends DG.JsViewer {
     return condition;
   }
 
-  performTTest(colToAnalyzeName: string, idx: number): number {
+  performTTest(colToAnalyzeName: string, idx: number): number | null {
     const df = this.extractGroupAndAnalyzedColFromInitialDf(colToAnalyzeName);
     const currentGroup = [];
     const otherGroup = [];
@@ -395,6 +395,8 @@ export class GroupAnalysisViewer extends DG.JsViewer {
       }
       otherGroupFound ? otherGroup.push(rawData[i]) : currentGroup.push(rawData[i]);
     };
+    if (currentGroup.length < 2 || otherGroup.length < 2)
+      return null;
     const res = tTest(currentGroup, otherGroup);
     return res['p-value'];
   }
