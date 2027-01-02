@@ -16,6 +16,7 @@
 * core#3505: Forms viewer: Fixed a memory leak: the fields of datetime columns, and with them closed viewers, were never released
 * core#3505: Forms viewer: Shift-click and Ctrl+Shift-click on a card change the selection at once, with one event: on 100,000 rows it took half a minute
 * core#3505: Forms viewer: Fixed **Pick Up / Apply** between two viewers: they shared the list of pinned rows, or the target lost its pins
+* core#3505: Forms viewer: A row pinned by a repeated value now stays at its position while the row there has the value, instead of jumping to the first row with it when rows are added or removed; a layout no longer restores such a pin
 
 ## 4.8.2 (2026-12-09)
 

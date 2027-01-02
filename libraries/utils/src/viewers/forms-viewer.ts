@@ -285,11 +285,11 @@ export class FormsViewer extends DG.JsViewer {
       () => this.virtualView.refreshItem(this.mouseOverPos!));
 
     sub(this.dataFrame.onRowsAdded, () => {
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
       this.render();
     });
     sub(this.dataFrame.onRowsRemoved, () => {
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
       this.render();
     });
 
@@ -576,7 +576,7 @@ export class FormsViewer extends DG.JsViewer {
     const grid = this.getGrid();
 
     if (this.pinnedRowIndexes.some((i) => i >= this.dataFrame.rowCount))
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
 
     if (!this.showFixedRows) {
       this.indexes = [];
@@ -660,8 +660,9 @@ export class FormsViewer extends DG.JsViewer {
     this.pinnedRowValues = this.pinnedRowValues.filter(isKept);
   }
 
-  /** Maps the persisted (column, value) pairs back to row indexes, dropping the stale ones. */
-  resolvePinnedRows() {
+  /** Maps the persisted (column, value) pairs back to row indexes, dropping the stale ones. A pin keeps its row of
+   * [lastRows] while that row holds the value; otherwise the value has to be unique. */
+  resolvePinnedRows(lastRows: number[] = []) {
     this.pinnedRowIndexes = [];
     if (this.dataFrame == null || this.pinnedRowColumnNames == null || this.pinnedRowValues == null ||
       this.pinnedRowColumnNames.length !== this.pinnedRowValues.length)
@@ -672,15 +673,23 @@ export class FormsViewer extends DG.JsViewer {
     this.pinnedRowValues = [];
     for (let i = 0; i < names.length; i++) {
       const col = this.dataFrame.col(names[i]);
-      const idx = col ? this.findRowByValue(col, values[i]) : -1;
+      const holdsValue = col && lastRows[i] < col.length && String(col.get(lastRows[i])) === values[i];
+      const idx = holdsValue ? lastRows[i] : col ? this.findRowByValue(col, values[i]) : -1;
       if (idx !== -1 && !this.pinnedRowIndexes.includes(idx))
         this.addPin(idx, names[i], values[i]);
     }
   }
 
+  /** Returns the row holding [value], or -1 when no row or more than one does. */
   findRowByValue(col: DG.Column, value: string): number {
-    for (let i = 0; i < col.length; i++)
-      if (String(col.get(i)) === value) return i;
-    return -1;
+    let found = -1;
+    for (let i = 0; i < col.length; i++) {
+      if (String(col.get(i)) !== value)
+        continue;
+      if (found !== -1)
+        return -1;
+      found = i;
+    }
+    return found;
   }
 }

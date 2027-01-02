@@ -67,6 +67,25 @@ category('Forms viewer', () => {
     }
   });
 
+  test('A row pinned by a repeated value keeps its place, and is not looked up by that value', async () => {
+    const view = await formsView();
+    try {
+      const forms = await formsViewer(view);
+      const df = view.dataFrame;
+      df.set('sex', 0, df.get('sex', PINNED_ROW));
+      forms.unpinRow(PINNED_ROW);
+      forms.pinRow(PINNED_ROW, 'sex');
+      df.rows.addNew();
+      await waitUntil(() => !forms.isRenderPending, 'the cards did not settle after the new row', 5000);
+      expect(forms.pinnedRowIndexes.join(), String(PINNED_ROW));
+      forms.resolvePinnedRows();
+      expect(forms.pinnedRowIndexes.length, 0, 'a repeated value was restored as a pin');
+    }
+    finally {
+      grok.shell.closeAll();
+    }
+  });
+
   test('An edited cell shows its new value on the card', async () => {
     const view = await formsView();
     try {
