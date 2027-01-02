@@ -391,12 +391,16 @@ export class MpoProfileEditor {
         update((p) => delete p.weightColumn);
       else if (colInput.value)
         update((p) => p.weightColumn = colInput.value || undefined);
+      else
+        colInput.value = numCols[0];
     }, 'Toggle');
     toggle.classList.add('statistics-mpo-weight-toggle');
     ui.tooltip.bind(toggle, () => isColumn ? 'Switch to manual weight' : 'Use weight from column');
     syncToggle();
 
-    cell.append(colInput.root, toggle);
+    cell.append(colInput.root);
+    if (numCols.length)
+      cell.append(toggle);
   }
 
   private buildColumnSelector(ctx: RowCtx): HTMLElement | null {
