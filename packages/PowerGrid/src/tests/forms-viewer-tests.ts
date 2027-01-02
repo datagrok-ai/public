@@ -14,6 +14,19 @@ category('FormsViewer', () => {
     viewer.props.showCurrentRow = false;
   });
 
+  test('A column name with a quote', async () => {
+    const df = grok.data.demo.demog(100);
+    df.col('site')!.name = '5" pipe';
+    const tv = grok.shell.addTableView(df);
+    try {
+      const viewer = tv.addViewer('Forms');
+      await waitUntil(() => viewer.root.textContent!.includes('5" pipe'), 'the column has no label', 5000);
+    }
+    finally {
+      tv.close();
+    }
+  });
+
   test('Colour-coded fields use the contrast text colour', async () => {
     const df = grok.data.demo.demog(100);
     df.col('race')!.meta.colors.setCategorical();

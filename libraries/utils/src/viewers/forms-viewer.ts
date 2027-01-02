@@ -323,7 +323,7 @@ export class FormsViewer extends DG.JsViewer {
     this.cardSize = new DG.Point(form.offsetWidth, form.offsetHeight);
 
     for (const name of this.fieldsColumnNames) {
-      const formField = form.querySelector('[column="' + name + '"]') as HTMLInputElement;
+      const formField = form.querySelector(`[column="${CSS.escape(name)}"]`) as HTMLInputElement;
       if (formField) {
         const columnLabel = ui.bind(this.dataFrame.col(name), ui.divText(name));
         const closeIcon = ui.iconFA('times', () => {

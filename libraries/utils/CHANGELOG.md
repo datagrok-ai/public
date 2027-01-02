@@ -11,6 +11,7 @@
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * core#3505: Forms viewer: Fixed cards keeping the old value after a cell was edited or a calculated column recomputed
+* core#3505: Forms viewer: Fixed an empty viewer when a column name has a double quote or a line break, and the missing label of a name with a backslash
 
 ## 4.8.2 (2026-12-09)
 
