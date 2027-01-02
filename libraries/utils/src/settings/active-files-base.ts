@@ -71,8 +71,7 @@ export class ActiveFiles {
     }) as DG.InputBase<boolean>;
     cb.addOptions(ui.button(ui.iconFA('trash'), () => {
       const remDialog = ui.dialog({title: 'Warning'}).add(ui.divText(`Delete file '${available}'?`)).onOK(() => {
-        cb.root.remove();
-        this.availableRemove(available); //async
+        this.availableRemove(available, cb); //async
       });
 
       remDialog.show();
@@ -102,16 +101,10 @@ export class ActiveFiles {
     const inputsDiv = ui.divV(inputs);
     const formDiv = ui.divV([
       inputsDiv,
-      ui.button('ADD', async () => {
-        let newAvailable: string = '';
-        newAvailable = await this.getNewAvailable();
-        if (newAvailable !== '') {
-          const newInput = this.createInput(newAvailable, true);
-          inputsDiv.append(newInput.root);
-          this.inputs!.set(newAvailable, newInput);
-          this.fireOnValueChanged();
-        }
-      })
+      ui.button('ADD', () => DG.Utils.openFile({
+        accept: this.ext,
+        open: (file) => this.addFile(file, inputsDiv),
+      }))
     ]);
 
     return formDiv;
@@ -141,7 +134,18 @@ export class ActiveFiles {
     this.setUserSettings(settings);
   }
 
-  private async availableRemove(available: string): Promise<void> {
+  private async availableRemove(available: string, input: DG.InputBase<boolean>): Promise<void> {
+    try {
+      await grok.dapi.files.delete(this.path + available);
+    }
+    catch (e: any) {
+      const left = await this.getAllAvailable().catch(() => [available]);
+      if (left.includes(available)) {
+        grok.shell.error(`Failed to delete '${available}': ${e?.message ?? e}`);
+        return;
+      }
+    }
+    input.root.remove();
     this.inputs!.delete(available);
     this.fireOnValueChanged();
     const settings = await this.getUserSettings();
@@ -149,21 +153,43 @@ export class ActiveFiles {
     if (index > -1)
       settings.excluded.splice(index, 1);
     this.setUserSettings(settings);
-    await grok.dapi.files.delete(this.path + available);
     grok.shell.info(`File ${available} successfully deleted`);
   }
 
-  private async getNewAvailable(): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-      DG.Utils.openFile({
-        accept: this.ext,
-        open: async (selectedFile) => {
-          const path = selectedFile.name;
-          const buffer = await selectedFile.arrayBuffer();
-          await grok.dapi.files.write(this.path + `${selectedFile.name}`, (new Uint8Array(buffer)) as any);
-          resolve(path);
-        }
-      });
+  private confirmReplace(name: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const dialog = ui.dialog({title: 'Warning'})
+        .add(ui.divText(`File '${name}' already exists. Replace it?`))
+        .onOK(() => resolve(true));
+      dialog.onClose.subscribe(() => resolve(false));
+      dialog.show();
     });
+  }
+
+  private async addFile(file: File, inputsDiv: HTMLElement): Promise<void> {
+    let name = file.name;
+    try {
+      const available = await this.getAllAvailable();
+      const existing = available.find((f) => f === name) ??
+        available.find((f) => f.toLowerCase() === name.toLowerCase());
+      if (existing && !await this.confirmReplace(existing))
+        return;
+      name = existing ?? name;
+      await grok.dapi.files.write(this.path + name, new Uint8Array(await file.arrayBuffer()));
+    }
+    catch (e: any) {
+      grok.shell.error(`Failed to add '${name}': ${e?.message ?? e}`);
+      return;
+    }
+    const existingInput = this.inputs!.get(name);
+    if (existingInput)
+      existingInput.value = true;
+    else {
+      const input = this.createInput(name, true);
+      inputsDiv.append(input.root);
+      this.inputs!.set(name, input);
+      await this.updateSelectionStatus(name, true);
+    }
+    this.fireOnValueChanged();
   }
 }

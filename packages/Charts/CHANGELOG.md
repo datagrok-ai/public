@@ -14,6 +14,7 @@
 * core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the shown rows of the category, and a click on a point selects its row
 * core#3136: Word cloud: Fixed the crash on a non-string word column with missing values; the viewer shows its column message instead
 * core#3135: Timelines: Fixed the crash when the color or event column is not a string column; their values are shown as text. Test: "Timelines | Color map"
+* core#3507: Radar: With Show Values on, an empty value of the current row has no label; it used to be "0.00"
 
 ## 1.9.0 (2026-11-27)
 
