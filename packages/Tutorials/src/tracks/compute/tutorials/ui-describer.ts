@@ -1,5 +1,7 @@
 // Tutorial features for UI elements spotlighting
 
+import {first} from 'rxjs/operators';
+import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
@@ -97,9 +99,10 @@ export function getRect(elem: HTMLElement, settings: IRectSettings = {}): Rect {
 /**
  * Runs the tutorial describer with hints and spotlight.
  * @param tour The Tour object containing pages and optional callbacks.
+ * @param tutorial The tour goes away when this tutorial is closed.
  * @returns The "Done" button HTMLElement.
  */
-export function runDescriber(tour: Tour): HTMLButtonElement {
+export function runDescriber(tour: Tour, tutorial: Tutorial): HTMLButtonElement {
   const pages = tour.pages;
   const pagesCount = pages.length;
   if (pagesCount < 1)
@@ -148,11 +151,15 @@ export function runDescriber(tour: Tour): HTMLButtonElement {
     step();
   }), 'prev');
 
-  // Create "Done" button
-  const doneBtn = named(ui.button(btnsText.done, () => {
+  const end = () => {
     popup.remove();
     clearSpotlight();
     overlay.remove();
+  };
+
+  // Create "Done" button
+  const doneBtn = named(ui.button(btnsText.done, () => {
+    end();
 
     if (tour.doneBtnAction != null)
       tour.doneBtnAction();
@@ -190,7 +197,10 @@ export function runDescriber(tour: Tour): HTMLButtonElement {
     }
   }; // step
 
-  step();
+  if (!tutorial.closed) {
+    step();
+    tutorial.onClose.pipe(first()).subscribe(end);
+  }
 
   return doneBtn;
 } // runDescriber

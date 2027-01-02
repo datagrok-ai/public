@@ -120,7 +120,7 @@ export class StickyMetaTutorial extends Tutorial {
     let doneBtn = describeElements([nameInput, matchInput], [
       '# Name\nEntity type name, e.g., "Molecule".',
       '# Matching expression\nDefines objects in this type, e.g., "semtype=molecule".',
-    ]);
+    ], this);
 
     await this.action(
       'Explore entity type dialog',
@@ -174,7 +174,7 @@ export class StickyMetaTutorial extends Tutorial {
       '# Name\nName of the schema.',
       '# Associated with\nThe entity type this schema applies to.',
       '# Properties\nMetadata fields with a name and type (string, int, bool, double, datetime).',
-    ]);
+    ], this);
 
     await this.action('Explore schema dialog', fromEvent(doneBtn, 'click'), null, '', () => doneBtn.click());
 

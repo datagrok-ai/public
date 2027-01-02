@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Observable} from 'rxjs';
-import {tap} from 'rxjs/operators';
+import {first, tap} from 'rxjs/operators';
 import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
 
 
@@ -121,7 +121,7 @@ export class MultivariateAnalysisTutorial extends Tutorial {
     let idx = 0;
     let hint: HTMLElement;
     let msg: HTMLDivElement;
-    let popup: HTMLDivElement;
+    let popup: HTMLDivElement | undefined;
     const nextBtn = ui.button('next', () => hint.click(), 'Go to the next viewer');
     const prevBtn = ui.button('prev', () => {
       idx -= 2;
@@ -141,7 +141,7 @@ export class MultivariateAnalysisTutorial extends Tutorial {
         prevBtn.hidden = (idx < 1);
         hint = ui.hints.addHintIndicator(popup, undefined, 3000);
         hint.onclick = () => {
-          popup.remove();
+          popup?.remove();
           ++idx;
           step();
         };
@@ -152,11 +152,14 @@ export class MultivariateAnalysisTutorial extends Tutorial {
     // walk starts once every one it describes is there, found by its title rather than its position
     const titles = ['Observed vs. Predicted', 'Scores', 'Loadings', 'Variable Importance', 'Explained Variance'];
     const byTitle = () => {
-      const viewers = [...(grok.shell.v as DG.TableView).viewers];
+      const viewers = [...((grok.shell.v as DG.TableView | null)?.viewers ?? [])];
       const found = titles.map((t) => viewers.find((v) => v.props.title === t));
       return found.every((v) => v != null) ? found.map((v) => v!.root) : null;
     };
+    this.onClose.pipe(first()).subscribe(() => popup?.remove());
     Tutorial.waitFor(byTitle, 60000).then((roots) => {
+      if (this.closed)
+        return;
       if (roots == null) {
         console.error('Tutorial step skipped: the analysis viewers never appeared', this.name);
         return;

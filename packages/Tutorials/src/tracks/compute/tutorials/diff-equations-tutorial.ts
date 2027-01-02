@@ -245,7 +245,7 @@ export class DifferentialEquationsTutorial extends Tutorial {
           extra: lineChartRoot,
         },
       },
-    ]});
+    ]}, this);
     await this.action(
       'Explore the interface',
       fromEvent(doneBtn, 'click'),
@@ -275,7 +275,7 @@ export class DifferentialEquationsTutorial extends Tutorial {
 
     await new Promise((resolve) => setTimeout(resolve, DELAY));
 
-    doneBtn = runDescriber({pages: this.getCodeDescriptionPages(lineRoots, dsViewRoot)});
+    doneBtn = runDescriber({pages: this.getCodeDescriptionPages(lineRoots, dsViewRoot)}, this);
 
     await this.action(
       'Explore editor',
@@ -372,7 +372,7 @@ export class DifferentialEquationsTutorial extends Tutorial {
         },
       }],
       btnsText: {done: 'clear', next: '', prev: ''},
-    });
+    }, this);
     await this.action(
       'Check the updates',
       fromEvent(clearBtn, 'click'),

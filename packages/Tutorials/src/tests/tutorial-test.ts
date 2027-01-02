@@ -4,6 +4,7 @@ import { before, category, test, assure, expect, waitUntil } from '@datagrok-lib
 import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import { Track } from '@datagrok-libraries/tutorials/src/track';
 import { TutorialRunner, TutorialSubstitute } from '../tutorial-runner';
+import { describeElements } from '../tracks/compute/tutorials/utils';
 import { chem } from '../tracks/chem';
 import { _package } from '../package';
 
@@ -368,6 +369,31 @@ category('Tutorials', () => {
       opened?.close();
       other.close();
       earlier.close();
+    }
+  });
+
+  test('Closing a tutorial removes the tour of its elements', async () => {
+    const view = grok.shell.addView(DG.View.create());
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        describeElements([view.root], ['Test: tour'], this);
+        await super._run();
+      }
+    }('Test: tour');
+    t.waits = true;
+    new Track('Test track', [t], '');
+    const popup = () => document.querySelector('.ui-hint-popup');
+    const run = TutorialRunner.run(t);
+    try {
+      await atStep('The only step');
+      expect(popup() != null, true);
+      t.close();
+      await run;
+      expect(popup() == null, true);
+    } finally {
+      t.close();
+      popup()?.remove();
+      view.close();
     }
   });
 });

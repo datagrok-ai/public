@@ -149,7 +149,7 @@ export class FittingTutorial extends Tutorial {
         elements: {major: modelView.root},
       }],
       btnsText: {done: 'OK', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "OK"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -283,7 +283,7 @@ export class FittingTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore results', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -364,7 +364,7 @@ export class FittingTutorial extends Tutorial {
         elements: {major: grid.cell('[Height]', 0).element},
       }],
       btnsText: {done: 'clear', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Explore the fitted trajectory', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 

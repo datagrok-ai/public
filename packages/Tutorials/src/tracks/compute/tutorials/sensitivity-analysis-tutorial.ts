@@ -168,7 +168,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: modelView.root},
       }],
       btnsText: {done: 'OK', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "OK"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -274,7 +274,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore each viewer', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -303,7 +303,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: sensAnView.grid.root},
       }],
       btnsText: {done: 'ok', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Explore the solution', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -367,7 +367,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore each viewer', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -384,7 +384,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: methodLabelRoot},
       }],
       btnsText: {done: 'clear', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "Clear"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
