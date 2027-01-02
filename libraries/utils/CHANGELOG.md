@@ -11,6 +11,7 @@
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * core#3509: `expectTable`, `expectFloat` and `expectDeepEqual`: an empty number is no longer equal to 0 or to a tiny value: an empty cell equals only an empty one
+* core#3509: `expectDeepEqual`: `null`, an array or a map no longer equals an expected `{}`, nor an object an expected `[]`; two different dates are no longer equal, and extra elements at the end of a typed array are an error
 
 ## 4.8.2 (2026-12-09)
 

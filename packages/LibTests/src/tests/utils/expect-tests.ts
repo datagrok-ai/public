@@ -303,6 +303,15 @@ category('Utils: expectDeepEqual', async () => {
     );
   });
 
+  test('object is not null, an array or a map', async () => {
+    for (const [actual, got] of [[null, 'null'], [[1], '1'], [new Map(), '[object Map]']]) {
+      throwTester(
+        () => {
+          expectDeepEqual({a: actual}, {a: {}});
+        }, `['a']: Type mismatch or no checker defined: expected [object Object], got ${got}`);
+    }
+  });
+
   test('object forbid additonal props', async () => {
     const o1 = {a: 2, b: 1, c: null};
     const o2 = {a: 2};
