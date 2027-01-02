@@ -2,6 +2,9 @@
 
 ## v.next
 
+* core#3516: Fit: `getMedianPoints` groups replicates by x wherever they stand in the series; replicates listed subcolumn by subcolumn (PZFX import) were fitted raw. It returns the points sorted by x, so a series listed from the highest dose down can start its fit elsewhere
+* core#3516: Fit: `getAuc` is a trapezoid sum over 1000 whole steps; the left sum it replaces was off by half a step of the curve's rise (0.1% on typical curves), so recalculated AUCs move by that much
+* core#3516: Fit: `getChartBounds` gives a flat response a height, so its points are drawn
 * core#3223: Compute functions dialog: picking a function in single-select mode (MPO calculator) no longer throws "Cannot fire new event" or leaves no function selected
 * Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
