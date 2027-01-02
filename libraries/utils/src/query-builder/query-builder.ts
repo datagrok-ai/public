@@ -258,41 +258,39 @@ export class MultiValueConditionEditorString extends BaseConditionEditor<string[
     }
 }
 
-export class MultiValueConditionEditorInt extends BaseConditionEditor<number[]> {
+class MultiValueConditionEditorNumber extends BaseConditionEditor<number[]> {
+    protected getError(item: any): string | null {
+        return Number.isFinite(Number(item)) ? null : `'${item}' is not a number`;
+    }
+
     override async initializeEditor(prop: DG.Property): Promise<DG.InputBase[]> {
-        if (!Array.isArray(this.condition.value)) {
-            this.condition.value = [];
-        }
+        const getFilled = (items: any[]) => items.filter((it) => `${it ?? ''}`.trim() !== '');
+        this.condition.value = Array.isArray(this.condition.value) ? getFilled(this.condition.value) : [];
         const input = ui.input.list('', {
             nullable: false,
             value: this.condition.value,
             onValueChanged: () => {
-                this.condition.value = input.value!.map((it) => parseInt(it));
+                this.condition.value = getFilled(input.value!).filter((it) => !this.getError(it)).map(Number);
                 this.onChanged.next(this.condition);
             }
+        });
+        input.addValidator(() => {
+            const items = getFilled(input.value!);
+            const wrong = items.find((it) => this.getError(it));
+            return wrong !== undefined ? this.getError(wrong) : items.length === 0 ? 'Enter a number' : null;
         });
         this.root.append(input.root);
         return [input];
     }
 }
 
-export class MultiValueConditionEditorFloat extends BaseConditionEditor<number[]> {
-    override async initializeEditor(prop: DG.Property): Promise<DG.InputBase[]> {
-        if (!Array.isArray(this.condition.value)) {
-            this.condition.value = [];
-        }
-        const input = ui.input.list('', {
-            nullable: false,
-            value: this.condition.value,
-            onValueChanged: () => {
-                this.condition.value = input.value!.map((it) => parseFloat(it));
-                this.onChanged.next(this.condition);
-            }
-        });
-        this.root.append(input.root);
-        return [input];
+export class MultiValueConditionEditorInt extends MultiValueConditionEditorNumber {
+    protected override getError(item: any): string | null {
+        return super.getError(item) ?? (Number.isInteger(Number(item)) ? null : `'${item}' is not a whole number`);
     }
 }
+
+export class MultiValueConditionEditorFloat extends MultiValueConditionEditorNumber {}
 
 // Registry for both operators and editors
 export class ConditionRegistry {

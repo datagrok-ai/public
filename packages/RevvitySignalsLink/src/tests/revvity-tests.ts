@@ -143,4 +143,14 @@ category('revvity signals filters', () => {
     qb.loadCondition(match(filter, match(match())));
     expect(toQuery(qb.condition), toQuery(match(filter)));
   });
+
+  test('numeric list', async () => {
+    const qb = new QueryBuilder([mw], match({field: 'mw', operator: Operators.IN, value: []}));
+    const getState = () => JSON.stringify([(qb.condition.conditions[0] as SimpleCondition).value, qb.invalid]);
+    await waitUntil(() => qb.invalid, 'An empty list is valid');
+    fill(qb, 0, '1, 2.5, ');
+    expect(getState(), '[[1,2.5],false]');
+    fill(qb, 0, '1, abc');
+    expect(getState(), '[[1],true]');
+  });
 });

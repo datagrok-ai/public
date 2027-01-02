@@ -14,6 +14,7 @@
 * core#3506: Query builder: Fixed `invalid` and `validationError` following only the condition edited last: a query with an empty condition counted as valid, and one switched to a boolean field stayed invalid
 * core#3506: Query builder: Fixed a nested group staying, empty, after its last condition is deleted: the query could not be converted
 * core#3506: Query builder: Made a structure condition invalid until a structure is drawn, and a similarity one without a threshold
+* core#3506: Query builder: Fixed blank items and text in a numeric "in" list becoming empty values: blanks are skipped, and text that is not a number (or not a whole one, for an integer) makes the condition invalid
 
 ## 4.8.2 (2026-12-09)
 
