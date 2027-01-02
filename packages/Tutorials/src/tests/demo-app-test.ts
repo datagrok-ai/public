@@ -88,4 +88,28 @@ category('Demo App', () => {
       grok.shell.windows.showToolbox = showToolbox;
     }
   });
+
+  test('Only the views of a running demo script are closed with it', async () => {
+    let opened!: DG.View;
+    let late!: DG.View;
+    let finish!: () => void;
+    const script = new DemoScript('Test script', '')
+      .step('Opens a view', async () => {opened = addView();})
+      .step('Ends after the script', () => new Promise<void>((resolve) => finish = resolve));
+    try {
+      await script.start();
+      await runStep(script);
+      expect(opened.temp['demoApp'], 'Test script');
+      rootOf(script).querySelector<HTMLElement>('.grok-tutorial-entry > .fa-play')!.click();
+      script.cancelScript();
+      late = addView();
+      finish();
+      await DG.delay(0);
+      expect(late.temp['demoApp'] == null, true);
+    } finally {
+      script.cancelScript();
+      opened?.close();
+      late?.close();
+    }
+  });
 });

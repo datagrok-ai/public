@@ -215,8 +215,10 @@ export class DemoScript {
     try {
       this._setViewParams();
       await this._steps[this._currentStep].func();
-      if (!this._isCancelled && grok.shell.v && !viewsBefore.has(grok.shell.v))
+      if (!this._isCancelled && grok.shell.v && !viewsBefore.has(grok.shell.v)) {
         this._stepViews.add(grok.shell.v);
+        grok.shell.v.temp['demoApp'] = this.name;
+      }
       this._setViewParams();
     } catch (e) {
       console.error(e);
@@ -340,6 +342,9 @@ export class DemoScript {
   private async _restartScript(): Promise<void> {
     this._restartBtn.disabled = true;
     grok.shell.dockManager.close(this._node!);
+    for (const view of Array.from(grok.shell.views).filter((v) => this._stepViews.has(v)))
+      view.close();
+    this._stepViews.clear();
     this._clearRoot();
     this._setInitParams();
     await this.start();
