@@ -11,7 +11,7 @@ import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
 import {Viewport} from '@datagrok-libraries/utils/src/transform';
 
 import {isNativeFormat} from './curve-converter';
-import {getOrCreateParsedChartData} from './fit-chart-data';
+import {applyUsableLogAxes, getOrCreateParsedChartData} from './fit-chart-data';
 import {calculateSeriesFit, getChartDataAggrStats} from './fit-statistics';
 import {inflateScreenBounds, isTitleShown, layoutChart, shownAxesNames} from './fit-layout';
 import {isLegendVisible, legendTooltip, legendTooltipElement} from './fit-legend';
@@ -35,6 +35,7 @@ export function setOutlier(gridCell: DG.GridCell, p: IFitPoint, seriesIdx: numbe
   const columns = gridCell.grid.dataFrame.columns.byTags({'.sourceColumn': gridCell.cell.column.name});
   if (columns) {
     _data ??= getOrCreateParsedChartData(gridCell.cell);
+    applyUsableLogAxes(_data);
     for (const column of columns) {
       const chartLogOptions: LogOptions = {logX: _data.chartOptions?.logX, logY: _data.chartOptions?.logY};
       const statName = column.tags['.statistics'];

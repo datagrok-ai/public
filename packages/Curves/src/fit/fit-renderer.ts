@@ -6,7 +6,6 @@ import {IFitChartData, IFitChartOptions, IFitSeries, LogOptions} from '@datagrok
 import {Viewport} from '@datagrok-libraries/utils/src/transform';
 
 import {
-  getChartBounds,
   getSeriesFitFunction,
   getCurve,
   seriesInFitSpace,
@@ -25,7 +24,7 @@ import {isLegendVisible, renderLegend} from './fit-legend';
 import {getChartDataAggrStats} from './fit-statistics';
 import {
   fittedCurves, parsedCurves, curvesDataPoints, getOrCreateParsedChartData, getOrCreateCachedFitCurve,
-  getOrCreateCachedCurvesDataPoints, mergeSeries, substituteZeroes
+  getOrCreateCachedCurvesDataPoints, mergeSeries, applyUsableLogAxes
 } from './fit-chart-data';
 import {
   areAxesLabelsShown, areAxesShown, areDroplineLabelsShown, areDroplinesShown, inflateScreenBounds, isTitleShown,
@@ -147,18 +146,11 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
     // a merged series is fitted at index 0, the key real series 0 uses
     const useFitCache = isRenderedOnGrid && !data.chartOptions?.mergeSeries;
     const tableCell = gridCell?.cell;
-    if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
-      data.series?.some((series) => series.points.some((p) => p.x === 0)))
-      substituteZeroes(data);
+    let dataBounds = applyUsableLogAxes(data);
     const axesNames = shownAxesNames(screenBounds, data);
     const [dataBox, xAxisBox, yAxisBox] = layoutChart(screenBounds,
       axesNames.x, axesNames.y, isTitleShown(screenBounds, data));
 
-    let dataBounds = getChartBounds(data);
-    if ((dataBounds.x < 0 && data.chartOptions) || (dataBounds.x === 0 && data.chartOptions && !data.chartOptions.allowXZeroes))
-      data.chartOptions.logX = false;
-    if (dataBounds.y <= 0 && data.chartOptions)
-      data.chartOptions.logY = false;
     const chartLogOptions: LogOptions = {logX: data.chartOptions?.logX, logY: data.chartOptions?.logY};
     // fitted before the plot is scaled, so that a curve sitting above every point is still in view
     const fits: ({fitFunc: FitFunction, curve: ((x: number) => number) | null, fitSpaceSeries: IFitSeries,

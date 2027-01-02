@@ -9,7 +9,7 @@ import {
   fitChartDataProperties,
   LogOptions,
 } from '@datagrok-libraries/statistics/src/fit/fit-curve';
-import {createDefaultChartData} from '@datagrok-libraries/statistics/src/fit/fit-data';
+import {createDefaultChartData, getChartBounds} from '@datagrok-libraries/statistics/src/fit/fit-data';
 import {Fit, FitFunction, fitSeries, fitSeriesProperties} from '@datagrok-libraries/statistics/src/fit/fit-engine';
 import {getDataPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
@@ -292,6 +292,20 @@ export function getDataFrameChartOptions(df: DG.DataFrame): IFitChartData {
 /** Returns existing, or creates new column default chart options. */
 export function getColumnChartOptions(column: DG.Column): IFitChartData {
   return readChartOptions(column.tags);
+}
+
+/** Substitutes x zeroes and turns off a log axis the data cannot take; returns the bounds it judged by.
+ * The renderer, the Fit panel and the statistics all go through it, so a value does not depend on whether its cell was drawn. */
+export function applyUsableLogAxes(data: IFitChartData): DG.Rect {
+  if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
+    data.series?.some((series) => series.points.some((p) => p.x === 0)))
+    substituteZeroes(data);
+  const bounds = getChartBounds(data);
+  if ((bounds.x < 0 && data.chartOptions) || (bounds.x === 0 && data.chartOptions && !data.chartOptions.allowXZeroes))
+    data.chartOptions.logX = false;
+  if (bounds.y <= 0 && data.chartOptions)
+    data.chartOptions.logY = false;
+  return bounds;
 }
 
 /** Performs x zeroes substitution if log x */
