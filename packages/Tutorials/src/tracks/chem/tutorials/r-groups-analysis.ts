@@ -64,7 +64,8 @@ export class RGroupsAnalysisTutorial extends Tutorial {
       $('.chem-mcs-button').one('click', () => subscriber.next(true));
     }), undefined, '', () => $(d.root).find('.chem-mcs-button')[0]!.click());
 
-    await this.action('Click OK', d.onClose, $(d.root).find('button.ui-btn.ui-btn-ok')[1], '', async () => {
+    const okBtn = $(d.root).find('button.ui-btn.ui-btn-ok')[1];
+    await this.action('Click OK', Tutorial.dialogConfirmed(d), okBtn, '', async () => {
       await Tutorial.waitFor(() => $(d.root).find('.d4-update-shadow')[0] ? null : true);
       d.getButton('OK').click();
     });

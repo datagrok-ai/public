@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Tutorial: CANCEL in a dialog no longer completes its "Click OK" step, nor leaves a step that fills the dialog waiting: the tutorial offers Restart
 * core#3504: Tutorial: The card of a finished tutorial is marked done also when another card is clicked
 * core#3504: Tutorial: A tutorial docked without the bar closes its panel
 * core#3504: Tutorial: Starting a tutorial closes the running one, also when they are of different packages

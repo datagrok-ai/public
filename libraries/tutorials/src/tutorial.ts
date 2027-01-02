@@ -890,9 +890,11 @@ export abstract class Tutorial extends DG.Widget {
     await this.action(instructions,
       new Observable((subscriber: any) => {
         if (inp.stringValue === value) subscriber.next(inp.stringValue);
-        inp.onChanged.subscribe(() => {
+        const sub = inp.onChanged.subscribe(() => {
           if (inp.stringValue === value) subscriber.next(inp.stringValue);
         });
+        sub.add(dlg.onClose.subscribe(() => subscriber.error(new Error(`Dialog "${dlg.title}" was closed too early`))));
+        return sub;
       }),
       historyHint ? this.getElement(dlg.root, 'i.fa-history.d4-command-bar-icon') : inp.root,
       description,
@@ -972,9 +974,22 @@ export abstract class Tutorial extends DG.Widget {
     await this.action(instructions, source, btn, description, () => btn.click());
   };
 
+  /** Emits when the dialog closes after OK; fails when it is closed any other way: the next steps need its result. */
+  protected static dialogConfirmed(dialog: DG.Dialog): Observable<void> {
+    return new Observable<void>((subscriber) => {
+      let confirmed = false;
+      const sub = dialog.onBeforeOK.subscribe(() => confirmed = true);
+      // still open after that: the dialog did not accept it
+      sub.add(dialog.onAfterOK.subscribe(() => setTimeout(() => confirmed = false)));
+      sub.add(dialog.onClose.subscribe(() => confirmed ? subscriber.next() :
+        subscriber.error(new Error(`Dialog "${dialog.title}" was closed without OK`))));
+      return sub;
+    });
+  }
+
   protected async dialogOkAction(dialog: DG.Dialog, instructions: string = 'Click "OK"',
     description: string = ''): Promise<void> {
-    await this.action(instructions, dialog.onClose, dialog.getButton('OK'), description,
+    await this.action(instructions, Tutorial.dialogConfirmed(dialog), dialog.getButton('OK'), description,
       () => dialog.getButton('OK').click());
   }
 

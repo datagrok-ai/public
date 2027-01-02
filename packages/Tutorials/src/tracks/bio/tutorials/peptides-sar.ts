@@ -131,7 +131,7 @@ export class PeptidesSarTutorial extends Tutorial {
 
     okBtn.disabled = false;
     // click ok button on the dialog
-    await this.action('Click OK to start analysis', d.onClose, okBtn, '', () => okBtn.click());
+    await this.action('Click OK to start analysis', Tutorial.dialogConfirmed(d), okBtn, '', () => okBtn.click());
 
     // wait for SAR view to be created
     await this.action('Wait for analysis to complete',

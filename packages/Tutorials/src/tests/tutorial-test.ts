@@ -96,6 +96,8 @@ class OneStepTutorial extends Tutorial {
   }
 }
 
+const failure = (t: Tutorial) => t.root.querySelector('.tutorials-failure');
+
 /** What the app keeps in a track for a tutorial of another package. */
 function substituteFor(tutorial: Tutorial, loading?: Promise<void>): TutorialSubstitute {
   const name = `test${tutorial.name.replace(/\W/g, '')}`;
@@ -312,5 +314,34 @@ category('Tutorials', () => {
       forget(first, second);
     }
     expect(second.root.isConnected, false);
+  });
+
+  test('CANCEL in a dialog is not taken for OK', async () => {
+    let dialog!: DG.Dialog;
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        dialog = DG.Dialog.create('Test: cancelled').onOK(() => {}).show();
+        await this.dialogOkAction(dialog, 'Confirm');
+      }
+    }('Test: cancel');
+    new Track('Test track', [t], '');
+    const run = TutorialRunner.run(t);
+    try {
+      await atStep('Confirm');
+      const cancelled = dialog;
+      cancelled.getButton('CANCEL').click();
+      await run;
+      expect(failure(t) != null, true);
+      expect(isCompleted(t), false);
+      failure(t)!.querySelector('button')!.click();
+      await waitUntil(() => dialog !== cancelled, 'Restart did not run the tutorial', 10000);
+      await atStep('Confirm');
+      dialog.getButton('OK').click();
+      await waitUntil(() => isCompleted(t), 'OK did not complete the step', 10000);
+    } finally {
+      dialog?.close();
+      t.close();
+      forget(t);
+    }
   });
 });

@@ -2,6 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Observable} from 'rxjs';
+import {tap} from 'rxjs/operators';
 import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
 
 
@@ -58,7 +59,9 @@ export class MultivariateAnalysisTutorial extends Tutorial {
     dlg.add(ui.input.column('Names',
       {table: this.t!, filter: (col: DG.Column) => (col.type === DG.COLUMN_TYPE.STRING)}));
 
+    let confirmed = false;
     dlg.addButton('RUN', () => {
+      confirmed = true;
       dlg.close();
       plsDlg.getButton('RUN').click();
     }, undefined, 'Perform multivariate analysis');
@@ -79,7 +82,13 @@ export class MultivariateAnalysisTutorial extends Tutorial {
     await this.dlgInputAction(dlg, 'Set "Names" to "model"', 'Names', 'model',
       'The column that labels the points on the plots. Here, each row is a car model.');
 
-    await this.action('Click "RUN" and wait for the analysis to complete', dlg.onClose, undefined, '',
+    const runClicked = dlg.onClose.pipe(tap(() => {
+      if (!confirmed) {
+        plsDlg.close();
+        throw new Error(`Dialog "${dlg.title}" was closed without RUN`);
+      }
+    }));
+    await this.action('Click "RUN" and wait for the analysis to complete', runClicked, undefined, '',
       () => dlg.getButton('RUN').click());
 
     let viewerRoots: HTMLElement[];
