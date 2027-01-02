@@ -481,6 +481,8 @@ export class FormsViewer extends DG.JsViewer {
               ui.tooltip.bind(input.input, name);
 
               resDiv = input.input;
+              resDiv.remove();
+              ui.remove(input.root);
             }
           }
         } catch (e) {
