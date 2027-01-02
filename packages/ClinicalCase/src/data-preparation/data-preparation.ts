@@ -8,6 +8,7 @@ import {ACT_TRT_ARM, AE_CAUSALITY, AE_REQ_HOSP, AE_SEQ, AE_SEVERITY, AE_START_DA
   LAB_LO_LIM_N, LAB_RES_N, LAB_TEST, PLANNED_TRT_ARM, SUBJECT_ID, SUBJ_REF_ENDT, SUBJ_REF_STDT, VISIT_DAY,
   VISIT, VISIT_START_DATE, VISIT_DAY_STR, LAB_TEST_CAT} from '../constants/columns-constants';
 import {studies} from '../utils/app-utils';
+import {chiSquareUpperTail} from '../stats/pearson-chi-criteria';
 const {jStat} = require('jstat');
 
 
@@ -315,8 +316,7 @@ export function createAERiskAssessmentDataframe(ae: DG.DataFrame, dm: DG.DataFra
 
   joinedFinal.columns.addNewFloat(P_VALUE).init((i) => {
     const Z = joinedFinal.get('Z', i);
-    const f = jStat.chisquare.cdf(Z, 1);
-    return 1 - f < f ? 1 - f : f;
+    return chiSquareUpperTail(Z, 1);
   });
 
   joinedFinal.columns.addNewFloat(NEG_LOG10_P_VALUE).init((i) => (-Math.log10(joinedFinal.get(P_VALUE, i))));

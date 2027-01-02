@@ -169,11 +169,20 @@ export class QuestionnaiesView extends ClinicalCaseViewBase {
       const valuesByCat = df.groupBy([this.selectedSplitBy]).getGroups();
       const dataForAnova = [];
       Object.values(valuesByCat).forEach((cat) => {
-        const catResults = cat.getCol(QS_RES_N).getRawData();
-        dataForAnova.push(Array.from(catResults));
+        const col = cat.getCol(QS_RES_N);
+        const values = [];
+        for (let i = 0; i < col.length; i++) {
+          if (!col.isNone(i))
+            values.push(col.get(i));
+        }
+        if (values.length > 0)
+          dataForAnova.push(values);
       });
       // a p-value needs two groups to compare, and a t-test needs two values in each
-      if (dataForAnova.length < 2 || (dataForAnova.length === 2 && dataForAnova.some((it) => it.length < 2)))
+      // ANOVA needs a value more than there are groups
+      const valueCount = dataForAnova.reduce((n, it) => n + it.length, 0);
+      if (dataForAnova.length < 2 || valueCount <= dataForAnova.length ||
+        (dataForAnova.length === 2 && dataForAnova.some((it) => it.length < 2)))
         return null;
       const pValue = dataForAnova.length === 2 ?
         tTest(dataForAnova[0], dataForAnova[1])['p-value'] : jStat.anovaftest(...dataForAnova);
@@ -291,7 +300,8 @@ export class QuestionnaiesView extends ClinicalCaseViewBase {
 
 
   private isCategorical(df: DG.DataFrame) {
-    return df.col(QS_RES_N).isNone(0);
+    const col = df.col(QS_RES_N);
+    return col.stats.missingValueCount === col.length;
   }
 
   private applyCellSizeToGraph(graph: HTMLElement) {

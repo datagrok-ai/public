@@ -1,12 +1,8 @@
 
 import * as grok from 'datagrok-api/grok';
 import * as DG from "datagrok-api/dg";
-import { createTotalValuesForRowsAndCols, replaceNullsWithValues } from '../data-preparation/utils';
+import { replaceNullsWithValues } from '../data-preparation/utils';
 var { jStat } = require('jstat')
-
-export function getDegreesOfFreedom(df: DG.DataFrame, categoriesCol: string, groupCol: string) {
-    return (df.col(categoriesCol).categories.length - 1) * (df.col(groupCol).categories.length - 1);
-}
 
 export function createContingencyTable(df: DG.DataFrame, categoriesColumn: string, groupCol: string) {
     const countDf = df.groupBy([categoriesColumn].concat([groupCol]))
@@ -24,49 +20,53 @@ export function createContingencyTable(df: DG.DataFrame, categoriesColumn: strin
 }
 
 
-export function createContingencyTableWithExpectedVals(contTable: DG.DataFrame, groupCol: string, totalCol: string) {
-    const rowCount = contTable.rowCount;
-    const totalEvents = contTable.get(totalCol, rowCount - 1);
-
-    for (let i = 0; i < rowCount - 1; i++) {
-        let totalEventsInRow = contTable.get(totalCol, i);
-        for (let column of contTable.columns) {
-            if (column.name !== groupCol && column.name !== totalCol) {
-                const totalEventsInCol = contTable.get(column.name, rowCount - 1);
-                const expected = totalEventsInRow * totalEventsInCol / totalEvents;
-                contTable.set(column.name, i, expected);
-            }
+/** The p-value of Pearson's chi-square test of independence of the category and the group. */
+export function getPearsonChiCriterionPValue(df: DG.DataFrame, categoryCol: string, groupCol: string): number | null {
+    const answered = df.clone(DG.BitSet.create(df.rowCount, (i) => !df.col(categoryCol).isNone(i) && !df.col(groupCol).isNone(i)));
+    const table = createContingencyTable(answered, categoryCol, groupCol);
+    // the pivot makes a column of each category and a row of each group
+    const counts = table.columns.toList().filter((c) => c.name !== groupCol).map((c) => c.toList() as number[]);
+    if (table.rowCount < 2 || counts.length < 2)
+        return null;
+    const categoryTotals = counts.map((c) => c.reduce((a, b) => a + b, 0));
+    const total = categoryTotals.reduce((a, b) => a + b, 0);
+    let chi = 0;
+    for (let i = 0; i < table.rowCount; i++) {
+        const groupTotal = counts.reduce((a, c) => a + c[i], 0);
+        for (let j = 0; j < counts.length; j++) {
+            const expected = groupTotal * categoryTotals[j] / total;
+            chi += Math.pow(counts[j][i] - expected, 2) / expected;
         }
     }
-
-    return contTable;
+    return chiSquareUpperTail(chi, (table.rowCount - 1) * (counts.length - 1));
 }
 
-
-export function pearsonChiCriterion(contTable: DG.DataFrame, contTableWithExp: DG.DataFrame, groupCol: string, totalCol: string) {
-    const rowCount = contTable.rowCount;
-    let chiCriterion = 0;
-    for (let i = 0; i < rowCount - 1; i++) {
-        for (let column of contTable.columns) {
-            if (column.name !== groupCol && column.name !== totalCol) {
-                const actualVal = contTable.get(column.name, i);
-                const expectedVal = contTableWithExp.get(column.name, i);
-                chiCriterion += Math.pow((actualVal - expectedVal), 2) / expectedVal;
-            }
-        }
+/** The chi-square upper tail, Q(dof/2, chi/2) by its continued fraction (Numerical Recipes, gcf) where
+ * 1 - cdf would round to 0: tiny p-values keep their size instead of all tying at 0. */
+export function chiSquareUpperTail(chi: number, dof: number): number {
+    const a = dof / 2;
+    const x = chi / 2;
+    if (!(x >= a + 1))
+        return 1 - jStat.chisquare.cdf(chi, dof);
+    const tiny = 1e-300;
+    let b = x + 1 - a;
+    let c = 1 / tiny;
+    let d = 1 / b;
+    let h = d;
+    for (let i = 1; i < 500; i++) {
+        const an = -i * (i - a);
+        b += 2;
+        d = an * d + b;
+        if (Math.abs(d) < tiny)
+            d = tiny;
+        c = b + an / c;
+        if (Math.abs(c) < tiny)
+            c = tiny;
+        d = 1 / d;
+        const delta = d * c;
+        h *= delta;
+        if (Math.abs(delta - 1) < 1e-15)
+            break;
     }
-    return chiCriterion;
-}
-
-export function getPearsonChiCriterionPValue(df: DG.DataFrame, categoryCol: string, groupCol: string){
-    const totalColName = 'total';
-    const contTable = createContingencyTable(df, categoryCol, groupCol);
-    const contTableWithTotal = createTotalValuesForRowsAndCols(contTable, groupCol, totalColName);    
-    const contTableWithExp = createContingencyTableWithExpectedVals(contTableWithTotal, groupCol, totalColName);   
-    const chiCrit = pearsonChiCriterion(contTable, contTableWithExp, 'SEX', totalColName);    
-    const degreesOfFreedom = getDegreesOfFreedom(df, categoryCol, groupCol);
-    console.log(chiCrit);
-    console.log(degreesOfFreedom);
-    const pValue = jStat.chisquare.cdf( chiCrit, degreesOfFreedom );
-    return pValue;
+    return Math.exp(-x + a * Math.log(x) - jStat.gammaln(a)) * h;
 }

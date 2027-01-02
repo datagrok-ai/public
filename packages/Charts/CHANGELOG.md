@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3514: Group Analysis: The T-test and the group charts count identical rows, leave empty cells out (they entered as 0 or -2147483648), and a group with a single row leaves the other p-values in place
 * core#3457: Radar: The tooltip shows an empty value as empty, not as -2147483648 or 2.68e-34
 * core#2689: Chord: CSV and PNG as ZIP and As Presentation draw the whole diagram instead of its lower-right quarter
 * core#2987: Timelines: Fixed the crash on a bigint column: defaults skip it, and choosing one as a column shows an error

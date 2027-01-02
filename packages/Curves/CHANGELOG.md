@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3514: Curves: Candlesticks take every non-outlier replicate of an x: the first replicate at the lowest x is kept, outliers are left out, and an outlier as the last replicate no longer merges two x
 * core#2343: Curves: Fixed point tooltips and error bars for fit cells that store point coordinates as quoted numbers
 * Rendering: A curve value without `chartOptions` draws outside a grid with `Curves:_FitChartCellRenderer` (statistics `getChartBounds`); it threw. The README says how to draw a curve outside a grid. Tests: `rendering: outside a grid`
 

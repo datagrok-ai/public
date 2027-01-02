@@ -197,27 +197,3 @@ export function replaceNullsWithValues(df: DG.DataFrame, newValue: any) {
   });
 }
 
-export function createTotalValuesForRowsAndCols(initTable: DG.DataFrame, groupCol: string, totalColName: string) {
-  const totalValuesTable = initTable.clone();
-  totalValuesTable.columns.addNewFloat(totalColName);
-  totalValuesTable.rows.addNew();
-  const rowCount = totalValuesTable.rowCount;
-
-  for (const column of totalValuesTable.columns) {
-    if (column.name !== groupCol) {
-      const totalEventsInCat = column.stats['sum'];
-      totalValuesTable.set(column.name, rowCount - 1, totalEventsInCat);
-    }
-  }
-
-  for (let i = 0; i < rowCount; i++) {
-    let totalEventsInGroup = 0;
-    for (const column of totalValuesTable.columns) {
-      if (column.name !== groupCol)
-        totalEventsInGroup += column.get(i);
-    }
-    totalValuesTable.set(totalColName, i, totalEventsInGroup);
-  }
-
-  return totalValuesTable;
-}

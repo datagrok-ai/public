@@ -46,6 +46,15 @@ category('statistics', () => {
     }
   });
 
+  test('tTest: a tiny p does not depend on which sample comes first', async () => {
+    // 2.89e-75: the t tail integrated independently at high precision
+    const a = Array.from({length: 20}, (_, i) => 1 + i * 0.001);
+    const b = a.map((x) => x + 1);
+    expect(Math.abs(tTest(a, b)['p-value'] / 2.8926948072680523e-75 - 1) < 1e-3, true, 'first mean smaller');
+    expect(Math.abs(tTest(b, a)['p-value'] / 2.8926948072680523e-75 - 1) < 1e-3, true, 'first mean larger');
+    expect(tTest([1, 1, 1], [2, 2, 2])['p-value'], 0, 'constant samples that differ');
+  });
+
   test('tTest: a sample of fewer than two values is refused', async () => {
     await expectExceptionAsync(async () => void tTest([1], B), (e) => `${e}`.includes('Wrong sample size'));
     await expectExceptionAsync(async () => void tTest(A, []), (e) => `${e}`.includes('Wrong sample size'));
