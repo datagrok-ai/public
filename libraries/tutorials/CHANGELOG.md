@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#3504: Tutorial: Closing a completed tutorial midway no longer records it as not completed
+* core#3504: Tutorial: The introduction is shown again after Restart
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
 * core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
 

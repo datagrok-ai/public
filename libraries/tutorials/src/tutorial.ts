@@ -258,25 +258,24 @@ export abstract class Tutorial extends DG.Widget {
       }
     }
 
+    if (this.closed)
+      return;
+
     this.endSection();
 
     this.title('Congratulations!');
     let desc = 'You have successfully completed this tutorial';
-    if (!this.closed) {
-      const badge = awardBadge(this.name);
-      if (badge)
-        desc += `<br>and earned a badge ${badge.icon}!`;
-    }
+    const badge = awardBadge(this.name);
+    if (badge)
+      desc += `<br>and earned a badge ${badge.icon}!`;
     this.describe(desc);
 
-    this.completed = !this.closed;
-    if (this.completed)
-      this.progress.value = this.steps;
+    this.completed = true;
+    this.progress.value = this.steps;
     this._showProgress();
-    const dataToSave = JSON.stringify({date: new Date().toUTCString(), isCompleted: this.completed});
-    await grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, this.name, dataToSave);
-    if (this.completed)
-      grok.events.fireCustomEvent('tutorial-completed', {tutorial: this.name, track: this.track?.name});
+    const dataToSave = JSON.stringify({date: new Date().toUTCString(), isCompleted: true});
+    grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, this.name, dataToSave);
+    grok.events.fireCustomEvent('tutorial-completed', {tutorial: this.name, track: this.track?.name});
     const statusMap = await this.track?.updateStatus();
     if (this.closed)
       return;
@@ -691,6 +690,7 @@ export abstract class Tutorial extends DG.Widget {
     $(this.headerDiv).empty();
     $(this.progressDiv).empty();
     $(this.root).children().not(this.mainHeader).empty();
+    this.currentSection = undefined;
   }
 
   private showFailure(error: any): void {

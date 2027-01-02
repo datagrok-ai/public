@@ -3,6 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import { before, category, test, assure, expect, waitUntil } from '@datagrok-libraries/test/src/test';
 import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import { Track } from '@datagrok-libraries/tutorials/src/track';
+import { TutorialRunner } from '../tutorial-runner';
 import { chem } from '../tracks/chem';
 import { _package } from '../package';
 
@@ -32,8 +33,6 @@ async function reachStepWithContextPanelClosed(name: string, closeAt: string, st
   const failed = () => tutorial.root.textContent!.includes('This tutorial can\'t continue');
   const current = () => tutorial.root.querySelector('.grok-tutorial-entry[aria-current="step"]')
     ?.getAttribute('aria-label');
-  // a run closed midway still records the tutorial as not completed: the account's record goes back
-  const status = await grok.userSettings.getValue(Tutorial.DATA_STORAGE_KEY, tutorial.name);
   const skipDelay = Tutorial.SKIP_DELAY_MS;
   Tutorial.SKIP_DELAY_MS = 0;
   const run = tutorial.start();
@@ -55,10 +54,6 @@ async function reachStepWithContextPanelClosed(name: string, closeAt: string, st
     Tutorial.SKIP_DELAY_MS = skipDelay;
     tutorial.close();
     await run.catch(() => {});
-    if (status == null)
-      await grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, tutorial.name);
-    else
-      await grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, tutorial.name, status);
     if (ownWebRoot)
       _package.webRoot = undefined as unknown as string;
     grok.shell.windows.showContextPanel = true;
@@ -84,6 +79,31 @@ class ClosedMidStepTutorial extends Tutorial {
     await this.dlgInputAction(dlg, 'Set "Name" to "x"', 'Name', 'x');
   }
 }
+
+/** Its only step ends at once, or waits until the tutorial is closed. */
+class OneStepTutorial extends Tutorial {
+  description = '';
+  icon = '';
+  steps = 1;
+  waits = false;
+
+  constructor(readonly name: string, public demoTable: string = '') {
+    super();
+  }
+
+  protected async _run(): Promise<void> {
+    await this.action('The only step', this.waits ? new Promise<void>(() => {}) : Promise.resolve());
+  }
+}
+
+const bar = () => document.querySelector<HTMLElement>('.tutorials-bar');
+const atStep = (step: string) => waitUntil(() => bar()?.textContent?.includes(step) === true, `"${step}" did not start`, 10000);
+const isCompleted = (t: Tutorial) => {
+  const record = grok.userSettings.getValue(Tutorial.DATA_STORAGE_KEY, t.name);
+  return record != null && JSON.parse(record).isCompleted;
+};
+const forget = (...tutorials: Tutorial[]) =>
+  tutorials.forEach((t) => grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, t.name));
 
 category('Tutorials', () => {
   const tutorial = new TestTutorial();
@@ -112,16 +132,48 @@ category('Tutorials', () => {
   test('Closing a tutorial mid-step stops it', async () => {
     const closing = new ClosedMidStepTutorial();
     new Track('Closing track', [closing], '');
+    const run = closing.start();
+    await waitUntil(() => closing.root.querySelector('.grok-tutorial-entry[aria-current="step"]') != null,
+      'The first step did not show', 10000);
+    closing.close();
+    await run;
+    expect(closing.ranPastClosedStep, false);
+  });
+
+  test('Closing a completed tutorial midway keeps it completed', async () => {
+    const t = new OneStepTutorial('Test: taken again');
+    const track = new Track('Test track', [t], '');
     try {
-      const run = closing.start();
-      await waitUntil(() => closing.root.querySelector('.grok-tutorial-entry[aria-current="step"]') != null,
-        'The first step did not show', 10000);
-      closing.close();
-      await run;
-      expect(closing.ranPastClosedStep, false);
+      await TutorialRunner.run(t, track);
+      t.close();
+      t.waits = true;
+      const again = TutorialRunner.run(t, track);
+      await atStep('The only step');
+      t.close();
+      await again;
+      expect(isCompleted(t), true);
     } finally {
-      // a closed run still records the tutorial as not completed
-      await grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, closing.name);
+      forget(t);
+    }
+  });
+
+  test('The introduction is shown again when a tutorial is started again', async () => {
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        this.describe('Test: introduction');
+        this.title('Test: section', true);
+        await super._run();
+      }
+    }('Test: introduction');
+    t.waits = true;
+    const track = new Track('Test track', [t], '');
+    for (let i = 0; i < 2; i++) {
+      const run = TutorialRunner.run(t, track);
+      await atStep('The only step');
+      const shown = t.root.textContent!.includes('Test: introduction');
+      t.close();
+      await run;
+      expect(shown, true);
     }
   });
 });
