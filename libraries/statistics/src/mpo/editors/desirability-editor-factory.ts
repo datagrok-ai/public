@@ -15,6 +15,7 @@ export interface DesirabilityEditor<T = any> {
   setRange?(min: number, max: number): void;
   setColumn?(col: DG.Column | null): void;
   setDesignMode?(on: boolean): void;
+  destroy?(): void;
 }
 
 export class DesirabilityEditorFactory {

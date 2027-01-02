@@ -5,7 +5,7 @@ import * as grok from 'datagrok-api/grok';
 import {Subject, Subscription} from 'rxjs';
 import {
   DEFAULT_AGGREGATION, WEIGHTED_AGGREGATIONS_LIST,
-  DesirabilityMode, DesirabilityProfile, PropertyDesirability, WeightedAggregation,
+  DesirabilityMode, DesirabilityProfile, NumericalDesirability, PropertyDesirability, WeightedAggregation,
   createDefaultCategorical, createDefaultNumerical, isMpoNumericColumn, isNumerical, migrateDesirability,
   rangeNumericalToColumn, applyDesirabilityPatch,
 } from './mpo';
@@ -109,6 +109,7 @@ export class MpoProfileEditor {
   private disposeRowCtx(ctx: RowCtx): void {
     ctx.sub.unsubscribe();
     ctx.nameInputSub?.unsubscribe();
+    ctx.editor.destroy?.();
   }
 
   private resetRows(): void {
@@ -235,7 +236,7 @@ export class MpoProfileEditor {
   ): HTMLElement {
     const col = this.resolveColumn(name);
     if (col) {
-      const corrected = this.correctPropertyType(prop, col);
+      const corrected = this.correctPropertyType(prop, col, true);
       if (corrected) {
         prop = corrected;
         this.profile!.properties[name] = prop;
@@ -249,6 +250,8 @@ export class MpoProfileEditor {
       design: this.design,
       onChanged: () => this.emitChange(),
       onReplaced: (replacement) => {
+        if (!this.rowCtx.has(rowId))
+          return;
         const current = currentName();
         this.profile!.properties[current] = replacement;
         this.rebuildRow(current, rowId);
@@ -306,7 +309,10 @@ export class MpoProfileEditor {
       },
     });
     propNameInp.addValidator((v) => this.validatePropertyName(ctx, v));
-    ctx.nameInputSub = propNameInp.onInput.subscribe(() => this.revalidateNameInputs());
+    ctx.nameInputSub = propNameInp.onInput.subscribe(() => {
+      if (this.revalidateNameInputs())
+        this.emitChange();
+    });
 
     return propNameInp;
   }
@@ -315,8 +321,9 @@ export class MpoProfileEditor {
     for (const other of this.rowCtx.values()) {
       if (other === ctx)
         continue;
+      // a name stays taken while its row still holds it, whatever that row's input shows
       const {nameInput, name: otherName} = other;
-      if ((nameInput ? nameInput.value.trim() : otherName) === name)
+      if (otherName === name || nameInput?.value.trim() === name)
         return true;
     }
     return false;
@@ -329,9 +336,16 @@ export class MpoProfileEditor {
     return this.isPropertyNameTaken(ctx, newName) ? 'A property with this name already exists' : null;
   }
 
-  private revalidateNameInputs(): void {
-    for (const ctx of this.rowCtx.values())
+  /** Applies a name refused while another row held it, once it is free; returns whether any row was renamed. */
+  private revalidateNameInputs(): boolean {
+    let renamed = false;
+    for (const ctx of this.rowCtx.values()) {
+      const text = ctx.nameInput?.value.trim();
+      if (text && text !== ctx.name && !this.validatePropertyName(ctx, text) && this.updatePropertyName(ctx.name, text))
+        renamed = true;
       ctx.nameInput?.validate();
+    }
+    return renamed;
   }
 
   private updatePropertyCell(rowId: string): void {
@@ -377,12 +391,16 @@ export class MpoProfileEditor {
         update((p) => delete p.weightColumn);
       else if (colInput.value)
         update((p) => p.weightColumn = colInput.value || undefined);
+      else
+        colInput.value = numCols[0];
     }, 'Toggle');
     toggle.classList.add('statistics-mpo-weight-toggle');
     ui.tooltip.bind(toggle, () => isColumn ? 'Switch to manual weight' : 'Use weight from column');
     syncToggle();
 
-    cell.append(colInput.root, toggle);
+    cell.append(colInput.root);
+    if (numCols.length)
+      cell.append(toggle);
   }
 
   private buildColumnSelector(ctx: RowCtx): HTMLElement | null {
@@ -478,7 +496,7 @@ export class MpoProfileEditor {
     return colName ? this.dataFrame.col(colName) ?? null : null;
   }
 
-  private correctPropertyType(prop: PropertyDesirability, col: DG.Column): PropertyDesirability | null {
+  private correctPropertyType(prop: PropertyDesirability, col: DG.Column, keepCurve = false): PropertyDesirability | null {
     if (isNumerical(prop) && col.isCategorical) {
       const categories = col.categories.map((c: string) => ({name: c, desirability: 1}));
       return createDefaultCategorical(prop.weight, categories);
@@ -487,13 +505,20 @@ export class MpoProfileEditor {
     if (!isNumerical(prop) && col.isNumerical)
       return createDefaultNumerical(prop.weight, col.min, col.max);
 
-    if (isNumerical(prop) && col.isNumerical && !prop.rangeUserSet && (prop.min !== col.min || prop.max !== col.max)) {
+    // on load, a curve that has a shape is the profile's own (a pMPO curve spans its significant range, not the column's)
+    if (isNumerical(prop) && col.isNumerical && !prop.rangeUserSet && (prop.min !== col.min || prop.max !== col.max) &&
+      !(keepCurve && MpoProfileEditor.hasShapedCurve(prop))) {
       const updated = {...prop};
       rangeNumericalToColumn(updated, col);
       return updated;
     }
 
     return null;
+  }
+
+  private static hasShapedCurve(p: NumericalDesirability): boolean {
+    return (p.mode ?? DesirabilityMode.Freeform) !== DesirabilityMode.Freeform || !!p.freeformLine ||
+      p.line.some((pt) => pt[1] !== 0.5);
   }
 
   private switchPropertyType(
@@ -617,7 +642,8 @@ export class MpoProfileEditor {
 
   private buildComputeIcon(prop: PropertyDesirability): HTMLElement {
     return ui.iconFA('calculator', async () => {
-      const computeFunctions = discoverComputeFunctions('HitTriageFunction');
+      // a TemplateFunction is {package, name}: a script or a query chosen here would be dropped
+      const computeFunctions = {...discoverComputeFunctions('HitTriageFunction'), scripts: [], queries: []};
       const template = {
         compute: {
           descriptors: {enabled: false, args: []},

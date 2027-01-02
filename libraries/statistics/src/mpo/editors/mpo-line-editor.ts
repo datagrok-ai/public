@@ -7,7 +7,7 @@ import type Konva from 'konva';
 import {DesirabilityLine, DesirabilityMode, NumericalDesirability, toScale, fromScale, domainMinX, domainMaxX,
   materializeLine, refreshDesirabilityLine, defaultAnchor, defaultSigma, DEFAULT_K, MpoScale,
   flatLine} from '../mpo';
-import {Subject} from 'rxjs';
+import {Subject, Subscription} from 'rxjs';
 
 let _konva: typeof Konva | undefined;
 let _konvaPromise: Promise<typeof Konva> | undefined;
@@ -120,6 +120,8 @@ export class MpoDesirabilityLineEditor {
   private dragScaleY = 0;
   private _width: number;
   private _height: number;
+  private destroyed = false;
+  private sizeSub?: Subscription;
 
   constructor(prop: NumericalDesirability, width: number, height: number) {
     this._prop = prop;
@@ -153,12 +155,16 @@ export class MpoDesirabilityLineEditor {
   }
 
   private async initKonva(width: number, height: number) {
+    if (this.destroyed)
+      return;
     if (!this.root.parentElement) {
       console.warn('Konva container not attached to DOM yet.');
       return;
     }
 
     const Konva = await getKonva();
+    if (this.destroyed)
+      return;
     this.barsLayer = new Konva.Layer();
 
     this.stage = new Konva.Stage({
@@ -379,7 +385,7 @@ export class MpoDesirabilityLineEditor {
     this.enableCurveDrag();
     this.updateDragScales();
 
-    ui.onSizeChanged(this.root).subscribe((_) => {
+    this.sizeSub = ui.onSizeChanged(this.root).subscribe((_) => {
       const {clientWidth: w, clientHeight: h} = this.root;
       if (w > 0 && h > 0)
         this.resize(w, h);
@@ -743,6 +749,14 @@ export class MpoDesirabilityLineEditor {
 
     const rootRect = this.root.getBoundingClientRect();
     const popup = ui.showPopup(content, this.root, {dx: clientX - rootRect.left, dy: clientY - rootRect.bottom, smart: false});
+  }
+
+  /** Konva keeps every stage in `Konva.stages` until it is destroyed. */
+  destroy(): void {
+    this.destroyed = true;
+    this.sizeSub?.unsubscribe();
+    this.stage?.destroy();
+    this.stage = undefined;
   }
 
   setColumn(col: DG.Column | null): void {

@@ -2,6 +2,11 @@
 
 ## v.next
 
+* core#3517: MPO profile editor: Opening a profile on a dataset keeps its drawn curves (a data-driven profile lost them to flat 0.5 lines) and the categories the dataset lacks
+* core#3517: MPO profile editor: A name refused while another row held it is applied once it is free; the weight toggle picks a column when it shows the picker, and is not shown without numeric columns
+* core#3517: MPO profile editor: Fixed curve editors of removed rows and of the settings dialog staying in memory; editors get an optional `destroy()`
+* core#3517: MPO settings dialog: Edits of a new type wait for OK instead of mixing both types into the live property, and OK after the profile changed no longer adds the old property to the new one
+* core#3517: MPO compute dialog: Offers package functions only; a script or query chosen there cleared the compute function
 * core#3223: Compute functions dialog: picking a function in single-select mode (MPO calculator) no longer throws "Cannot fire new event" or leaves no function selected
 * Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line

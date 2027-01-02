@@ -40,6 +40,14 @@ export class DesirabilityModeDialog {
     private mappedCol?: DG.Column | null,
   ) {}
 
+  private liveType?: string;
+
+  /** Edits reach the live property only while the dialog edits its type; a type switch is applied on OK. */
+  private update(patch: DesirabilityPatch): void {
+    if (this.prop.functionType === this.liveType)
+      this.onUpdate(patch);
+  }
+
   private static strategyToLabel(strategy?: string): string {
     switch (strategy) {
     case 'default': return 'Use default score';
@@ -53,7 +61,7 @@ export class DesirabilityModeDialog {
     const scoreInput = ui.input.float('Default score', {value: mv?.strategy === 'default' ? mv.score : 0, min: 0, max: 1, format: '#0.000',
       onValueChanged: (v) => {
         prop.missingValues = {strategy: 'default', score: v};
-        this.onUpdate({missingValues: prop.missingValues});
+        this.update({missingValues: prop.missingValues});
       },
     });
     scoreInput.root.style.display = mv?.strategy === 'default' ? '' : 'none';
@@ -70,7 +78,7 @@ export class DesirabilityModeDialog {
         else
           prop.missingValues = {strategy: 'exclude'};
         scoreInput.root.style.display = use ? '' : 'none';
-        this.onUpdate({missingValues: prop.missingValues});
+        this.update({missingValues: prop.missingValues});
       },
     });
     choiceInput.setTooltip(
@@ -91,7 +99,7 @@ export class DesirabilityModeDialog {
       nullable: false,
       onValueChanged: (v) => {
         prop.qualifiers = QUALIFIER_POLICIES[v!];
-        this.onUpdate({qualifiers: prop.qualifiers});
+        this.update({qualifiers: prop.qualifiers});
       },
     });
     input.setTooltip(
@@ -107,6 +115,7 @@ export class DesirabilityModeDialog {
   show(): void {
     const live = this.prop;
     const original = structuredClone(live);
+    this.liveType = live.functionType;
 
     const dialog = ui.dialog({
       title: this.propertyName,
@@ -142,6 +151,7 @@ export class DesirabilityModeDialog {
       prop.mode ??= DesirabilityMode.Freeform;
 
       const previewEditor = new MpoDesirabilityLineEditor(prop, 355, 103);
+      subs.push(new Subscription(() => previewEditor.destroy()));
       if (this.mappedCol?.isNumerical)
         previewEditor.setColumn(this.mappedCol);
 
@@ -149,18 +159,18 @@ export class DesirabilityModeDialog {
         if (prop.mode === DesirabilityMode.Gaussian) {
           prop.mean ??= previewEditor.getDefaultMean();
           prop.sigma ??= previewEditor.getDefaultSigma();
-          this.onUpdate({mean: prop.mean, sigma: prop.sigma});
+          this.update({mean: prop.mean, sigma: prop.sigma});
         } else if (prop.mode === DesirabilityMode.Sigmoid) {
           prop.x0 ??= previewEditor.getDefaultX0();
           prop.k ??= previewEditor.getDefaultK();
-          this.onUpdate({x0: prop.x0, k: prop.k});
+          this.update({x0: prop.x0, k: prop.k});
         }
       };
 
       const modeInput = ui.input.choice('Mode', {items: DESIRABILITY_MODES, value: prop.mode, onValueChanged: (v) => {
         prop.mode = v as DesirabilityMode;
         materializeParams();
-        this.onUpdate({mode: prop.mode});
+        this.update({mode: prop.mode});
         updateParams();
         previewEditor.redrawAll(false);
       }});
@@ -184,7 +194,7 @@ export class DesirabilityModeDialog {
             prop.rangeUserSet = true;
             patch.rangeUserSet = true;
           }
-          this.onUpdate(patch);
+          this.update(patch);
           previewEditor.redrawAll(false);
         }}));
       }
@@ -221,13 +231,13 @@ export class DesirabilityModeDialog {
       previewEditor.onParamsChanged = (p) => {
         Object.assign(prop, p);
         syncInputs();
-        this.onUpdate(p);
+        this.update(p);
       };
 
       subs.push(previewEditor.onChanged.subscribe((line) => {
         prop.line = line;
         if (prop.mode === DesirabilityMode.Freeform)
-          this.onUpdate({line});
+          this.update({line});
       }));
 
       const updateScaleLabels = () => {
@@ -259,7 +269,7 @@ export class DesirabilityModeDialog {
             const patch: Partial<NumericalDesirability> =
               {min: prop.min, max: prop.max, scale: prop.scale, sigma: prop.sigma, k: prop.k};
             updateScaleLabels();
-            this.onUpdate(patch);
+            this.update(patch);
             previewEditor.redrawAll(false);
             syncInputs();
           }));
@@ -268,7 +278,7 @@ export class DesirabilityModeDialog {
         'Invert desirability (d → 1 − d)',
         (on) => {
           prop.inverted = on;
-          this.onUpdate({inverted: on});
+          this.update({inverted: on});
           previewEditor.redrawAll(false);
         }));
 
@@ -283,7 +293,7 @@ export class DesirabilityModeDialog {
       const catEditor = new MpoCategoricalEditor(prop, true, true);
       if (this.mappedCol?.isCategorical)
         catEditor.setChoices([...this.mappedCol.categories]);
-      subs.push(catEditor.onChanged.subscribe(() => this.onUpdate(this.prop)));
+      subs.push(catEditor.onChanged.subscribe(() => this.update(this.prop)));
       contentPanel.append(sectionHeader('CATEGORIES'), catEditor.root);
     };
 
@@ -321,7 +331,7 @@ export class DesirabilityModeDialog {
         if (!(key in next))
           Reflect.deleteProperty(live, key);
       }
-      this.onUpdate(next);
+      this.update(next);
     };
 
     buildContent();

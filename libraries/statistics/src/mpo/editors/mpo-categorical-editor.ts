@@ -138,12 +138,13 @@ export class MpoCategoricalEditor {
     if (!col)
       return;
 
-    this.columnCategories = col.isCategorical ? [...col.categories] : null;
     const existing = new Map(this._prop.categories?.map((c) => [c.name, c.desirability]) ?? []);
-    this._prop.categories = col.categories.map((c: string) => ({
+    const absent = (this._prop.categories ?? []).filter((c) => !col.categories.includes(c.name));
+    this.columnCategories = col.isCategorical ? [...col.categories, ...absent.map((c) => c.name)] : null;
+    this._prop.categories = [...col.categories.map((c: string) => ({
       name: c,
       desirability: existing.get(c) ?? 1,
-    }));
+    })), ...absent];
     this.buildForm();
   }
 }
