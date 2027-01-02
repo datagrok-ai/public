@@ -188,6 +188,7 @@ export class ActiveFiles {
       const input = this.createInput(name, true);
       inputsDiv.append(input.root);
       this.inputs!.set(name, input);
+      await this.updateSelectionStatus(name, true);
     }
     this.fireOnValueChanged();
   }

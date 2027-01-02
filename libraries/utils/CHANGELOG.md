@@ -13,6 +13,7 @@
 * core#3507: ActiveFiles: A file that could not be deleted stays in the list with its tick, and an error is shown; an unticked one used to become active
 * core#3507: ActiveFiles: ADD shows an error when the file could not be uploaded
 * core#3507: ActiveFiles: ADD asks before it replaces a file of the same name (in any letter case), which then keeps its one row
+* core#3507: ActiveFiles: An added file that had been unticked before is used, as its tick shows
 
 ## 4.8.2 (2026-12-09)
 
