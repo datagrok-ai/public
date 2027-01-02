@@ -12,6 +12,7 @@
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * core#3508: Lines on a scatter plot: a line is found under the pointer on a plot with jitter and after an axis is changed, and moving the pointer over many lines is faster
 * core#3508: Lines on a scatter plot: no lines are drawn to points hidden by the viewer's filter or with no value on an axis or for the marker size
+* core#3508: Lines on a scatter plot: a click after a zoom picks the line under the pointer, not the one that was there before
 
 ## 4.8.2 (2026-12-09)
 

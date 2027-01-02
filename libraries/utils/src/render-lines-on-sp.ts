@@ -101,9 +101,7 @@ export class ScatterPlotLinesRenderer {
       this.arrowWidth = lines.arrowSize;
 
     this.canvas.onmousedown = (event: MouseEvent) => {
-      if (this.lines?.skipMouseOverDetection) // if hovering is disabled, calculate coordinates on click
-        this.mouseOverLineId = this.checkCoordsOnLine(event.offsetX, event.offsetY);
-
+      this.mouseOverLineId = this.checkCoordsOnLine(event.offsetX, event.offsetY);
       if (this.mouseOverLineId !== -1)
         this.lineClicked.next({x: event.clientX, y: event.clientY, id: this.mouseOverLineId, event: event});
     };
