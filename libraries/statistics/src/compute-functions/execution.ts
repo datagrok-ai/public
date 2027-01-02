@@ -131,7 +131,13 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
     .filter((c) => c.name && !c.name.startsWith('~') && c.name !== molColName).map((c) => c.clone())]);
   const given = new Map(table.columns.toList().map((c) => [c.name, {dart: c.dart, version: c.version}]));
   // run again, a function names its column anew beside the one it made before: "Acceptor (Molecule) (2)" fills "Acceptor (Molecule)"
-  const renamed = new Map([...given.keys()].filter((n) => n !== molColName).map((n) => [table.columns.getUnusedName(n), n]));
+  // "X" and an older "X (2)" copy both map to "X (3)": "X" wins, wherever it stands
+  const renamed = new Map<string, string>();
+  for (const n of given.keys()) {
+    const key = table.columns.getUnusedName(n);
+    if (n !== molColName && (!renamed.has(key) || !/ \(\d+\)$/.test(n)))
+      renamed.set(key, n);
+  }
   const promises: Promise<void>[] = [];
   promises.push(new Promise(async (resolve) => {
     try {
