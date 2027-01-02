@@ -97,9 +97,12 @@ class OneStepTutorial extends Tutorial {
 }
 
 /** What the app keeps in a track for a tutorial of another package. */
-function substituteFor(tutorial: Tutorial): TutorialSubstitute {
+function substituteFor(tutorial: Tutorial, loading?: Promise<void>): TutorialSubstitute {
   const name = `test${tutorial.name.replace(/\W/g, '')}`;
-  grok.functions.register({signature: `object ${name}()`, isAsync: true, run: async () => tutorial});
+  grok.functions.register({signature: `object ${name}()`, isAsync: true, run: async () => {
+    await loading;
+    return tutorial;
+  }});
   return new TutorialSubstitute(tutorial.name, '', '', DG.Func.find({name})[0]);
 }
 
@@ -267,6 +270,29 @@ category('Tutorials', () => {
     } finally {
       next.close();
       forget(t, next);
+    }
+  });
+
+  test('A tutorial of another package that loads late gives way to one started after it', async () => {
+    const late = new OneStepTutorial('Test: late');
+    const t = new OneStepTutorial('Test: started after it');
+    late.waits = t.waits = true;
+    let load = () => {};
+    const substitute = substituteFor(late, new Promise<void>((resolve) => load = resolve));
+    new Track('Test track', [substitute, t], '');
+    const lateRun = TutorialRunner.run(substitute);
+    const run = TutorialRunner.run(t);
+    try {
+      await atStep('The only step');
+      load();
+      const bars = () => document.querySelectorAll('.tutorials-bar').length;
+      await Promise.race([lateRun, waitUntil(() => bars() > 1, 'The late tutorial neither ran nor gave way', 10000)]);
+      expect(bars(), 1);
+      expect(t.closed, false);
+    } finally {
+      late.close();
+      t.close();
+      await run;
     }
   });
 });

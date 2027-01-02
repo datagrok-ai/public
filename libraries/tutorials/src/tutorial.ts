@@ -177,7 +177,9 @@ export abstract class Tutorial extends DG.Widget {
     grok.shell.windows.showBrowse = true;
   }
 
-  private static active: Tutorial | null = null;
+  /** Shared by the copies of the library that the packages bundle. */
+  private static get active(): Tutorial | null {return (window as any).grokActiveTutorial ?? null;}
+  private static set active(t: Tutorial | null) {(window as any).grokActiveTutorial = t;}
 
   static closeActive(): void {
     const t = Tutorial.active;
@@ -186,6 +188,8 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   async start(): Promise<void> {
+    if (Tutorial.active !== this)
+      Tutorial.closeActive();
     Tutorial.active = this;
     while (this.currentRun != null) {
       this.closed = true;
