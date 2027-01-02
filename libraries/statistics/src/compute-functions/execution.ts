@@ -275,13 +275,19 @@ function settingsNaming(dataFrame: DG.DataFrame, name: string): [DG.Viewer, {[ke
     if (view.dataFrame?.dart !== dataFrame.dart)
       continue;
     for (const viewer of view.viewers) {
-      const settings = Object.fromEntries(Object.entries(viewer.getOptions(true).look ?? {}).filter(([key, value]) =>
-        key.endsWith('ColumnName') ? value === name :
-          key.endsWith('ColumnNames') ? Array.isArray(value) && value.includes(name) :
-            key === 'filters' && Array.isArray(value) && value.some((f) => f?.column === name)));
+      const settings = lookNaming(viewer.getOptions(true).look ?? {}, name);
       if (Object.keys(settings).length > 0)
         found.push([viewer, settings]);
     }
   }
   return found;
+}
+
+// a trellis keeps its inner viewer's settings under `innerViewerLook`; a PC plot names its list `columnNames`
+function lookNaming(look: {[key: string]: any}, name: string): {[key: string]: unknown} {
+  return Object.fromEntries(Object.entries(look).filter(([key, value]) =>
+    /columnName$/i.test(key) ? value === name :
+      /columnNames$/i.test(key) ? Array.isArray(value) && value.includes(name) :
+        key === 'innerViewerLook' ? Object.keys(lookNaming(value ?? {}, name)).length > 0 :
+          key === 'filters' && Array.isArray(value) && value.some((f) => f?.column === name)));
 }
