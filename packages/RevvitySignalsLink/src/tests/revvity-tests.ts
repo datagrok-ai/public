@@ -153,4 +153,10 @@ category('revvity signals filters', () => {
     fill(qb, 0, '1, abc');
     expect(getState(), '[[1],true]');
   });
+
+  test('false, 0 and blank', async () => {
+    const getOperator = (value: any) => Object.keys(convertComplexConditionToSignalsSearchQuery(
+      match({field: 'mw', operator: Operators.EQ, value})).query)[0];
+    expect([false, 0, '', null, undefined].map(getOperator).join(), '$match,$match,$not,$not,$not');
+  });
 });
