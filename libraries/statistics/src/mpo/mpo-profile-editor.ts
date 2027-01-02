@@ -306,7 +306,10 @@ export class MpoProfileEditor {
       },
     });
     propNameInp.addValidator((v) => this.validatePropertyName(ctx, v));
-    ctx.nameInputSub = propNameInp.onInput.subscribe(() => this.revalidateNameInputs());
+    ctx.nameInputSub = propNameInp.onInput.subscribe(() => {
+      if (this.revalidateNameInputs())
+        this.emitChange();
+    });
 
     return propNameInp;
   }
@@ -315,8 +318,9 @@ export class MpoProfileEditor {
     for (const other of this.rowCtx.values()) {
       if (other === ctx)
         continue;
+      // a name stays taken while its row still holds it, whatever that row's input shows
       const {nameInput, name: otherName} = other;
-      if ((nameInput ? nameInput.value.trim() : otherName) === name)
+      if (otherName === name || nameInput?.value.trim() === name)
         return true;
     }
     return false;
@@ -329,9 +333,16 @@ export class MpoProfileEditor {
     return this.isPropertyNameTaken(ctx, newName) ? 'A property with this name already exists' : null;
   }
 
-  private revalidateNameInputs(): void {
-    for (const ctx of this.rowCtx.values())
+  /** Applies a name refused while another row held it, once it is free; returns whether any row was renamed. */
+  private revalidateNameInputs(): boolean {
+    let renamed = false;
+    for (const ctx of this.rowCtx.values()) {
+      const text = ctx.nameInput?.value.trim();
+      if (text && text !== ctx.name && !this.validatePropertyName(ctx, text) && this.updatePropertyName(ctx.name, text))
+        renamed = true;
       ctx.nameInput?.validate();
+    }
+    return renamed;
   }
 
   private updatePropertyCell(rowId: string): void {
