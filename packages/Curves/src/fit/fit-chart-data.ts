@@ -73,8 +73,8 @@ export function mergeChartOptions(chartOptions: IFitChartOptions[], series: IFit
 
   let minX = Number.MAX_VALUE;
   let minY = Number.MAX_VALUE;
-  let maxX = Number.MIN_VALUE;
-  let maxY = Number.MIN_VALUE;
+  let maxX = -Number.MAX_VALUE;
+  let maxY = -Number.MAX_VALUE;
   let xAxisName: string | undefined;
   let yAxisName: string | undefined;
   let title: string | undefined;
@@ -110,16 +110,16 @@ export function mergeChartOptions(chartOptions: IFitChartOptions[], series: IFit
   for (const s of series)
     for (const p of s.points) {
       if (p.x < minX) minX = Number.MAX_VALUE;
-      if (p.x > maxX) maxX = Number.MIN_VALUE;
+      if (p.x > maxX) maxX = -Number.MAX_VALUE;
       if (p.y < minY) minY = Number.MAX_VALUE;
-      if (p.y > maxY) maxY = Number.MIN_VALUE;
+      if (p.y > maxY) maxY = -Number.MAX_VALUE;
     }
 
   return {
     minX: minX === Number.MAX_VALUE ? undefined : minX,
     minY: minY === Number.MAX_VALUE ? undefined : minY,
-    maxX: maxX === Number.MIN_VALUE ? undefined : maxX,
-    maxY: maxY === Number.MIN_VALUE ? undefined : maxY,
+    maxX: maxX === -Number.MAX_VALUE ? undefined : maxX,
+    maxY: maxY === -Number.MAX_VALUE ? undefined : maxY,
     title: title,
     xAxisName: xAxisName,
     yAxisName: yAxisName,
