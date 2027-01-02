@@ -109,6 +109,7 @@ export class MpoProfileEditor {
   private disposeRowCtx(ctx: RowCtx): void {
     ctx.sub.unsubscribe();
     ctx.nameInputSub?.unsubscribe();
+    ctx.editor.destroy?.();
   }
 
   private resetRows(): void {

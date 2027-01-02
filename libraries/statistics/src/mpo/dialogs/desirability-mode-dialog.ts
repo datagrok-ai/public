@@ -142,6 +142,7 @@ export class DesirabilityModeDialog {
       prop.mode ??= DesirabilityMode.Freeform;
 
       const previewEditor = new MpoDesirabilityLineEditor(prop, 355, 103);
+      subs.push(new Subscription(() => previewEditor.destroy()));
       if (this.mappedCol?.isNumerical)
         previewEditor.setColumn(this.mappedCol);
 
