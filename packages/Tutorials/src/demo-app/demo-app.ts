@@ -619,7 +619,6 @@ export class DemoView extends DG.ViewBase {
 
       if (DemoScript.currentObject) {
         DemoScript.currentObject.cancelScript();
-        grok.shell.v = new DemoView() as unknown as DG.View;
         panelRoot.scrollTo(0, treeNodeY);
       }
 
