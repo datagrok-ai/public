@@ -90,6 +90,10 @@ export class SchemaEditor extends DG.Widget {
       if (item === selected && this.extraPropertiesDiv.contains(panel))
         showExtraProperties(item);
     });
+    this.table.onItemRemoved.subscribe((item) => {
+      if (item === selected)
+        panel?.remove();
+    });
 
     this.root.appendChild(this.table.root);
   }
