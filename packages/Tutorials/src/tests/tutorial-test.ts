@@ -344,4 +344,30 @@ category('Tutorials', () => {
       forget(t);
     }
   });
+
+  test('A step that opens a view returns the one the learner opened', async () => {
+    const earlier = grok.shell.addTableView(DG.DataFrame.fromCsv('a\n1'));
+    const other = grok.shell.addView(DG.View.create());
+    let returned: DG.View | null = null;
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        returned = await this.openViewByType('Open a table', DG.VIEW_TYPE.TABLE_VIEW);
+      }
+    }('Test: view');
+    new Track('Test track', [t], '');
+    const run = TutorialRunner.run(t);
+    let opened: DG.TableView | null = null;
+    try {
+      await atStep('Open a table');
+      opened = grok.shell.addTableView(DG.DataFrame.fromCsv('b\n1'));
+      await run;
+      expect(returned!.root === opened.root, true);
+    } finally {
+      t.close();
+      forget(t);
+      opened?.close();
+      other.close();
+      earlier.close();
+    }
+  });
 });

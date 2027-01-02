@@ -1004,6 +1004,8 @@ export abstract class Tutorial extends DG.Widget {
       if (v.type === type)
         view = v;
     }
+    if (grok.shell.v?.type === type)
+      view = grok.shell.v as DG.View;
 
     await this.action(instructions, view! == null ?
       grok.events.onViewAdded.pipe(filter((v) => {
@@ -1012,10 +1014,15 @@ export abstract class Tutorial extends DG.Widget {
           return true;
         }
         return false;
-      })) : grok.shell.v.type === view.type ?
+      })) : grok.shell.v?.type === type ?
         new Promise<void>((resolve, _) => resolve()) :
-        grok.events.onCurrentViewChanged.pipe(filter((_) => grok.shell.v.type === view.type)),
-    hint, description, view! == null ? skip ?? null : () => {grok.shell.v = view;});
+        grok.events.onCurrentViewChanged.pipe(filter((_) => {
+          if (grok.shell.v?.type !== type)
+            return false;
+          view = grok.shell.v as DG.View;
+          return true;
+        })),
+    hint, description, skip ?? (view! == null ? null : () => {grok.shell.v = view;}));
 
     return view!;
   }
