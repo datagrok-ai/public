@@ -10,11 +10,13 @@ export class TutorialRunner {
   root: HTMLDivElement = ui.panel([], 'tutorial');
   track: Track;
 
+  /** Counts the starts: a tutorial that loads slowly gives way to one started after it. */
+  static starts = 0;
+
   /** Runs the tutorial in the bar; its root goes into the steps pane the bar shows on demand. */
-  static async run(t: Tutorial, track: Track): Promise<void> {
+  static async run(t: Tutorial): Promise<void> {
+    TutorialRunner.starts++;
     Tutorial.closeActive();
-    if (t instanceof TutorialSubstitute)
-      t = await TutorialSubstitute.getTutorial(t, track);
     ui.panel([t.root], 'tutorials-root');
     t.clearRoot();
     await t.start();
@@ -75,7 +77,7 @@ export class TutorialRunner {
       progressDetails,
       ui.divV(track.tutorials.map((t) => {
         const el = new TutorialCard(t).root;
-        el.addEventListener('click', () => TutorialRunner.run(t, track));
+        el.addEventListener('click', () => TutorialRunner.run(t));
         return el;
       })),
       // ui.link('Clear storage', () => {
@@ -152,12 +154,21 @@ export class TutorialSubstitute extends Tutorial {
     this.func = func;
   }
 
-  static async getTutorial(substitute: TutorialSubstitute, track?: Track): Promise<Tutorial> {
-    const tutorial = await grok.functions.call(substitute.func.nqName);
-    if (track)
-      tutorial.track = track;
-
-    return tutorial;
+  /** Runs the tutorial it stands for, in the same pane. */
+  async start(): Promise<void> {
+    const pane = this.root.parentElement;
+    const start = ++TutorialRunner.starts;
+    const t: Tutorial | void = await grok.functions.call(this.func.nqName)
+      .catch((e) => grok.shell.error(`Tutorial "${this.name}" could not start: ${e?.message ?? e}`));
+    if (!t || start !== TutorialRunner.starts) {
+      if (pane)
+        grok.shell.dockManager.close(pane);
+      return;
+    }
+    t.track = this.track;
+    pane?.replaceChildren(t.root);
+    t.clearRoot();
+    await t.start();
   }
 
   get steps() {

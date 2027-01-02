@@ -152,10 +152,8 @@ export abstract class Tutorial extends DG.Widget {
   protected abstract _run(): Promise<void>;
 
   updateProgress(track: any) {
-    const tutorials = this.track?.tutorials!;
-    const id = tutorials.indexOf(this);
     const trackRoot = $(Tutorial.views().map((v) => v.root)).find(`.tutorials-track[data-name ='${track?.name}']`);
-    const root = trackRoot.find(`.tutorials-card[data-name='${track.tutorials[id].name}']`);
+    const root = trackRoot.find(`.tutorials-card[data-name='${this.name}']`);
     root.find('.tutorials-card-status').show();
     root.attr('data-status', 'done');
     root.find('.tutorials-card-title').css('color', 'var(--grey-4)');
@@ -179,15 +177,19 @@ export abstract class Tutorial extends DG.Widget {
     grok.shell.windows.showBrowse = true;
   }
 
-  private static active: Tutorial | null = null;
+  /** Shared by the copies of the library that the packages bundle. */
+  private static get active(): Tutorial | null {return (window as any).grokActiveTutorial ?? null;}
+  private static set active(t: Tutorial | null) {(window as any).grokActiveTutorial = t;}
 
   static closeActive(): void {
     const t = Tutorial.active;
-    if (t != null && (t.appPane != null || (t.currentRun != null && !t.closed)))
+    if (t != null && (t.appPane != null || t.root.isConnected || (t.currentRun != null && !t.closed)))
       t.close();
   }
 
   async start(): Promise<void> {
+    if (Tutorial.active !== this)
+      Tutorial.closeActive();
     Tutorial.active = this;
     while (this.currentRun != null) {
       this.closed = true;
@@ -226,57 +228,59 @@ export abstract class Tutorial extends DG.Widget {
       }
     }
 
-    const services = await grok.dapi.admin.getServiceInfos();
-
-    for (const [service, flag] of Object.entries(this.prerequisites)) {
-      if (service in Tutorial.SERVICES && flag === true) {
-        const serviceAvailable = await this.checkService(Tutorial.SERVICES[service], services);
-        if (!serviceAvailable)
-          return;
-      }
-    }
-
-    const id = tutorials.indexOf(this);
-    if (this.closed)
-      return;
-
-    if (this.demoTable) {
-      this._t = await grok.data.getDemoTable(this.demoTable);
-      grok.shell.addTableView(this._t);
-      this._setViewPath();
-    }
-
+    // a tutorial of another package is in the track as its substitute
+    const id = tutorials.findIndex((t) => t.name === this.name);
     try {
+      const required = Object.keys(Tutorial.SERVICES)
+        .filter((s) => this.prerequisites[s as keyof TutorialPrerequisites] === true);
+      if (required.length > 0) {
+        const services = await grok.dapi.admin.getServiceInfos();
+        for (const service of required) {
+          if (this.closed || !await this.checkService(Tutorial.SERVICES[service], services))
+            return;
+        }
+      }
+
+      if (this.demoTable) {
+        const table = await grok.data.getDemoTable(this.demoTable);
+        if (this.closed)
+          return;
+        this._t = table;
+        grok.shell.addTableView(table);
+        this._setViewPath();
+      }
+
       await this._run();
-      await this.cleanup();
+      await this._cleanup();
     } catch (error) {
-      // If the tutorial was closed during execution (its steps throw TutorialClosedError), exit without error
+      // a closed tutorial ends here: its steps throw TutorialClosedError
       if (!this.closed) {
-        this._exitBarMode();
         this.showFailure(error);
         return;
       }
+    }
+
+    if (this.closed) {
+      // the body may have opened its table after the close
+      this._closeTable();
+      return;
     }
 
     this.endSection();
 
     this.title('Congratulations!');
     let desc = 'You have successfully completed this tutorial';
-    if (!this.closed) {
-      const badge = awardBadge(this.name);
-      if (badge)
-        desc += `<br>and earned a badge ${badge.icon}!`;
-    }
+    const badge = awardBadge(this.name);
+    if (badge)
+      desc += `<br>and earned a badge ${badge.icon}!`;
     this.describe(desc);
 
-    this.completed = !this.closed;
-    if (this.completed)
-      this.progress.value = this.steps;
+    this.completed = true;
+    this.progress.value = this.steps;
     this._showProgress();
-    const dataToSave = JSON.stringify({date: new Date().toUTCString(), isCompleted: this.completed});
-    await grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, this.name, dataToSave);
-    if (this.completed)
-      grok.events.fireCustomEvent('tutorial-completed', {tutorial: this.name, track: this.track?.name});
+    const dataToSave = JSON.stringify({date: new Date().toUTCString(), isCompleted: true});
+    grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, this.name, dataToSave);
+    grok.events.fireCustomEvent('tutorial-completed', {tutorial: this.name, track: this.track?.name});
     const statusMap = await this.track?.updateStatus();
     if (this.closed)
       return;
@@ -351,6 +355,8 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   close(): void {
+    if (this.completed)
+      this.updateProgress(this.track);
     this._exitBarMode();
     this.clearRoot();
     this.closed = true;
@@ -401,11 +407,7 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private _closeButton(): HTMLButtonElement {
-    return ui.button(ui.iconFA('times-circle'), () => {
-      if (this.completed)
-        this.updateProgress(this.track);
-      this.close();
-    }, 'Close');
+    return ui.button(ui.iconFA('times-circle'), () => this.close(), 'Close');
   }
 
   private _copyLink(): void {
@@ -440,8 +442,8 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private _exitBarMode(): void {
-    if (this.allStepsShown)
-      grok.shell.dockManager.close(this.appPane!);
+    // without a bar the steps themselves may be docked
+    grok.shell.dockManager.close(this.appPane ?? this.root);
     this._leaveBar();
   }
 
@@ -691,6 +693,7 @@ export abstract class Tutorial extends DG.Widget {
     $(this.headerDiv).empty();
     $(this.progressDiv).empty();
     $(this.root).children().not(this.mainHeader).empty();
+    this.currentSection = undefined;
   }
 
   private showFailure(error: any): void {
@@ -708,6 +711,8 @@ export abstract class Tutorial extends DG.Widget {
       ui.divText('Something went wrong. Restart to try again, or copy the details for support.'),
       ui.divH([restart, copy]),
     ], 'tutorials-failure'));
+    this.showAllSteps(true);
+    this.root.querySelector('.tutorials-failure')?.scrollIntoView({block: 'nearest'});
   }
 
   /** Resolves true when the step's event came, false when its stream failed (the step could not
@@ -734,12 +739,23 @@ export abstract class Tutorial extends DG.Widget {
 
   /** Closes all visual components that were added when working on tutorial, e.g., table views. */
   _closeAll(): void {
-    this.cleanup();
-    // TODO: Take into account dialogs and other views
-    if (this.t?.name) {
-      grok.shell.tableView(this.t.name)?.close();
-      grok.shell.closeTable(this.t);
+    this._cleanup();
+    this._closeTable();
+  }
+
+  /** What is left on the server is no reason to fail the tutorial. */
+  private async _cleanup(): Promise<void> {
+    try {
+      await this.cleanup();
+    } catch (e) {
+      console.error('Tutorial cleanup failed', this.name, e);
     }
+  }
+
+  private _closeTable(): void {
+    // TODO: Take into account dialogs and other views
+    if (this.t)
+      grok.shell.closeTable(this.t);
   }
 
   _onClose: Subject<void> = new Subject();

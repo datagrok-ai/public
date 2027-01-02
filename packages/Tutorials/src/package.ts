@@ -38,7 +38,7 @@ export class PackageFunctions {
     const track = findTrack(trackName);
     const tutorial = track?.tutorials.find((t) => removeSpaces(t.name) === tutorialName);
     if (tutorial)
-      TutorialRunner.run(tutorial, track!);
+      TutorialRunner.run(tutorial);
     return tutorialsView(tracks, track);
   }
 
@@ -117,8 +117,10 @@ export class PackageFunctions {
       const track = tracks.find((t) => t.name === trackName);
       if (track) {
         const t = track.tutorials.find((t) => t.name === tutorial.name);
-        if (!t)
+        if (!t) {
+          tutorial.track = track;
           track.tutorials.push(tutorial);
+        }
         else {
           console.error(`Tutorials: Couldn't add a tutorial to track ${track.name}. ` +
             `Tutorial ${tutorial.name} already exists.`);

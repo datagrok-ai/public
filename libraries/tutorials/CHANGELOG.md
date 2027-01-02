@@ -2,6 +2,16 @@
 
 ## v.next
 
+* core#3504: Tutorial: The card of a finished tutorial is marked done also when another card is clicked
+* core#3504: Tutorial: A tutorial docked without the bar closes its panel
+* core#3504: Tutorial: Starting a tutorial closes the running one, also when they are of different packages
+* core#3504: Tutorial: Close, Start, Cancel and Complete work after a tutorial of another package
+* core#3504: Tutorial: An error in `cleanup()` is logged and no longer fails a finished tutorial
+* core#3504: Tutorial: A table or service list that fails to load is reported; a tutorial closed while loading leaves no table
+* core#3504: Tutorial: A failed step shows its message and Restart in the steps pane, and the bar stays
+* core#3504: Tutorial: Closing a tutorial no longer closes the user's own table that has the same name
+* core#3504: Tutorial: Closing a completed tutorial midway no longer records it as not completed
+* core#3504: Tutorial: The introduction is shown again after Restart
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
 * core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
 

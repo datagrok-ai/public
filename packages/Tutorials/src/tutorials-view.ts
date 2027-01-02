@@ -40,7 +40,7 @@ export function tutorialView(tutorial: Tutorial, track: Track): DG.View {
     ui.divText(track.name, 'tutorials-tutorial-view-track'),
     ui.divText(tutorial.description),
     status,
-    ui.div([ui.bigButton('Start', () => TutorialRunner.run(tutorial, track))]),
+    ui.div([ui.bigButton('Start', () => TutorialRunner.run(tutorial))]),
   ]));
   return view;
 }
