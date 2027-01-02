@@ -110,14 +110,17 @@ export class BaseConditionEditor<T = any> {
     async addSuggestions(prop: DG.Property, input: DG.InputBase) {
         if (this.showSuggestions && !this.suggestionsMenuClicked) {
             if (input.value) {
-            const suggestions: Array<string> = await prop.options[SUGGESTIONS_FUNCTION](input.value);
+            const text = input.value;
+            const suggestions: Array<string> = await prop.options[SUGGESTIONS_FUNCTION](text);
+            if (input.value !== text)
+                return;
             if (suggestions.length === 1 && suggestions[0] === input.value)
                 return;
             const suggestionsMenu = DG.Menu.popup();
             suggestions.forEach((s) => {
                 suggestionsMenu!.item(s, () => {
-                    input.value = s;
                     this.suggestionsMenuClicked = true;
+                    input.value = s;
                 });
             });
             suggestionsMenu.show({ element: input.root, y: input.root.offsetHeight });
