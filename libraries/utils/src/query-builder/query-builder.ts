@@ -561,7 +561,8 @@ export class QueryBuilder {
         const field = condition.field || 'Unknown field';
         const operator = condition.operator || 'Unknown operator';
         const value = condition.value !== undefined && condition.value !== null ? 
-            (Array.isArray(condition.value) ? `[${condition.value.join(', ')}]` : String(condition.value)) : 
+            (Array.isArray(condition.value) ? `[${condition.value.join(', ')}]` :
+                condition.value.molecule !== undefined ? `${condition.value.molecule} (${condition.value.threshold})` : String(condition.value)) :
             'No value';
         
         return `${field} ${operator} ${value}`;
