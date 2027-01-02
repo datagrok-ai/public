@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#3514: Questionnaires: The chi-square p-value of categorical questions is p, not 1 - p, counts every group and works for any split; empty numeric results stay out of the t-test and ANOVA
+* core#3514: AE Risk Assessment: Adverse events with equal rates in both arms get p = 1, not 0
 * core#3457: Patient profile, Visits: A treatment without a dose no longer shows -2147483648 or 2.68e-34 as the dose
 * core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
 * core#2589: Fixed the 'AESTDY_CALCULATED already exists' error when a study is opened again while its validation is still running
