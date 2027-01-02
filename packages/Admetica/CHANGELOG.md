@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: App: An uploaded CSV and its results stay in the File tab until the app is closed
 * core#3504: App: The result of a slow or failed calculation is no longer shown for another molecule; a look at another view during a calculation no longer loses its result
 
 ## 1.4.0 (2026-11-27)

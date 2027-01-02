@@ -41,6 +41,8 @@ export abstract class BaseViewApp {
   /** Number of the current calculation; the result of an older one is not shown. */
   protected run = 0;
   private closed = false;
+  private lastFile?: File;
+  private uploaded?: {table: DG.DataFrame, state: 'new' | 'calculating' | 'calculated' | 'failed'};
 
   constructor(parentCall: DG.FuncCall | null) {
     this.parentCall = parentCall;
@@ -288,7 +290,7 @@ export abstract class BaseViewApp {
       dockManager.dock(this.container, DG.DOCK_TYPE.TOP, null, '', 0.2);
 
       const run = this.run;
-      const df = await openMoleculeDataset(this.filePath);
+      const df = this.uploaded?.table ?? await openMoleculeDataset(this.filePath);
       await grok.data.detectSemanticTypes(df);
       if (run !== this.run)
         return;
@@ -296,7 +298,10 @@ export abstract class BaseViewApp {
       df.name = this.tableName;
       this.tableView!.dataFrame = df;
 
-      await this.processFileData();
+      if (this.uploaded?.state === 'new')
+        await this.calculateUploaded();
+      else if (!this.uploaded || this.uploaded.state === 'calculated')
+        await this.processFileData();
     }
   }
 
@@ -309,21 +314,37 @@ export abstract class BaseViewApp {
       return;
     }
 
+    this.lastFile = file;
     const csvData = await file.text();
     const table = DG.DataFrame.fromCsv(csvData);
     await grok.data.detectSemanticTypes(table);
+    if (this.closed || this.lastFile !== file)
+      return;
+    table.name = this.tableName;
+    this.uploaded = {table, state: 'new'};
+    // read after a switch to the Sketch tab: the File tab shows and calculates it when it is opened
+    if (this.mode !== 'file')
+      return;
+    this.startRun();
     this.tableView!.dataFrame = table;
-    this.tableView!.dataFrame.name = this.tableName;
+    await this.calculateUploaded();
+  }
 
+  /** Calculates the uploaded table, which the view shows now. */
+  private async calculateUploaded(): Promise<void> {
+    const uploaded = this.uploaded!;
+    uploaded.state = 'calculating';
     const splashScreen = this.buildSplash(this.tableView!.grid.root, 'Calculating...');
     try {
       if (this.setFunction)
         await this.setFunction();
       else
         console.warn('No form generator provided.');
-      await this.processFileData();
+      uploaded.state = 'calculated';
+      if (this.mode === 'file' && this.uploaded === uploaded)
+        await this.processFileData();
     } catch (e) {
-
+      uploaded.state = 'failed';
     } finally {
       splashScreen.close();
     }

@@ -126,10 +126,11 @@ export class AdmeticaViewApp extends BaseViewApp {
   }
 
   protected async setFunction() {
+    const table = this.tableView!.dataFrame;
     const models = await getQueryParams();
     await performChemicalPropertyPredictions(
-      this.tableView!.dataFrame.columns.bySemType(DG.SEMTYPE.MOLECULE)!,
-      this.tableView!.dataFrame,
+      table.columns.bySemType(DG.SEMTYPE.MOLECULE)!,
+      table,
       models,
       undefined,
       false,
