@@ -308,7 +308,7 @@ export abstract class BaseViewApp {
   private async processFile(file: File) {
     if (!file) return;
 
-    const extension = file.name.split('.').pop()!;
+    const extension = file.name.split('.').pop()!.toLowerCase();
     if (!['csv'].includes(extension)) {
       grok.shell.info(`The file extension ${extension} is not supported!`);
       return;
