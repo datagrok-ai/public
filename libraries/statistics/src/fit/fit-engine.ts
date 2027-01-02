@@ -928,7 +928,7 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
   const n = fitFunction.parameterNames.length;
   const lower = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.min ?? -Infinity);
   const upper = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.max ?? Infinity);
-  paramValues = Float32Array.from(paramValues, (p, i) => Math.min(Math.max(p, lower[i]), upper[i]));
+  paramValues = Float32Array.from(paramValues, (p, i) => i < n ? Math.min(Math.max(p, lower[i]), upper[i]) : p);
   const bottomParamBounds = new Float32Array(n);
   const topParamBounds = new Float32Array(n);
   const setSearchRange = (scale: number, ofZero: number) => {
@@ -1114,16 +1114,17 @@ export function getCurveConfidenceIntervals(data: {x: number[], y: number[]}, pa
   curveFunction: (params: Float32Array, x: number) => number, confidenceLevel: number = 0.05, errorModel: FitErrorModelType):
   FitConfidenceIntervals {
   const error = getSigma(curveFunction, data, errorModel, paramValues);
+  const scale = errorScale(data.y);
   const quantile = jStat.normal.inv(1 - confidenceLevel/2, 0, 1);
 
   const top = (x: number) => {
     const value = curveFunction(paramValues, x);
-    return value + quantile * (error.sigmaA + Math.abs(value) * error.sigmaB);
+    return value + quantile * (error.sigmaA + scale(value) * error.sigmaB);
   };
 
   const bottom = (x: number) => {
     const value = curveFunction(paramValues, x);
-    return value - quantile * (error.sigmaA + Math.abs(value) * error.sigmaB);
+    return value - quantile * (error.sigmaA + scale(value) * error.sigmaB);
   };
 
   return {confidenceTop: top, confidenceBottom: bottom};
