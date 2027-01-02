@@ -1,6 +1,6 @@
 /** "Rerun this node only": a single node re-executes from values captured by a
  *  prior run (upstream inputs resolve to `_ffLive(...)` registry reads). */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs} from '../rete/node-factory';
 import {emitScript} from '../compiler/script-emitter';
 import {ExecutionController} from '../execution/execution-controller';

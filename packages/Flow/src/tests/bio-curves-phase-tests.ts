@@ -1,7 +1,7 @@
 /** Node contracts the Bio and Curves catalog entries must honour on a canvas. */
 
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs, createNode} from '../rete/node-factory';
 import {findNodeTypesProducingOutput} from '../rete/node-factory';

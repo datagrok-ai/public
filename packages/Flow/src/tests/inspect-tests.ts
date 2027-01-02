@@ -1,6 +1,6 @@
 /** Tests for the "inspect anywhere" keystone (slice-compile) and the pre-run
  *  "Needs input" hint helper. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, createNode} from '../rete/node-factory';
 import {FlowNode, missingRequiredInputs} from '../rete/scheme';

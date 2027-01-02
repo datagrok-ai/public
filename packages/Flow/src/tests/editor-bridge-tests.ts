@@ -1,6 +1,6 @@
 /** Per-node editor bridge (`FlowNode.editorBridge`): each editor stamps its own,
  *  so any number of editors coexist on one page. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes} from '../rete/node-factory';
 import {serializeFlow, deserializeFlow} from '../serialization/flow-serializer';

@@ -1,6 +1,6 @@
 /** The Files tree stamps stable `data-testid`s on connection/folder/file rows.
  *  Needs a live stand (lists connections + files). */
-import {category, test, expect} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import {getFilesBrowser} from '../utils/files-browser-tree';
 import {FuncFlowView} from '../funcflow-view';

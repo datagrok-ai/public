@@ -12,6 +12,7 @@
 * core#3480: `grok s functions run`: A comma inside quotes stays in the argument, and an object that does not parse is an error instead of a call without arguments
 * core#3480: `grok s pull`, `grok s push`, `grok s files`, `grok s tables upload`: A session rejected in the middle of a run is renewed for file and table data too
 * core#3480: `grok s <entity> list --offset`: Fixed an offset that is not a multiple of `--limit` being rounded down to a page
+* core#3509: `grok add tests`, `grok init --test`, `grok create --test`: The example tests are written for `@datagrok-libraries/test`, the library that runs them; they registered in `@datagrok-libraries/utils` and never ran
 
 ## 6.7.13 (2026-12-09)
 

@@ -2,7 +2,7 @@
  *  The card click reads `files/` (AppData); the graph itself is ALSO verified
  *  through the deployed script entity (DB-backed), so a stand whose AppData
  *  file serving is down still proves the flow deploys and fully deserializes. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';

@@ -33,6 +33,7 @@ export const defaulCheckersSeq: CheckerItem[] = [
   {name: 'Array', predicate: arrayPredicate, checker: arrayChecker},
   {name: 'DataFrame', predicate: dataframePredicate, checker: dataframeChecker},
   {name: 'DayJs', predicate: dayjsPredicate, checker: dayjsChecker},
+  {name: 'Date', predicate: datePredicate, checker: dateChecker},
   {name: 'Object', predicate: objectPredicate, checker: objectChecker},
 ];
 
@@ -157,8 +158,12 @@ function setChecker(actual: Set<any>, expected: Set<any>,
 }
 
 
+function isArrayOrTyped(x: any): boolean {
+  return x instanceof Array || (ArrayBuffer.isView(x) && !(x instanceof DataView));
+}
+
 function arrayPredicate(actual: any, expected: any) {
-  return (actual instanceof Array && expected instanceof Array);
+  return (isArrayOrTyped(actual) && isArrayOrTyped(expected));
 }
 
 function arrayChecker(actual: any[], expected: any[],
@@ -204,8 +209,8 @@ function dataframeChecker(actual: DG.DataFrame, expected: DG.DataFrame,
       continue;
     }
     for (let i = 0; i < expected.rowCount; i++) {
-      const actualValue = actualColumn.get(i);
-      const expectedValue = column.get(i);
+      const actualValue = actualColumn.isNone(i) ? null : actualColumn.get(i);
+      const expectedValue = column.isNone(i) ? null : column.get(i);
       checkDeep([column.name, String(i)], actualValue, expectedValue);
     }
   }
@@ -234,8 +239,22 @@ function dayjsChecker(actual: dayjs.Dayjs, expected: dayjs.Dayjs) {
 }
 
 
+function typeTag(x: any): string {
+  return Object.prototype.toString.call(x);
+}
+
+function datePredicate(actual: any, expected: any) {
+  return (actual instanceof Date && expected instanceof Date);
+}
+
+function dateChecker(actual: Date, expected: Date) {
+  return eqChecker(JSON.stringify(actual), JSON.stringify(expected));
+}
+
+
 function objectPredicate(actual: any, expected: any) {
-  return (typeof actual === 'object' && typeof expected === 'object');
+  return (actual != null && expected != null && typeof actual === 'object' && typeof expected === 'object' &&
+    typeTag(actual) === typeTag(expected));
 }
 
 function objectChecker(actual: Record<any, any>, expected: Record<any, any>,

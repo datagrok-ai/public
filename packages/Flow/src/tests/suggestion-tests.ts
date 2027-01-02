@@ -1,6 +1,6 @@
 /** Suggestion engine + toolbox pane: context-driven ranking, suppression of
  *  already-wired steps, the ≤10 cap, and the end-to-end pane flow. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs, FuncInfo} from '../rete/node-factory';

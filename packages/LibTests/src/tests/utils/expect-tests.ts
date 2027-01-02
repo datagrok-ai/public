@@ -303,6 +303,15 @@ category('Utils: expectDeepEqual', async () => {
     );
   });
 
+  test('object is not null, an array or a map', async () => {
+    for (const [actual, got] of [[null, 'null'], [[1], '1'], [new Map(), '[object Map]']]) {
+      throwTester(
+        () => {
+          expectDeepEqual({a: actual}, {a: {}});
+        }, `['a']: Type mismatch or no checker defined: expected [object Object], got ${got}`);
+    }
+  });
+
   test('object forbid additonal props', async () => {
     const o1 = {a: 2, b: 1, c: null};
     const o2 = {a: 2};
@@ -354,6 +363,15 @@ category('Utils: expectDeepEqual', async () => {
       () => {
         expectDeepEqual(df1, df2, {floatTolerance: 0.1});
       });
+  });
+
+  test('dataframe empty number is not zero', async () => {
+    const df1 = DG.DataFrame.fromColumns([DG.Column.fromList('double', 'c1', [1.5, null])]);
+    const df2 = DG.DataFrame.fromColumns([DG.Column.fromList('double', 'c1', [1.5, 0])]);
+    throwTester(
+      () => {
+        expectDeepEqual(df1, df2);
+      }, `['c1'].['1']: Type mismatch or no checker defined: expected 0, got null`);
   });
 
   test('dataframe allow additional columns', async () => {

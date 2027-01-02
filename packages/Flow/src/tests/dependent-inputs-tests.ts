@@ -7,7 +7,7 @@
 
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions, ensureFuncNodeType, createNode} from '../rete/node-factory';
 import {FlowEditor} from '../rete/flow-editor';

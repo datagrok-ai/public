@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2963: Fixed a flow with an unconnected output failing to run with "is not defined" and its dashboard not opening
+* core#3509: Tests: Moved to the test runner of `@datagrok-libraries/test`: `grok test --category Flow` runs the `Flow: ...` categories, it ran nothing, and a result the server did not take no longer loses the run
 
 ## 1.0.5 (2026-12-15)
 

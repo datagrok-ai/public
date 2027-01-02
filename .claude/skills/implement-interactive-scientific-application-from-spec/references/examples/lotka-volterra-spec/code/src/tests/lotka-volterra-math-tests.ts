@@ -1,6 +1,6 @@
 // Lotka-Volterra — Math tests
 
-import {category, test, expect, expectFloat} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, expectFloat} from '@datagrok-libraries/test/src/test';
 import {mrt, ODEs} from 'diff-grok';
 
 import {createLotkaVolterraODE, LotkaVolterraParams} from '../lotka-volterra/model';

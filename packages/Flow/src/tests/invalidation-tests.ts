@@ -1,6 +1,6 @@
 /** Precise run-result invalidation: a graph edit marks only the affected downstream
  *  cone stale, and the autorun scheduler turns the dirty set into a debounced slice re-run. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';

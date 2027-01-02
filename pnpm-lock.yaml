@@ -2011,9 +2011,9 @@ importers:
 
   packages/Flow:
     dependencies:
-      '@datagrok-libraries/utils':
+      '@datagrok-libraries/test':
         specifier: workspace:^
-        version: link:../../libraries/utils
+        version: link:../../libraries/test
       cash-dom:
         specifier: 'catalog:'
         version: 8.1.5

@@ -485,9 +485,7 @@ export function add(args: { _: string[], domain?: string | boolean }) {
     }
 
     const packageObj = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-    Object.assign(packageObj.dependencies, {
-      '@datagrok-libraries/utils': 'latest',
-    });    
+    packageObj.dependencies['@datagrok-libraries/test'] ??= 'latest';
     Object.assign(packageObj.scripts, {
       'test': 'grok test',
     });

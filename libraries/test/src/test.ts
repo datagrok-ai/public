@@ -103,7 +103,6 @@ export class Test {
     this.category = category;
     this.name = name;
     options ??= {};
-    options.timeout ??= STANDART_TIMEOUT;
     this.options = options;
     this.test = async (): Promise<any> => {
       return new Promise(async (resolve, reject) => {
@@ -232,6 +231,8 @@ export function expect(actual: any, expected: any = true, error?: string): void 
 }
 
 export function expectFloat(actual: number, expected: number, tolerance = 0.001, error?: string): void {
+  if (actual === null || expected === null)
+    return expect(actual, expected, error);
   if ((actual === Number.POSITIVE_INFINITY && expected === Number.POSITIVE_INFINITY) ||
     (actual === Number.NEGATIVE_INFINITY && expected === Number.NEGATIVE_INFINITY) ||
     (actual === Number.NaN && expected === Number.NaN) || (isNaN(actual) && isNaN(expected)))
@@ -263,12 +264,12 @@ export function expectTable(actual: _DG.DataFrame, expected: _DG.DataFrame, erro
     if (actualColumn.type != column.type && !narrowed)
       throw new Error(`Column ${column.name} type expected ${column.type} got ${actualColumn.type}`);
     for (let i = 0; i < expectedRowCount; i++) {
-      const value = column.get(i);
-      const actualValue = actualColumn.get(i);
+      const value = column.isNone(i) ? null : column.get(i);
+      const actualValue = actualColumn.isNone(i) ? null : actualColumn.get(i);
       if (column.type == DG.TYPE.FLOAT)
         expectFloat(actualValue, value, 0.0001, error);
       else if (column.type == DG.TYPE.DATE_TIME)
-        expect(actualValue.isSame(value), true, error);
+        expect(actualValue?.toISOString() ?? null, value?.toISOString() ?? null, error);
       else if (narrowed)
         // bigint reads back as a string, int as a number — compare the value, not the encoding.
         expect(String(actualValue), String(value), error);
@@ -576,7 +577,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         let testRun = await execTest(
             test,
             options?.test,
-            logs, DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? STANDART_TIMEOUT,
+            logs, DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? category.timeout,
             package_.name,
             options.verbose,
             reports
@@ -620,7 +621,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             test,
             options?.test,
             logs,
-            DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout,
+            DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? category.timeout,
             package_.name,
             options.verbose,
             reports
@@ -710,15 +711,17 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
           if (value.beforeStatus) {
               // the first line of the reason: the stack trace stays in the category's `before` row
               const reason = value.beforeStatus.split('\n')[0].trim();
-              res = Array.from(t.map((testElem) => {
+              const toRun = t.filter((e) => !options.test || options.test.toLowerCase() === e.name.toLowerCase());
+              res = Array.from(toRun.map((testElem) => {
+                  const skipReason = testElem.options?.skipReason;
                   return {
                       date: new Date().toISOString(),
                       category: key,
                       name: testElem.name,
-                      success: false,
-                      result: reason ? `before() failed: ${reason}` : 'before() failed',
+                      success: !!skipReason,
+                      result: skipReason || (reason ? `before() failed: ${reason}` : 'before() failed'),
                       ms: 0,
-                      skipped: false,
+                      skipped: !!skipReason,
                       logs: '',
                       owner: packageOwner,
                       package: package_.name,

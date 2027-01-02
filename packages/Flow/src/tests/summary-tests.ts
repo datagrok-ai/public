@@ -1,5 +1,5 @@
 /** Tests for the heuristic node/flow summaries (U12) — pure, no platform. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {summarizeNode, summarizeFlow, humanize} from '../summary/summary-generator';
 import {FlowNode, FlowConnection} from '../rete/scheme';

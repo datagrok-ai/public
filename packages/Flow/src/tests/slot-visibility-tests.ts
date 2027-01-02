@@ -1,5 +1,5 @@
 /** Default-hidden primitive input rows and the per-node "Shown inputs" overrides — visibility only, the data layer is never touched. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs} from '../rete/node-factory';
 import {hiddenSocketRow} from '../rete/scheme';

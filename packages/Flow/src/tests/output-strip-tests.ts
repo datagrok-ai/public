@@ -1,5 +1,5 @@
 /** Outputs strip: output nodes as screen-space chips in a thin column outside the canvas viewport. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions} from '../rete/node-factory';
 import {emitHeaderLines} from '../compiler/script-emitter';

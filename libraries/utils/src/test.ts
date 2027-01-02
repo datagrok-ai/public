@@ -220,6 +220,8 @@ export function expect(actual: any, expected: any = true, error?: string): void 
 }
 
 export function expectFloat(actual: number, expected: number, tolerance = 0.001, error?: string): void {
+  if (actual === null || expected === null)
+    return expect(actual, expected, error);
   if ((actual === Number.POSITIVE_INFINITY && expected === Number.POSITIVE_INFINITY) ||
     (actual === Number.NEGATIVE_INFINITY && expected === Number.NEGATIVE_INFINITY) ||
     (actual === Number.NaN && expected === Number.NaN) || (isNaN(actual) && isNaN(expected)))
@@ -242,12 +244,12 @@ export function expectTable(actual: _DG.DataFrame, expected: _DG.DataFrame, erro
     if (actualColumn.type != column.type)
       throw new Error(`Column ${column.name} type expected ${column.type} got ${actualColumn.type}`);
     for (let i = 0; i < expectedRowCount; i++) {
-      const value = column.get(i);
-      const actualValue = actualColumn.get(i);
+      const value = column.isNone(i) ? null : column.get(i);
+      const actualValue = actualColumn.isNone(i) ? null : actualColumn.get(i);
       if (column.type == DG.TYPE.FLOAT)
         expectFloat(actualValue, value, 0.0001, error);
       else if (column.type == DG.TYPE.DATE_TIME)
-        expect(actualValue.isSame(value), true, error);
+        expect(actualValue?.toISOString() ?? null, value?.toISOString() ?? null, error);
       else
         expect(actualValue, value, error);
     }

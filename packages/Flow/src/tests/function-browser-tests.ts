@@ -1,6 +1,6 @@
 /** Function catalog: allowlist-based inclusion and the "what it does" classification. */
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {
   registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs, isWorkflowFunc, shouldIncludeFunc,
