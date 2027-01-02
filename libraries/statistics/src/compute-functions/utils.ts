@@ -149,5 +149,5 @@ export async function joinQueryResults(df: DG.DataFrame, molColName: string, qRe
 
   const toJoin = resultColNames.filter((name) => !toOverwrite.includes(name));
   if (toJoin.length)
-    df.join(qRes, [molColName], [resOriginalCol.name], undefined, toJoin, undefined, true);
+    df.join(qRes, [molColName], [resOriginalCol.name], undefined, toJoin, DG.JOIN_TYPE.LEFT, true);
 }
