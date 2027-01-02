@@ -5,15 +5,15 @@ import * as ui from 'datagrok-api/ui';
 import {merge} from 'rxjs';
 
 import {IFitChartData, IFitPoint, LogOptions} from '@datagrok-libraries/statistics/src/fit/fit-curve';
-import {getChartBounds} from '@datagrok-libraries/statistics/src/fit/fit-data';
 import {getStatistic} from '@datagrok-libraries/statistics/src/fit/fit-engine';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
 import {Viewport} from '@datagrok-libraries/utils/src/transform';
 
 import {isNativeFormat} from './curve-converter';
-import {getOrCreateParsedChartData} from './fit-chart-data';
+import {applyUsableLogAxes, drawnViewportKey, drawnViewports, getOrCreateParsedChartData, substituteZeroes,
+  toDrawnChartData} from './fit-chart-data';
 import {calculateSeriesFit, getChartDataAggrStats} from './fit-statistics';
-import {inflateScreenBounds, isTitleShown, layoutChart, shownAxesNames} from './fit-layout';
+import {inflateScreenBounds} from './fit-layout';
 import {isLegendVisible, legendTooltip, legendTooltipElement} from './fit-legend';
 
 /** What a user does to a curve in the grid: toggling an outlier, hovering a point, opening the editor. */
@@ -35,6 +35,7 @@ export function setOutlier(gridCell: DG.GridCell, p: IFitPoint, seriesIdx: numbe
   const columns = gridCell.grid.dataFrame.columns.byTags({'.sourceColumn': gridCell.cell.column.name});
   if (columns) {
     _data ??= getOrCreateParsedChartData(gridCell.cell);
+    applyUsableLogAxes(_data);
     for (const column of columns) {
       const chartLogOptions: LogOptions = {logX: _data.chartOptions?.logX, logY: _data.chartOptions?.logY};
       const statName = column.tags['.statistics'];
@@ -80,10 +81,27 @@ export function hitTest(at: {x: number, y: number}, point: IFitPoint, viewport: 
   return pointRect.containsPoint(new DG.Point(at.x, at.y));
 }
 
-function pointViewport(screenBounds: DG.Rect, data: IFitChartData): Viewport {
-  const axesNames = shownAxesNames(screenBounds, data);
-  const dataBox = layoutChart(screenBounds, axesNames.x, axesNames.y, isTitleShown(screenBounds, data))[0];
-  return new Viewport(getChartBounds(data), dataBox, data.chartOptions?.logX ?? false, data.chartOptions?.logY ?? false);
+/** The renderer's layout, as a shape: importing the renderer would make it and this module import each other. */
+export type ChartLayOut = {layOutChart(screenBounds: DG.Rect, data: IFitChartData, gridCell?: DG.GridCell,
+  fitIdentities?: (string | undefined)[], canvas?: HTMLCanvasElement): {viewport: Viewport}};
+
+/** Where the chart is drawn: the viewport of its last drawing (laid out again only if there is none at these
+ * bounds), and the points as the renderer places them, zero doses substituted. */
+function drawnChart(layOut: ChartLayOut, screenBounds: DG.Rect, data: IFitChartData, gridCell?: DG.GridCell,
+  drawn?: Viewport, fitIdentities?: (string | undefined)[]): {viewport: Viewport, shown: IFitChartData} {
+  const last = gridCell?.cell?.column ? drawnViewports.get(drawnViewportKey(gridCell.cell)) : undefined;
+  // the layout sorts the points, so it works on a copy
+  const viewport = drawn ?? (last && last.screen.x === screenBounds.x && last.screen.y === screenBounds.y &&
+    last.screen.width === screenBounds.width && last.screen.height === screenBounds.height ? last.viewport :
+    layOut.layOutChart(screenBounds, toDrawnChartData(JSON.parse(JSON.stringify(data))), gridCell, fitIdentities,
+      gridCell?.grid?.canvas).viewport);
+  const zeroes = data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
+    data.series?.some((series) => series.points.some((p) => p.x === 0));
+  if (!zeroes)
+    return {viewport, shown: data};
+  const shown: IFitChartData = JSON.parse(JSON.stringify(data));
+  substituteZeroes(shown);
+  return {viewport, shown};
 }
 
 /** What the Context Panel shows for a curve cell: the cell itself, or why its curves cannot be shown. */
@@ -95,7 +113,7 @@ export function contextValue(gridCell: DG.GridCell, data: IFitChartData = getOrC
   return gridCell;
 }
 
-export function handleClick(gridCell: DG.GridCell, e: MouseEvent): void {
+export function handleClick(gridCell: DG.GridCell, e: MouseEvent, layOut: ChartLayOut): void {
   if (!gridCell.cell.value || !gridCell.cell.column)
     return;
 
@@ -108,7 +126,7 @@ export function handleClick(gridCell: DG.GridCell, e: MouseEvent): void {
     return;
 
   const screenBounds = inflateScreenBounds(gridCell.bounds);
-  const viewport = pointViewport(screenBounds, data);
+  const {viewport, shown} = drawnChart(layOut, screenBounds, data, gridCell);
 
   for (let i = 0; i < data.series?.length!; i++) {
     if (data.series![i].connectDots || !data.series![i].clickToToggle || data.series![i].showPoints !== 'points' ||
@@ -118,7 +136,7 @@ export function handleClick(gridCell: DG.GridCell, e: MouseEvent): void {
       const p = data.series![i].points[j];
       if (p.outlier && !data.series![i].showOutliers)
         continue;
-      if (hitTest({x: e.offsetX, y: e.offsetY}, p, viewport)) {
+      if (hitTest({x: e.offsetX, y: e.offsetY}, shown.series![i].points[j], viewport)) {
         setOutlier(gridCell, p, i, j, data);
         return;
       }
@@ -131,8 +149,9 @@ export function handleClick(gridCell: DG.GridCell, e: MouseEvent): void {
 /** The tooltips a chart answers with, wherever it is drawn: a legend row it had to shorten, the rest
  * of a legend that did not fit, or the point under the pointer. */
 export function chartTooltip(data: IFitChartData, screenBounds: DG.Rect, e: MouseEvent,
-  offset: {x: number, y: number}): boolean {
-  const viewport = pointViewport(screenBounds, data);
+  offset: {x: number, y: number}, layOut: ChartLayOut, gridCell?: DG.GridCell, drawn?: Viewport,
+  fitIdentities?: (string | undefined)[]): boolean {
+  const {viewport, shown} = drawnChart(layOut, screenBounds, data, gridCell, drawn, fitIdentities);
 
   const legendRows = isLegendVisible(data, screenBounds) ?
     legendTooltip(data, viewport.screen, offset.x, offset.y) : null;
@@ -148,7 +167,7 @@ export function chartTooltip(data: IFitChartData, screenBounds: DG.Rect, e: Mous
       const p = data.series![i].points[j];
       if (p.outlier && !data.series![i].showOutliers)
         continue;
-      if (hitTest(offset, p, viewport)) {
+      if (hitTest(offset, shown.series![i].points[j], viewport)) {
         ui.tooltip.show(ui.divV([ui.divText(`${data.chartOptions?.xAxisName ?? 'x'}: ${DG.format(p.x, !data.chartOptions?.logX ? '#0.000' : 'scientific')}`),
           ui.divText(`${data.chartOptions?.yAxisName ?? 'y'}: ${DG.format(p.y, !data.chartOptions?.logY ? '#0.000' : 'scientific')}`)]), e.x + 16, e.y + 16);
         if (!data.series![i].connectDots && data.series![i].clickToToggle && screenBounds.width >= FitConstants.MIN_AXES_CELL_PX_WIDTH &&
@@ -163,7 +182,7 @@ export function chartTooltip(data: IFitChartData, screenBounds: DG.Rect, e: Mous
 
 /** `renderer` is the base type on purpose - taking the concrete one back would make this module and
  * the renderer import each other. */
-export function handleMouseMove(gridCell: DG.GridCell, e: MouseEvent, renderer: DG.GridCellRenderer): void {
+export function handleMouseMove(gridCell: DG.GridCell, e: MouseEvent, renderer: DG.GridCellRenderer & ChartLayOut): void {
   if (!gridCell?.cell?.value)
     return;
 
@@ -179,7 +198,7 @@ export function handleMouseMove(gridCell: DG.GridCell, e: MouseEvent, renderer: 
 
   if (screenBounds.width >= FitConstants.MIN_POINTS_AND_STATS_VISIBILITY_PX_WIDTH &&
     screenBounds.height >= FitConstants.MIN_POINTS_AND_STATS_VISIBILITY_PX_HEIGHT) {
-    if (chartTooltip(data, screenBounds, e, {x: e.offsetX, y: e.offsetY}))
+    if (chartTooltip(data, screenBounds, e, {x: e.offsetX, y: e.offsetY}, renderer, gridCell))
       return;
     ui.tooltip.hide();
   }

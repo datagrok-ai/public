@@ -242,6 +242,17 @@ category('calculated columns', () => {
     expectFloat(Math.log10(value!), -6.5, 0.3);
   });
 
+  test('a statistic of log10 concentrations does not wait for the cell to be drawn', async () => {
+    // the renderer turns the log x axis off for x below 0; the statistic has to do the same without it
+    const points = CONCENTRATIONS.map((x) => ({x: Math.log10(x), y: 5 + 95 / (1 + Math.pow(10, Math.log10(x) + 6.5))}));
+    const col = DG.Column.fromStrings('curve', [JSON.stringify({chartOptions: {logX: true},
+      series: [{fitFunction: 'sigmoid', points: points}]})]);
+    col.semType = FitConstants.FIT_SEM_TYPE;
+    const df = DG.DataFrame.fromColumns([col]);
+    df.name = 'log10 concentrations';
+    expectFloat(curveStatisticAt(col, 0, 'ic50', 0, df)!, -6.5, 0.05);
+  });
+
   test('a legacy statistic reads the same per series and aggregated', async () => {
     // `top` on a linear fit resolves through the positional fallback, per series and aggregated alike
     const data = JSON.parse(multiSeriesCurveJson([-6.5])) as IFitChartData;

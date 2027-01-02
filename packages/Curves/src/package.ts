@@ -9,7 +9,7 @@ import * as ui from 'datagrok-api/ui';
 
 import {FitGridCellHandler} from './fit/fit-grid-cell-handler';
 import {calculateSeriesFit, getChartDataAggrStats, curveStatisticAt, curveAggrStatisticAt} from './fit/fit-statistics';
-import {getOrCreateParsedChartData, substituteZeroes} from './fit/fit-chart-data';
+import {applyUsableLogAxes, getOrCreateParsedChartData} from './fit/fit-chart-data';
 import {assayCurvesDemo, curveDemo} from './fit/fit-demo';
 import {convertXmlCurveToJson} from './fit/converters/xml-converter';
 import {convertCompactDrToJson} from './fit/converters/compact-dr-converter';
@@ -204,9 +204,7 @@ export class PackageFunctions {
         const chartData = getOrCreateParsedChartData(cell, true);
         if (chartData.series![seriesNumber] === undefined || chartData.series![seriesNumber].points.every((p) => p.outlier))
           return null;
-        if (chartData.chartOptions?.allowXZeroes && chartData.chartOptions?.logX &&
-          chartData.series?.some((series) => series.points.some((p) => p.x === 0)))
-          substituteZeroes(chartData);
+        applyUsableLogAxes(chartData);
         const chartLogOptions: LogOptions = {logX: chartData.chartOptions?.logX, logY: chartData.chartOptions?.logY};
         // resolve by name so both current statistic names and legacy ones from saved projects work
         const fitResult = calculateSeriesFit(chartData.series![seriesNumber], seriesNumber, chartLogOptions, cell, true);
@@ -242,9 +240,7 @@ export class PackageFunctions {
         const chartData = getOrCreateParsedChartData(cell);
         if (chartData.series?.every((series) => series.points.every((p) => p.outlier)))
           return null;
-        if (chartData.chartOptions?.allowXZeroes && chartData.chartOptions?.logX &&
-          chartData.series?.some((series) => series.points.some((p) => p.x === 0)))
-          substituteZeroes(chartData);
+        applyUsableLogAxes(chartData);
         const fitResult = getChartDataAggrStats(chartData, aggrType, cell);
         return fitResult[propName as keyof FitStatistics];
       });

@@ -2,6 +2,10 @@
 
 ## v.next
 
+* core#3516: Data to Curves: Skips rows with an empty concentration or readout; they became points at 2.7e-34 or -2147483648. A curve whose rows are all empty gives no row
+* core#3516: Statistics: Statistic columns, the Fit panel and the curve functions turn off log axes the data cannot take, as the plot does; a statistic no longer depends on whether its cell was drawn
+* core#3516: Outliers: A click or a tooltip finds a point where it is drawn, with a zero dose on a log x axis or a curve past the points
+* core#3516: Fixed merged series losing their outlier marker and the multi curve viewer losing a maximum of 0 or below
 * core#2343: Curves: Fixed point tooltips and error bars for fit cells that store point coordinates as quoted numbers
 * Rendering: A curve value without `chartOptions` draws outside a grid with `Curves:_FitChartCellRenderer` (statistics `getChartBounds`); it threw. The README says how to draw a curve outside a grid. Tests: `rendering: outside a grid`
 

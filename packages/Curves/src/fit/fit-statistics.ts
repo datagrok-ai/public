@@ -8,7 +8,7 @@ import {statisticsProperties, IFitChartData, IFitSeries, FitStatistics, LEGACY_F
 import {Fit, FitFunction, getStatistic, getStatisticProperty}
   from '@datagrok-libraries/statistics/src/fit/fit-engine';
 import {getOrCreateCachedFitCurve, getOrCreateCachedCurvesDataPoints, getOrCreateParsedChartData,
-  substituteZeroes, mergeSourceChartOptions, sanitizeCellValue} from './fit-chart-data';
+  applyUsableLogAxes, mergeSourceChartOptions, sanitizeCellValue} from './fit-chart-data';
 import {parseCellValue} from './curve-converter';
 
 const AGGREGATION_TYPES: {[key: string]: string} = {
@@ -123,9 +123,7 @@ function chartDataAt(curveColumn: DG.Column, rowIdx: number, table?: DG.DataFram
   // the detached column keeps its tags and the dataframe is an argument, so the cascade still applies
   const data = cell ? getOrCreateParsedChartData(cell, true) :
     mergeSourceChartOptions(parseCellValue(sanitizeCellValue(value), curveColumn), curveColumn, table);
-  if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
-    data.series?.some((series) => series.points.some((p) => p.x === 0)))
-    substituteZeroes(data);
+  applyUsableLogAxes(data);
   return {data, cell};
 }
 

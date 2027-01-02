@@ -9,10 +9,11 @@ import {
   fitChartDataProperties,
   LogOptions,
 } from '@datagrok-libraries/statistics/src/fit/fit-curve';
-import {createDefaultChartData} from '@datagrok-libraries/statistics/src/fit/fit-data';
+import {createDefaultChartData, getChartBounds} from '@datagrok-libraries/statistics/src/fit/fit-data';
 import {Fit, FitFunction, fitSeries, fitSeriesProperties} from '@datagrok-libraries/statistics/src/fit/fit-engine';
 import {getDataPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
+import {Viewport} from '@datagrok-libraries/utils/src/transform';
 import {parseCellValue} from './curve-converter';
 
 /** Chart data assembly and the fit caches. A leaf, so the renderer and the statistics do not import
@@ -21,6 +22,8 @@ import {parseCellValue} from './curve-converter';
 export const fittedCurves: DG.LruCache<string, FitCurve> = new DG.LruCache<string, FitCurve>(1000);
 export const parsedCurves: DG.LruCache<string, IFitChartData> = new DG.LruCache<string, IFitChartData>(1000);
 export const curvesDataPoints: DG.LruCache<string, {x: number[], y: number[]}> = new DG.LruCache<string, {x: number[], y: number[]}>(2000);
+/** The viewport each grid cell was last drawn in, at which screen bounds: clicks and tooltips hit-test against it. */
+export const drawnViewports = new DG.LruCache<string, {screen: DG.Rect, viewport: Viewport}>(1000);
 
 /** Copies the {@link properties} that {@link target} does not define yet from {@link source}. */
 export function mergeProperties(properties: DG.Property[], source: any, target: any): void {
@@ -73,8 +76,8 @@ export function mergeChartOptions(chartOptions: IFitChartOptions[], series: IFit
 
   let minX = Number.MAX_VALUE;
   let minY = Number.MAX_VALUE;
-  let maxX = Number.MIN_VALUE;
-  let maxY = Number.MIN_VALUE;
+  let maxX = -Number.MAX_VALUE;
+  let maxY = -Number.MAX_VALUE;
   let xAxisName: string | undefined;
   let yAxisName: string | undefined;
   let title: string | undefined;
@@ -110,16 +113,16 @@ export function mergeChartOptions(chartOptions: IFitChartOptions[], series: IFit
   for (const s of series)
     for (const p of s.points) {
       if (p.x < minX) minX = Number.MAX_VALUE;
-      if (p.x > maxX) maxX = Number.MIN_VALUE;
+      if (p.x > maxX) maxX = -Number.MAX_VALUE;
       if (p.y < minY) minY = Number.MAX_VALUE;
-      if (p.y > maxY) maxY = Number.MIN_VALUE;
+      if (p.y > maxY) maxY = -Number.MAX_VALUE;
     }
 
   return {
     minX: minX === Number.MAX_VALUE ? undefined : minX,
     minY: minY === Number.MAX_VALUE ? undefined : minY,
-    maxX: maxX === Number.MIN_VALUE ? undefined : maxX,
-    maxY: maxY === Number.MIN_VALUE ? undefined : maxY,
+    maxX: maxX === -Number.MAX_VALUE ? undefined : maxX,
+    maxY: maxY === -Number.MAX_VALUE ? undefined : maxY,
     title: title,
     xAxisName: xAxisName,
     yAxisName: yAxisName,
@@ -142,6 +145,7 @@ export function mergeSeries(series: IFitSeries[]): IFitSeries | null {
     fitLineColor: series[0].fitLineColor,
     confidenceIntervalColor: series[0].confidenceIntervalColor,
     outlierColor: series[0].outlierColor,
+    outlierMarkerType: series[0].outlierMarkerType,
     connectDots: series[0].connectDots,
     showFitLine: series[0].showFitLine,
     showPoints: series[0].showPoints,
@@ -156,6 +160,15 @@ export function mergeSeries(series: IFitSeries[]): IFitSeries | null {
   for (const s of series)
     mergedSeries.points = [...mergedSeries.points, ...s.points];
   return mergedSeries;
+}
+
+/** The chart as the renderer draws it: a merged series goes on a copy, since the parsed data is cached and shared. */
+export function toDrawnChartData(data: IFitChartData): IFitChartData {
+  return data.chartOptions?.mergeSeries ? {...data, series: [mergeSeries(data.series!)!]} : data;
+}
+
+export function drawnViewportKey(cell: DG.Cell): string {
+  return parsedChartDataKey(cell.column, cell.rowIndex);
 }
 
 function parsedChartDataKey(column: DG.Column, rowIdx: number): string {
@@ -292,6 +305,20 @@ export function getDataFrameChartOptions(df: DG.DataFrame): IFitChartData {
 /** Returns existing, or creates new column default chart options. */
 export function getColumnChartOptions(column: DG.Column): IFitChartData {
   return readChartOptions(column.tags);
+}
+
+/** Substitutes x zeroes and turns off a log axis the data cannot take; returns the bounds it judged by.
+ * Whatever reads a chart goes through it, so a statistic does not depend on whether its cell was drawn. */
+export function applyUsableLogAxes(data: IFitChartData): DG.Rect {
+  if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
+    data.series?.some((series) => series.points.some((p) => p.x === 0)))
+    substituteZeroes(data);
+  const bounds = getChartBounds(data);
+  if ((bounds.x < 0 && data.chartOptions) || (bounds.x === 0 && data.chartOptions && !data.chartOptions.allowXZeroes))
+    data.chartOptions.logX = false;
+  if (bounds.y <= 0 && data.chartOptions)
+    data.chartOptions.logY = false;
+  return bounds;
 }
 
 /** Performs x zeroes substitution if log x */

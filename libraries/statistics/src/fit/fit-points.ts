@@ -21,24 +21,19 @@ export function getMedian(points: {x: number[], y: number[]}): number {
 
 /** Returns median points from within multiple points with the same x. */
 export function getMedianPoints(data: {x: number[], y: number[]}): {x: number[], y: number[]} {
+  // NaN last: a comparator that returns NaN leaves the order undefined
+  const order = data.x.map((_, i) => i).sort((a, b) =>
+    (Number(Number.isNaN(data.x[a])) - Number(Number.isNaN(data.x[b]))) || data.x[a] - data.x[b]);
   const medianPoints: {x: number[], y: number[]} = {x: [], y: []};
-  const currentPoints: {x: number[], y: number[]} = {x: [data.x[0]], y: [data.y[0]]};
-  for (let i = 1; i < data.x.length; i++) {
-    if (data.x[i] === currentPoints.x[0]) {
-      currentPoints.x[currentPoints.x.length] = data.x[i];
-      currentPoints.y[currentPoints.y.length] = data.y[i];
-      continue;
-    }
-    const median = getMedian(currentPoints);
-    medianPoints.x[medianPoints.x.length] = currentPoints.x[0];
-    medianPoints.y[medianPoints.y.length] = median;
-    currentPoints.x = [data.x[i]];
-    currentPoints.y = [data.y[i]];
+  // each group takes at least one point: a NaN x equals nothing, itself included
+  for (let i = 0; i < order.length;) {
+    const x = data.x[order[i]];
+    const ys = [data.y[order[i++]]];
+    for (; i < order.length && data.x[order[i]] === x; i++)
+      ys.push(data.y[order[i]]);
+    medianPoints.x.push(x);
+    medianPoints.y.push(getMedian({x: [], y: ys}));
   }
-  const median = getMedian(currentPoints);
-  medianPoints.x[medianPoints.x.length] = currentPoints.x[0];
-  medianPoints.y[medianPoints.y.length] = median;
-
   return medianPoints;
 }
 

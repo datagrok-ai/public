@@ -8,7 +8,7 @@ import {
   getSeriesFit,
   toDataSpace,
 } from '@datagrok-libraries/statistics/src/fit/fit-data';
-import {getDataPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
+import {getDataPoints, getMedianPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
 import {
   fitSeries,
   fitFunctions,
@@ -196,8 +196,9 @@ category('fit', () => {
     // TODO: statistics tests on linear, log linear and exponential series
     const polynomialSeriesStatistics = getSeriesStatistics(polynomialSeries, polynomialFitFunc);
 
-    expect(sigmoidSeriesStatistics.auc, 9.335422628533761);
-    expect(polynomialSeriesStatistics.auc, 36.525538394763096);
+    // independent values: Simpson's rule at 200000 intervals, and the cubic's exact integral
+    expectFloat(sigmoidSeriesStatistics.auc, 9.32871375727808, 1e-4);
+    expectFloat(polynomialSeriesStatistics.auc, 36.51049168411386, 1e-4);
     expect(sigmoidSeriesStatistics.rSquared, 0.9781915962461156);
     expect(polynomialSeriesStatistics.rSquared, 0.846055768956569);
   });
@@ -272,6 +273,13 @@ category('fit', () => {
     expect(explicitFit.rSquared, defaultFit.rSquared);
     expect(explicitFit.auc, defaultFit.auc);
     expect(logFit.rSquared === defaultFit.rSquared, false);
+  });
+
+  test('getMedianPoints groups replicates that are not next to each other', async () => {
+    // a PZFX import lists the replicates subcolumn by subcolumn
+    const medians = getMedianPoints({x: [1, 2, 3, 1, 2, 3, 1, 2, 3], y: [10, 20, 30, 12, 22, 32, 11, 21, 31]});
+    expectArray(medians.x, [1, 2, 3]);
+    expectArray(medians.y, [11, 21, 31]);
   });
 
   test('statisticsProperties', async () => {

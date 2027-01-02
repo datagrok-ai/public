@@ -88,7 +88,7 @@ function padBounds(bounds: DG.Rect, chartOptions: IFitChartOptions, ratio = 0.05
     right = right * (1 + ratio);
   }
   else {
-    const dx = bounds.width * ratio;
+    const dx = (bounds.width || Math.abs(bounds.left) || 1) * ratio;
     left -= dx;
     right += dx;
   }
@@ -97,7 +97,7 @@ function padBounds(bounds: DG.Rect, chartOptions: IFitChartOptions, ratio = 0.05
     bottom = bottom * (1 + ratio);
   }
   else {
-    const dy = bounds.height * ratio;
+    const dy = (bounds.height || Math.abs(bounds.top) || 1) * ratio;
     top -= dy;
     bottom += dy;
   }

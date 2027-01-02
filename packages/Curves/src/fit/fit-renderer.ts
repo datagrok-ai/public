@@ -6,7 +6,6 @@ import {IFitChartData, IFitChartOptions, IFitSeries, LogOptions} from '@datagrok
 import {Viewport} from '@datagrok-libraries/utils/src/transform';
 
 import {
-  getChartBounds,
   getSeriesFitFunction,
   getCurve,
   seriesInFitSpace,
@@ -25,7 +24,7 @@ import {isLegendVisible, renderLegend} from './fit-legend';
 import {getChartDataAggrStats} from './fit-statistics';
 import {
   fittedCurves, parsedCurves, curvesDataPoints, getOrCreateParsedChartData, getOrCreateCachedFitCurve,
-  getOrCreateCachedCurvesDataPoints, mergeSeries, substituteZeroes
+  getOrCreateCachedCurvesDataPoints, applyUsableLogAxes, toDrawnChartData, drawnViewports, drawnViewportKey,
 } from './fit-chart-data';
 import {
   areAxesLabelsShown, areAxesShown, areDroplineLabelsShown, areDroplinesShown, inflateScreenBounds, isTitleShown,
@@ -120,7 +119,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
   }
 
   onClick(gridCell: DG.GridCell, e: MouseEvent): void {
-    handleClick(gridCell, e);
+    handleClick(gridCell, e, this);
   }
 
   onDoubleClick(gridCell: DG.GridCell, _e: MouseEvent): void {
@@ -147,18 +146,11 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
     // a merged series is fitted at index 0, the key real series 0 uses
     const useFitCache = isRenderedOnGrid && !data.chartOptions?.mergeSeries;
     const tableCell = gridCell?.cell;
-    if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
-      data.series?.some((series) => series.points.some((p) => p.x === 0)))
-      substituteZeroes(data);
+    let dataBounds = applyUsableLogAxes(data);
     const axesNames = shownAxesNames(screenBounds, data);
     const [dataBox, xAxisBox, yAxisBox] = layoutChart(screenBounds,
       axesNames.x, axesNames.y, isTitleShown(screenBounds, data));
 
-    let dataBounds = getChartBounds(data);
-    if ((dataBounds.x < 0 && data.chartOptions) || (dataBounds.x === 0 && data.chartOptions && !data.chartOptions.allowXZeroes))
-      data.chartOptions.logX = false;
-    if (dataBounds.y <= 0 && data.chartOptions)
-      data.chartOptions.logY = false;
     const chartLogOptions: LogOptions = {logX: data.chartOptions?.logX, logY: data.chartOptions?.logY};
     // fitted before the plot is scaled, so that a curve sitting above every point is still in view
     const fits: ({fitFunc: FitFunction, curve: ((x: number) => number) | null, fitSpaceSeries: IFitSeries,
@@ -200,7 +192,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
 
   /** [fitIdentities] key the fits for a caller with no grid cell; only here are the log options final. */
   renderCurves(g: CanvasRenderingContext2D, screenBounds: DG.Rect, data: IFitChartData, gridCell?: DG.GridCell,
-    fitIdentities?: (string | undefined)[]): void {
+    fitIdentities?: (string | undefined)[]): Viewport {
     g.save();
     g.beginPath();
     g.rect(screenBounds.x, screenBounds.y, screenBounds.width, screenBounds.height);
@@ -293,6 +285,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
       renderLegend(g, data, dataBox, ratio, drawnAt);
 
     g.restore();
+    return viewport;
   }
 
   // TODO: Curves: make less margins in the right, also in the left
@@ -318,11 +311,11 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
 
     if (gridCell.cell.column?.name)
       data.series?.forEach((series) => series.columnName = gridCell.cell.column.name);
-    // on a copy: this chart data is cached and shared with the statistics
-    if (data.chartOptions?.mergeSeries)
-      data = {...data, series: [mergeSeries(data.series!)!]};
+    data = toDrawnChartData(data);
 
     g.clearRect(screenBounds.x, screenBounds.y, screenBounds.width, screenBounds.height);
-    this.renderCurves(g, screenBounds, data, gridCell);
+    const viewport = this.renderCurves(g, screenBounds, data, gridCell);
+    if (isRenderedOnGrid)
+      drawnViewports.set(drawnViewportKey(gridCell.cell), {screen: screenBounds, viewport});
   }
 }

@@ -5,13 +5,12 @@ import * as grok from 'datagrok-api/grok';
 
 import {
   getSeriesFitFunction,
-  getChartBounds,
 } from '@datagrok-libraries/statistics/src/fit/fit-data';
 import {LogOptions} from '@datagrok-libraries/statistics/src/fit/fit-curve';
 import {FitChartCellRenderer} from './fit-renderer';
 import {
   getOrCreateParsedChartData, getColumnChartOptions, getDataFrameChartOptions, mergeProperties,
-  substituteZeroes, CHART_OPTIONS, SERIES_OPTIONS,
+  applyUsableLogAxes, CHART_OPTIONS, SERIES_OPTIONS,
 } from './fit-chart-data';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
 import {ColorType, SeriesColorType, getSeriesColor, isColorValid} from './render-utils';
@@ -171,10 +170,6 @@ export class FitGridCellHandler extends DG.ObjectHandler {
     mergeProperties(fitChartDataProperties, dfChartOptions.chartOptions,
       chartData.chartOptions ? chartData.chartOptions : {});
 
-    if (chartData.chartOptions?.allowXZeroes && chartData.chartOptions?.logX &&
-      chartData.series?.some((series) => series.points.some((p) => p.x === 0)))
-      substituteZeroes(chartData);
-
     const form = ui.form([switchLevelInput]);
     const seriesSource = chartData.seriesOptions ? chartData.seriesOptions : chartData.series![0];
     // a custom JS fit function is stored as a description object, which a choice input cannot display
@@ -217,9 +212,7 @@ export class FitGridCellHandler extends DG.ObjectHandler {
       const hostItems = (chartData.series?.length ?? 0) > 1 ? seriesStatsInput.stringValue === 'aggregated' ?
         [seriesStatsInput.root, aggrTypeInput.root] : [seriesStatsInput.root] : null;
       const host = ui.divV(hostItems!);
-      const dataBounds = getChartBounds(chartData);
-      if (dataBounds.x <= 0 && chartData.chartOptions) chartData.chartOptions.logX = false;
-      if (dataBounds.y <= 0 && chartData.chartOptions) chartData.chartOptions.logY = false;
+      applyUsableLogAxes(chartData);
 
       if (seriesStatsInput.stringValue === 'all') {
         const chartLogOptions: LogOptions = {logX: chartData.chartOptions?.logX, logY: chartData.chartOptions?.logY};

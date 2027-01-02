@@ -1,9 +1,10 @@
 /* The Dose-response curves how-to clips (features/howto/16-curves): the Curves package's Assay Curves table, and a point
    of a curve drawn in a grid cell pointed at or clicked. The Curves renderer reports no hit areas for its points (what
-   a renderer draws is the package's test), so a point is placed here the way the renderer's own hit test places it
-   (Curves src/fit/fit-interaction.ts `pointViewport`, fit-layout.ts `layoutChart`, the statistics library's
-   `getChartBounds`): the cell's chart options, its points' bounds padded by 5% (log axes by a factor of 1.05), the
-   plot box inside the cell's margins. Everything else is library vocabulary. */
+   a renderer draws is the package's test), so a point is placed here the way the renderer lays out a curve that stays
+   within its points (Curves src/fit/fit-layout.ts `layoutChart`, the statistics library's `getChartBounds`): the
+   cell's chart options, its points' bounds padded by 5% (log axes by a factor of 1.05), the plot box inside the
+   cell's margins. A curve past its points widens the axes, which this does not follow. Everything else is library
+   vocabulary. */
 import type {Page} from '@playwright/test';
 import {Given, Then, When, dataset} from '@datagrok-libraries/bdd';
 import type {ElementRef} from '@datagrok-libraries/bdd/runtime';
