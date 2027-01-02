@@ -3,10 +3,13 @@ import * as grok from 'datagrok-api/grok';
 
 import { waitUntil, category, expect, test } from '@datagrok-libraries/test/src/test';
 import { openRevvityNode } from '../view-utils';
-import { Operators } from '@datagrok-libraries/utils/src/query-builder/query-builder';
+import { ComplexCondition, Operators, QueryBuilder, SimpleCondition } from '@datagrok-libraries/utils/src/query-builder/query-builder';
 import { funcs } from '../package-api';
 import { MOL_COL_NAME } from '../constants';
 import { getLibrariesWithEntityTypes } from '../libraries';
+import { getDefaultProperties } from '../properties';
+import { convertComplexConditionToSignalsSearchQuery } from '../signals-search-query';
+import dayjs from 'dayjs';
 
 const ciSkip = DG.Test.isCiCd ? 'needs Revvity Signals credentials, which CI does not have' : undefined;
 
@@ -104,4 +107,18 @@ category('revvity signals functions', () => {
     await waitUntil(() => widget.root.querySelector('table') != null, 'Widget hasn\'t been created', 30000);
   }, {timeout: 60000, skipReason: ciSkip});
 
+});
+
+category('revvity signals filters', () => {
+  const mw = DG.Property.fromOptions({name: 'mw', type: DG.TYPE.FLOAT});
+  const match = (...conditions: (SimpleCondition | ComplexCondition)[]): ComplexCondition =>
+    ({logicalOperator: Operators.Logical.and, conditions});
+  const toQuery = (condition: ComplexCondition) => JSON.stringify(convertComplexConditionToSignalsSearchQuery(condition).query);
+
+  test('loaded dates', async () => {
+    const saved = match({field: 'createdAt', operator: Operators.BETWEEN, value: [dayjs('2026-01-02'), dayjs('2026-02-03')]});
+    const qb = new QueryBuilder(getDefaultProperties());
+    qb.loadCondition(saved);
+    expect(toQuery(qb.condition), toQuery(saved));
+  });
 });

@@ -133,6 +133,10 @@ export class BetweenConditionEditor extends BaseConditionEditor {
             this.condition.value = [this.condition.value, undefined];
             this.onChanged.next(this.condition);
         }
+        if (prop.type === DG.TYPE.DATE_TIME && this.condition.value.some((it: any) => typeof it === 'string')) {
+            this.condition.value = this.condition.value.map((it: any) => typeof it === 'string' ? dayjs(it) : it);
+            this.onChanged.next(this.condition);
+        }
         const input1 = ui.input.forProperty(prop, undefined, {
             value: this.condition.value[0],
             nullable: false,
