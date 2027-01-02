@@ -10,6 +10,14 @@
 * color: Added `setCategoryColors`: sets the colours as the column's categorical colour coding; the colours it had stay, also for categories not in it now, and a column coloured by rules (match type other than `equals`) is left alone
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
+* core#3505: Forms viewer: Fixed cards keeping the old value after a cell was edited or a calculated column recomputed
+* core#3505: Forms viewer: Fixed an empty viewer when a column name has a double quote or a line break, and the missing label of a name with a backslash
+* core#3505: Forms viewer: Fixed **Pin Row** and **Unpin Row** missing from the context menu after the view got another table
+* core#3505: Forms viewer: Fixed a memory leak: the fields of datetime columns, and with them closed viewers, were never released
+* core#3505: Forms viewer: Shift-click and Ctrl+Shift-click on a card change the selection at once, with one event: on 100,000 rows it took half a minute
+* core#3505: Forms viewer: Fixed **Pick Up / Apply** between two viewers: they shared the list of pinned rows, or the target lost its pins
+* core#3505: Forms viewer: A row pinned by a repeated value now stays at its position while the row there has the value, instead of jumping to the first row with it when rows are added or removed; a layout no longer restores such a pin
+* core#3505: Forms viewer: Fixed a pinned row being lost after its value was edited
 
 ## 4.8.2 (2026-12-09)
 

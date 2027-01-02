@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
-import {Observable, Subject} from 'rxjs';
+import {merge, Observable, Subject} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {formsViewerStatus} from './forms-viewer-status';
 // @ts-ignore
@@ -40,6 +40,8 @@ export class FormsViewer extends DG.JsViewer {
   pinnedRowIndexes: number[] = [];
   pinnedRowColumnNames: string[];
   pinnedRowValues: string[];
+  /** The row count [pinnedRowIndexes] are valid for; -1 once a pin has to be looked up again. */
+  private pinnedRowCount = -1;
   contextMenuRowIdx = -1;
   contextMenuColName = '';
   contextMenuSubscribed = false;
@@ -133,7 +135,7 @@ export class FormsViewer extends DG.JsViewer {
     this.font = this.string('font', 'normal normal 13px "Roboto"', {editor: 'font', description: 'Font for labels and values'});
     this.numberFormat = this.string('numberFormat', SAME_AS_GRID, {choices: [SAME_AS_GRID, ...Object.keys(numberFormats)], description: 'Number format applied to numeric fields'});
     this.pinnedRowColumnNames = this.stringList('pinnedRowColumnNames', [], {userEditable: false});
-    this.pinnedRowValues = this.stringList('pinnedRowValues', [], {userEditable: false});
+    this.pinnedRowValues = this.stringList('pinnedRowValues', [], {userEditable: false, category: 'Data'});
 
     //fields
     this.indexes = [];
@@ -256,6 +258,11 @@ export class FormsViewer extends DG.JsViewer {
     sub(this.dataFrame.selection.onChanged, () => this.render());
     sub(this.dataFrame.filter.onChanged, () => this.render());
     sub(this.dataFrame.onMetadataChanged, () => this.render());
+    sub(this.dataFrame.onValuesChanged.pipe(filter((e) => this.isColumnUsed(e?.args?.column))), () => this.render());
+    this.subs.push(this.dataFrame.onValuesChanged.subscribe(() => this.updatePinnedValues()));
+    this.subs.push(merge(this.dataFrame.onRowsAdded, this.dataFrame.onRowsRemoved)
+      .subscribe(() => this.pinnedRowCount = this.pinnedRowIndexes.every((row, i) =>
+        this.holdsValue(row, this.pinnedRowColumnNames[i], this.pinnedRowValues[i])) ? this.dataFrame.rowCount : -1));
 
     const gridSubTimer = setTimeout(() => {
       this._timers.delete(gridSubTimer);
@@ -284,11 +291,11 @@ export class FormsViewer extends DG.JsViewer {
       () => this.virtualView.refreshItem(this.mouseOverPos!));
 
     sub(this.dataFrame.onRowsAdded, () => {
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
       this.render();
     });
     sub(this.dataFrame.onRowsRemoved, () => {
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
       this.render();
     });
 
@@ -309,7 +316,9 @@ export class FormsViewer extends DG.JsViewer {
     if ((property.name === 'showCurrentRow' || property.name === 'showMouseOverRow' ||
       property.name === 'showSelectedRows' && property.get(this) === true) && this.showFixedRows)
       grok.shell.warning(`Cannot set ${property.name} to true since fixed rows are set`);
-    if (property.name === 'pinnedRowColumnNames' || property.name === 'pinnedRowValues')
+    // new names come before their values: matching them with the old values would drop every pin
+    if (property.name === 'pinnedRowValues' ||
+      property.name === 'pinnedRowColumnNames' && this.pinnedRowIndexes.length === 0)
       this.resolvePinnedRows();
     this.render();
   }
@@ -322,7 +331,7 @@ export class FormsViewer extends DG.JsViewer {
     this.cardSize = new DG.Point(form.offsetWidth, form.offsetHeight);
 
     for (const name of this.fieldsColumnNames) {
-      const formField = form.querySelector('[column="' + name + '"]') as HTMLInputElement;
+      const formField = form.querySelector(`[column="${CSS.escape(name)}"]`) as HTMLInputElement;
       if (formField) {
         const columnLabel = ui.bind(this.dataFrame.col(name), ui.divText(name));
         const closeIcon = ui.iconFA('times', () => {
@@ -480,6 +489,8 @@ export class FormsViewer extends DG.JsViewer {
               ui.tooltip.bind(input.input, name);
 
               resDiv = input.input;
+              resDiv.remove();
+              ui.remove(input.root);
             }
           }
         } catch (e) {
@@ -515,17 +526,15 @@ export class FormsViewer extends DG.JsViewer {
     };
     form.onclick = (event: MouseEvent) => {
       const control = event.ctrlKey || event.metaKey;
-      if (control && event.shiftKey) {
-        for (let i = 0; i <= row; i++)
-          this.dataFrame.selection.set(i, false);
-      } else {
+      if (control && event.shiftKey)
+        this.dataFrame.selection.and(DG.BitSet.create(this.dataFrame.rowCount, (i) => i > row));
+      else {
         if (control) {
           const currentSelection = this.dataFrame.selection.get(row);
           this.dataFrame.selection.set(row, !currentSelection);
-        } else if (event.shiftKey) {
-          for (let i = 0; i <= this.dataFrame.rowCount; i++)
-            this.dataFrame.selection.set(i, i <= row);
-        } else {
+        } else if (event.shiftKey)
+          this.dataFrame.selection.init((i) => i <= row);
+        else {
           if (!this.showCurrentRow || savedIdx !== this.currentRowPos)
             this.dataFrame.currentRowIdx = row;
         }
@@ -558,6 +567,13 @@ export class FormsViewer extends DG.JsViewer {
       return [];
   }
 
+  /** Whether the cards show, sort by or take colors from [col]; a change of no particular column may be of any. */
+  private isColumnUsed(col?: DG.Column): boolean {
+    return !col || this.getSortByColumns().includes(col.name) ||
+      this.fieldsColumnNames.some((name) => name === col.name ||
+        this.dataFrame.col(name)?.getTag(DG.Tags.ColorCodingLinkedColumnName) === col.name);
+  }
+
   render() {
     if (this.dataFrame == null)
       return;
@@ -566,7 +582,7 @@ export class FormsViewer extends DG.JsViewer {
     const grid = this.getGrid();
 
     if (this.pinnedRowIndexes.some((i) => i >= this.dataFrame.rowCount))
-      this.resolvePinnedRows();
+      this.resolvePinnedRows(this.pinnedRowIndexes);
 
     if (!this.showFixedRows) {
       this.indexes = [];
@@ -614,6 +630,7 @@ export class FormsViewer extends DG.JsViewer {
       clearTimeout(timer);
     this._timers.clear();
     this._renderPending = 0;
+    this.contextMenuSubscribed = false;
     super.detach();
   }
 
@@ -629,42 +646,71 @@ export class FormsViewer extends DG.JsViewer {
     const value = String(col.get(row));
     if (this.findRowByValue(col, value) !== row)
       grok.shell.warning('You have pinned a non-unique value. It won\'t be applied from the layout.');
-    this.pinnedRowIndexes.push(row);
-    this.pinnedRowColumnNames.push(col.name);
-    this.pinnedRowValues.push(value);
+    this.addPin(row, col.name, value);
+  }
+
+  /** Makes new lists: **Pick Up / Apply** hands the same ones to several viewers. */
+  private addPin(row: number, columnName: string, value: string) {
+    this.pinnedRowIndexes = [...this.pinnedRowIndexes, row];
+    this.pinnedRowColumnNames = [...this.pinnedRowColumnNames, columnName];
+    this.pinnedRowValues = [...this.pinnedRowValues, value];
   }
 
   unpinRow(row: number) {
     const pos = this.pinnedRowIndexes.indexOf(row);
     if (pos === -1)
       return;
-    this.pinnedRowIndexes.splice(pos, 1);
-    this.pinnedRowColumnNames.splice(pos, 1);
-    this.pinnedRowValues.splice(pos, 1);
+    const isKept = (_: unknown, i: number) => i !== pos;
+    this.pinnedRowIndexes = this.pinnedRowIndexes.filter(isKept);
+    this.pinnedRowColumnNames = this.pinnedRowColumnNames.filter(isKept);
+    this.pinnedRowValues = this.pinnedRowValues.filter(isKept);
   }
 
-  /** Maps the persisted (column, value) pairs back to row indexes, dropping the stale ones. */
-  resolvePinnedRows() {
+  /** Maps the persisted (column, value) pairs back to row indexes, dropping the stale ones. A pin keeps its row of
+   * [lastRows] while that row holds the value; otherwise the value has to be unique. */
+  resolvePinnedRows(lastRows: number[] = []) {
     this.pinnedRowIndexes = [];
     if (this.dataFrame == null || this.pinnedRowColumnNames == null || this.pinnedRowValues == null ||
       this.pinnedRowColumnNames.length !== this.pinnedRowValues.length)
       return;
-    for (let i = 0; i < this.pinnedRowColumnNames.length;) {
-      const col = this.dataFrame.col(this.pinnedRowColumnNames[i]);
-      const idx = col ? this.findRowByValue(col, this.pinnedRowValues[i]) : -1;
-      if (idx !== -1 && !this.pinnedRowIndexes.includes(idx)) {
-        this.pinnedRowIndexes.push(idx);
-        i++;
-        continue;
-      }
-      this.pinnedRowColumnNames.splice(i, 1);
-      this.pinnedRowValues.splice(i, 1);
+    this.pinnedRowCount = this.dataFrame.rowCount;
+    const names = this.pinnedRowColumnNames;
+    const values = this.pinnedRowValues;
+    this.pinnedRowColumnNames = [];
+    this.pinnedRowValues = [];
+    for (let i = 0; i < names.length; i++) {
+      const col = this.dataFrame.col(names[i]);
+      const idx = this.holdsValue(lastRows[i], names[i], values[i]) ? lastRows[i] :
+        col ? this.findRowByValue(col, values[i]) : -1;
+      if (idx !== -1 && !this.pinnedRowIndexes.includes(idx))
+        this.addPin(idx, names[i], values[i]);
     }
   }
 
+  private holdsValue(row: number, columnName: string, value: string): boolean {
+    const col = this.dataFrame.col(columnName);
+    return col !== null && row < col.length && String(col.get(row)) === value;
+  }
+
+  private updatePinnedValues() {
+    if (this.pinnedRowIndexes.length === 0 || this.pinnedRowCount !== this.dataFrame.rowCount)
+      return;
+    this.pinnedRowValues = this.pinnedRowValues.map((value, i) => {
+      const col = this.dataFrame.col(this.pinnedRowColumnNames[i]);
+      return col ? String(col.get(this.pinnedRowIndexes[i])) : value;
+    });
+  }
+
+  /** Returns the row holding [value], or -1 when no row or more than one does. */
   findRowByValue(col: DG.Column, value: string): number {
-    for (let i = 0; i < col.length; i++)
-      if (String(col.get(i)) === value) return i;
-    return -1;
+    let found = -1;
+    for (let i = 0; i < col.length; i++) {
+      if (String(col.get(i)) !== value)
+        continue;
+      if (found !== -1)
+        return -1;
+      found = i;
+    }
+    return found;
   }
 }
