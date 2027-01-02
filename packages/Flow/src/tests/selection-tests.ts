@@ -1,6 +1,6 @@
 /** Datagrok selection semantics on the canvas (mirrors d4 `selectRows` / `areaSelector`),
  *  exercised through real PointerEvent / KeyboardEvent dispatch on the live editor DOM. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as ui from 'datagrok-api/ui';
 
 import {registerBuiltinNodes} from '../rete/node-factory';

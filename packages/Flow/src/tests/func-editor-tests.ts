@@ -2,7 +2,7 @@
  *  rules, and the launcher's dialog round-trip. */
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs} from '../rete/node-factory';
 import {PropertyPanel} from '../panel/property-panel';

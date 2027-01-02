@@ -3,7 +3,7 @@
 
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, createNode} from '../rete/node-factory';
 import {resolveInputValue, inputBlockReason} from '../utils/input-values';

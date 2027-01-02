@@ -1,4 +1,4 @@
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions, createNode} from '../rete/node-factory';
 import {EXEC_IN_KEY, EXEC_OUT_KEY} from '../rete/scheme';

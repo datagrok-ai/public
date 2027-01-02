@@ -3,7 +3,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {ensureFunctionsRegistered} from '../rete/node-factory';
 import {flowScriptText, parseFlowBody, isFlowBody, FLOW_LANGUAGE} from '../serialization/flow-script-format';

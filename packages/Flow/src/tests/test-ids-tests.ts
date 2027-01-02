@@ -1,6 +1,6 @@
 /** Locks the data-testid convention (ff- namespace, slugified dynamic parts)
  *  so selectors stay stable as the UI grows. */
-import {category, test, expect} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {tid, tidSlug, setTid} from '../utils/test-ids';
 
 category('Flow: test-ids', () => {

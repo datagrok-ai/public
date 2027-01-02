@@ -1,6 +1,6 @@
 /** Column picker on column inputs: the pick request resolves the correct
  *  dataframe input per column. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs, createNode} from '../rete/node-factory';
 import {PropertyPanel} from '../panel/property-panel';

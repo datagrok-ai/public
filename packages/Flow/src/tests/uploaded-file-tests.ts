@@ -2,7 +2,7 @@
  *  server persistence, and the creation-script round-trip. Server tests need a live stand. */
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {
   MAX_UPLOAD_SIZE, addPendingFile, getPendingFile, removePendingFile,

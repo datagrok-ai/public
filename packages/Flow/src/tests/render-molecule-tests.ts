@@ -1,6 +1,6 @@
 /** Flow:renderMolecule — a widget with the molecule drawn once on a large square
  *  backing canvas (CSS scales it down), so the in-node preview stays crisp. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';

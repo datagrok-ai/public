@@ -1,6 +1,6 @@
 /** Manual viewer nodes: a `Viewers/<type>` node creates a DG viewer from a
  *  wired table via `table.plot.fromType(type, {})` + `setOptions(look)`. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import {registerBuiltinNodes, createNode, VIEWER_NODE_TYPES} from '../rete/node-factory';
 import {emitScript} from '../compiler/script-emitter';
 import {makeEditor, destroyEditor, addNode} from './test-utils';

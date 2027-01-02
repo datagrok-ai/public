@@ -1,6 +1,6 @@
 /** Tests for the in-app guide system: the pure condition helpers (poll, click,
  *  section-expanded) and content integrity of the tutorials/questions. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 

@@ -1,5 +1,5 @@
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect} from '@datagrok-libraries/test/src/test';
 
 import {
   areTypesCompatible, dgTypeToSlotType, getSlotColor, DG_TYPE_MAP,

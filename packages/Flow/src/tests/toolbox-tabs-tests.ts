@@ -1,6 +1,6 @@
 /** Toolbox top tabs (Files / Spaces / Queries / Workflows / Favorites) and the
  *  star-driven favorites store. */
-import {category, test, expect, before, after} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before, after} from '@datagrok-libraries/test/src/test';
 
 import {
   registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs, isWorkflowFunc, loadQueryFuncs,

@@ -1,4 +1,4 @@
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes, registerAllFunctions} from '../rete/node-factory';
 import {serializeFlow, deserializeFlow} from '../serialization/flow-serializer';

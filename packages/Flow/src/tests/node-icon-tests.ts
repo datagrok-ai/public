@@ -1,7 +1,7 @@
 /** Node titles and icons: the icon each kind of step gets (platform icons for files, viewers and scripts), Open File
  *  titled with its file name alone, older titles migrated on load, and new viewer nodes arriving with their chart on
  *  the node, placed clear of the others. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {
   registerBuiltinNodes, registerAllFunctions, createNode, createMissingStepNode, getRegisteredFuncs,

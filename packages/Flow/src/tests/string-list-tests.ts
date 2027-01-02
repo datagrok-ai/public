@@ -1,6 +1,6 @@
 /** Inline editing of `string_list` (and `list<string>`) inputs: seeded editable,
  *  text-field panel row, comma-separated value → trimmed JS array (empty → omitted). */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import {registerBuiltinNodes, registerAllFunctions, getRegisteredFuncs} from '../rete/node-factory';
 import {emitScript} from '../compiler/script-emitter';
 import {PropertyPanel} from '../panel/property-panel';

@@ -1,6 +1,6 @@
 /** Node groups: create/ungroup, drag carry, minimize/maximize, serialization.
  *  Groups are editor-level — the graph stays flat. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 
 import {registerBuiltinNodes} from '../rete/node-factory';
 import {serializeFlow, deserializeFlow} from '../serialization/flow-serializer';

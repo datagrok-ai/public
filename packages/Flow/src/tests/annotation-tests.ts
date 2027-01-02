@@ -1,7 +1,7 @@
 /** Annotation carry: dragging an annotation moves the nodes, contained annotations,
  *  and waypoints inside it; the cargo is captured at drag start. Plus styling:
  *  the color palette and the serialized title font size. */
-import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
+import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
 import * as ui from 'datagrok-api/ui';
 
 import {registerBuiltinNodes} from '../rete/node-factory';
