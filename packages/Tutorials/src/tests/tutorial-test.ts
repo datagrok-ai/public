@@ -149,12 +149,12 @@ category('Tutorials', () => {
 
   test('Closing a completed tutorial midway keeps it completed', async () => {
     const t = new OneStepTutorial('Test: taken again');
-    const track = new Track('Test track', [t], '');
+    new Track('Test track', [t], '');
     try {
-      await TutorialRunner.run(t, track);
+      await TutorialRunner.run(t);
       t.close();
       t.waits = true;
-      const again = TutorialRunner.run(t, track);
+      const again = TutorialRunner.run(t);
       await atStep('The only step');
       t.close();
       await again;
@@ -173,9 +173,9 @@ category('Tutorials', () => {
       }
     }('Test: introduction');
     t.waits = true;
-    const track = new Track('Test track', [t], '');
+    new Track('Test track', [t], '');
     for (let i = 0; i < 2; i++) {
-      const run = TutorialRunner.run(t, track);
+      const run = TutorialRunner.run(t);
       await atStep('The only step');
       const shown = t.root.textContent!.includes('Test: introduction');
       t.close();
@@ -186,8 +186,9 @@ category('Tutorials', () => {
 
   test('Closing a tutorial leaves the table of the same name that the user opened', async () => {
     const t = new OneStepTutorial('Test: own table', 'demog.csv');
+    new Track('Test track', [t], '');
     t.waits = true;
-    const run = TutorialRunner.run(t, new Track('Test track', [t], ''));
+    const run = TutorialRunner.run(t);
     await atStep('The only step');
     const name = t.t!.name;
     grok.shell.closeTable(t.t!);
@@ -206,10 +207,11 @@ category('Tutorials', () => {
 
   test('A failed tutorial offers Restart', async () => {
     const t = new OneStepTutorial('Test: failed');
+    new Track('Test track', [t], '');
     const action = t.action;
     t.action = async () => {throw new Error('Test: the step broke');};
     try {
-      await TutorialRunner.run(t, new Track('Test track', [t], ''));
+      await TutorialRunner.run(t);
       const restart = Array.from(document.querySelectorAll<HTMLElement>('.tutorials-failure button'))
         .find((b) => b.textContent === 'Restart');
       expect(restart != null, true, 'the message is not in the document');
@@ -225,26 +227,46 @@ category('Tutorials', () => {
 
   test('A tutorial closed while its body loads a table leaves none', async () => {
     const t = new OneStepTutorial('Test: closed while loading');
+    new Track('Test track', [t], '');
     t.action = async () => {
       const loading = grok.data.getDemoTable('demog.csv');
       t.close();
       t.t = await loading;
       grok.shell.addTableView(t.t);
     };
-    await TutorialRunner.run(t, new Track('Test track', [t], ''));
+    await TutorialRunner.run(t);
     expect(Array.from(grok.shell.tables).some((df) => df.dart === t.t!.dart), false);
   });
 
   test('A finished tutorial of another package can be closed', async () => {
     const t = new OneStepTutorial('Test: other package');
     const substitute = substituteFor(t);
+    new Track('Test track', [substitute], '');
     try {
-      await TutorialRunner.run(substitute, new Track('Test track', [substitute], ''));
+      await TutorialRunner.run(substitute);
       bar()!.querySelector<HTMLElement>('button .fa-times-circle')!.closest('button')!.click();
       expect(bar() == null, true);
     } finally {
       bar()?.remove();
       forget(t);
+    }
+  });
+
+  test('The next tutorial runs when it is of another package', async () => {
+    const t = new OneStepTutorial('Test: before');
+    const next = new OneStepTutorial('Test: next of other package');
+    next.waits = true;
+    new Track('Test track', [t, substituteFor(next)], '');
+    forget(t, next);
+    try {
+      await TutorialRunner.run(t);
+      Array.from(bar()!.querySelectorAll('button')).find((b) => b.textContent === 'Start')!.click();
+      await atStep('The only step');
+      expect(bar()!.textContent!.includes(next.name), true);
+      expect(isCompleted(next), false);
+    } finally {
+      next.close();
+      forget(t, next);
     }
   });
 });
