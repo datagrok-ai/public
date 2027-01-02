@@ -40,6 +40,7 @@ export abstract class BaseViewApp {
   private debounceTimeout: number | null = null;
   /** Number of the current calculation; the result of an older one is not shown. */
   protected run = 0;
+  private closed = false;
 
   constructor(parentCall: DG.FuncCall | null) {
     this.parentCall = parentCall;
@@ -118,6 +119,7 @@ export abstract class BaseViewApp {
 
   private async handleModeChange(tab: DG.TabPane): Promise<void> {
     this.mode = tab.header.innerText.split(' ')[0].toLowerCase();
+    this.startRun();
     this.clearTable();
     this.clearForm();
 
@@ -203,6 +205,8 @@ export abstract class BaseViewApp {
 
   async onChanged(smiles: string) {
     const run = this.startRun();
+    if (this.closed)
+      return;
     if (!smiles) {
       this.clearForm();
       return;
@@ -283,8 +287,11 @@ export abstract class BaseViewApp {
       grid.root.style.visibility = 'visible';
       dockManager.dock(this.container, DG.DOCK_TYPE.TOP, null, '', 0.2);
 
+      const run = this.run;
       const df = await openMoleculeDataset(this.filePath);
       await grok.data.detectSemanticTypes(df);
+      if (run !== this.run)
+        return;
 
       df.name = this.tableName;
       this.tableView!.dataFrame = df;
@@ -354,8 +361,11 @@ export abstract class BaseViewApp {
     );
 
     this.subs.push(grok.events.onViewRemoved.subscribe((view) => {
-      if (view.id === this.tableView?.id)
+      if (view.id === this.tableView?.id) {
+        this.closed = true;
+        this.startRun();
         this.subs.forEach((v) => v.unsubscribe());
+      }
     }));
   }
 }
