@@ -93,6 +93,11 @@ export abstract class FitFunction<T = Fit> {
     return this;
   }
 
+  /** How far around each parameter the restarts look. */
+  searchRadius(params: Float32Array, scale: number, _x: number[]): number[] {
+    return Array.from(params, (p) => Math.abs(p * scale));
+  }
+
   abstract fillParams(fitCurve: FitCurve, data: IFitSeries, dataPoints?: {x: number[], y: number[]}, logOptions?: LogOptions): T;
   abstract y(params: Float32Array, x: number): number;
   abstract getInitialParameters(x: number[], y: number[]): Float32Array;
@@ -445,6 +450,12 @@ function fallsWithX(x: number[], y: number[]): boolean {
   return y[lowest] > y[highest];
 }
 
+// relative to itself, an inflection near 0 on its axis (1 uM on a log one) is never moved
+function inflectionSearchRadius(radius: number[], x: number[]): number[] {
+  radius[2] = Math.max(radius[2], (Math.max(...x) - Math.min(...x)) / 4);
+  return radius;
+}
+
 /** Class that implements the sigmoid function */
 export class SigmoidFunction extends FitFunction<SigmoidFit> {
   get name(): string {
@@ -481,6 +492,10 @@ export class SigmoidFunction extends FitFunction<SigmoidFit> {
 
   y(params: Float32Array, x: number): number {
     return sigmoid(params, x);
+  }
+
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
   }
 
   /** @param {Float32Array} params - [top, slope, ic50, bottom].
@@ -667,6 +682,10 @@ class FourPLRegressionLogXFunction extends FourPLRegressionFunction {
   override inverse(params: Float32Array, fraction: number): number {
     return params[2] + Math.log10(fraction / (1 - fraction)) / Math.abs(params[1]);
   }
+
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
+  }
 }
 
 const fourPLRegressionLogX = new FourPLRegressionLogXFunction();
@@ -700,6 +719,10 @@ export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
   /** Already in log10 of the concentration. */
   override onLogX(): FitFunction<FourPLRegressionFit> {
     return this;
+  }
+
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
   }
 
   /** The regression's start with the Hill slope's sign the other way round: here a falling curve has a negative one. */
@@ -902,8 +925,9 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
   const bottomParamBounds = new Float32Array(n);
   const topParamBounds = new Float32Array(n);
   const setSearchRange = (scale: number, ofZero: number) => {
+    const radius = fitFunction.searchRadius(paramValues, scale, data.x);
     for (let i = 0; i < n; i++) {
-      const r = paramValues[i] === 0 ? ofZero : Math.abs(paramValues[i] * scale);
+      const r = paramValues[i] === 0 ? Math.max(ofZero, radius[i]) : radius[i];
       bottomParamBounds[i] = isFinite(lower[i]) ? lower[i] : paramValues[i] - r;
       topParamBounds[i] = isFinite(upper[i]) ? upper[i] : paramValues[i] + r;
     }
