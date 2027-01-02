@@ -397,13 +397,7 @@ export class GroupAnalysisViewer extends DG.JsViewer {
   }
 
   extractGroupAndAnalyzedColFromInitialDf(colToAnalyzeName: string): DG.DataFrame {
-    const colList = [];
-    const filteredDf = this.dataFrame.groupBy(this.dataFrame.columns.names()).
-      whereRowMask(this.dataFrame.filter).aggregate();
-    this.groupByColumnNames.forEach((col) => colList.push(filteredDf.col(col)!));
-    colList.push(filteredDf.col(colToAnalyzeName)!);
-    const df = DG.DataFrame.fromColumns(colList);
-    return df;
+    return this.dataFrame.clone(this.dataFrame.filter, [...new Set([...this.groupByColumnNames, colToAnalyzeName])]);
   }
 
   createViewerDf(colToAnalyzeName: string, idx: number): DG.DataFrame {
