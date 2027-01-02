@@ -1010,34 +1010,30 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
 function objectiveFactory(targetFunc: (params: Float32Array, x: number) => number,
   data: {y: number[], x: number[]}, errorModel: FitErrorModelType):
     (params: Float32Array) => {likelihood: number, residuals: number[]} {
+  const n = data.x.length;
+  // one set of buffers for the whole fit: the optimizer calls this thousands of times
+  const pred = new Array<number>(n).fill(0);
+  const residuals = new Array<number>(n).fill(0);
+  const squares = new Array<number>(n).fill(0);
+  const proportional = errorModel === FitErrorModel.PROPORTIONAL;
   return (params: Float32Array) => {
-    let likelihood = 0;
-    let sigmaA = 0;
-    let sigmaB = 0;
-
-    const obs = data.y;
-    const pred = data.x.map((x) => targetFunc(params, x));
-    const residuals = obs.map((obs, i) => obs - pred[i]);
-    const residuesSquares = residuals.map((res) => Math.pow(res, 2));
-
-    for (let i = 0; i < residuesSquares.length; i++) {
-      if ([FitErrorModel.CONSTANT, FitErrorModel.COMBINED].includes(errorModel))
-        sigmaA += residuesSquares[i];
-      else if (errorModel === FitErrorModel.PROPORTIONAL)
-        sigmaB += residuesSquares[i] / (pred[i] * pred[i]);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      pred[i] = targetFunc(params, data.x[i]);
+      residuals[i] = data.y[i] - pred[i];
+      squares[i] = residuals[i] * residuals[i];
+      sum += proportional ? squares[i] / (pred[i] * pred[i]) : squares[i];
     }
-    sigmaA = Math.sqrt(sigmaA / residuesSquares.length);
-    sigmaB = Math.sqrt(sigmaB / residuesSquares.length);
-
+    let sigmaA = proportional ? 0 : Math.sqrt(sum / n);
+    let sigmaB = proportional ? Math.sqrt(sum / n) : 0;
     if (errorModel === FitErrorModel.COMBINED)
-      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, residuesSquares, pred));
+      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, squares, pred));
 
-    const sigmaSqI: number[] = [];
-    for (let i = 0; i < residuesSquares.length; i++) {
-      sigmaSqI[i] = Math.pow(sigmaA + sigmaB * pred[i], 2);
-      likelihood += residuesSquares[i] / sigmaSqI[i] + Math.log(2 * Math.PI * sigmaSqI[i]);
+    let likelihood = 0;
+    for (let i = 0; i < n; i++) {
+      const variance = Math.pow(sigmaA + sigmaB * pred[i], 2);
+      likelihood += squares[i] / variance + Math.log(2 * Math.PI * variance);
     }
-
     return {likelihood, residuals};
   };
 }
