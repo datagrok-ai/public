@@ -101,16 +101,10 @@ export class ActiveFiles {
     const inputsDiv = ui.divV(inputs);
     const formDiv = ui.divV([
       inputsDiv,
-      ui.button('ADD', async () => {
-        let newAvailable: string = '';
-        newAvailable = await this.getNewAvailable();
-        if (newAvailable !== '') {
-          const newInput = this.createInput(newAvailable, true);
-          inputsDiv.append(newInput.root);
-          this.inputs!.set(newAvailable, newInput);
-          this.fireOnValueChanged();
-        }
-      })
+      ui.button('ADD', () => DG.Utils.openFile({
+        accept: this.ext,
+        open: (file) => this.addFile(file, inputsDiv),
+      }))
     ]);
 
     return formDiv;
@@ -162,17 +156,18 @@ export class ActiveFiles {
     grok.shell.info(`File ${available} successfully deleted`);
   }
 
-  private async getNewAvailable(): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-      DG.Utils.openFile({
-        accept: this.ext,
-        open: async (selectedFile) => {
-          const path = selectedFile.name;
-          const buffer = await selectedFile.arrayBuffer();
-          await grok.dapi.files.write(this.path + `${selectedFile.name}`, (new Uint8Array(buffer)) as any);
-          resolve(path);
-        }
-      });
-    });
+  private async addFile(file: File, inputsDiv: HTMLElement): Promise<void> {
+    const name = file.name;
+    try {
+      await grok.dapi.files.write(this.path + name, new Uint8Array(await file.arrayBuffer()));
+    }
+    catch (e: any) {
+      grok.shell.error(`Failed to add '${name}': ${e?.message ?? e}`);
+      return;
+    }
+    const input = this.createInput(name, true);
+    inputsDiv.append(input.root);
+    this.inputs!.set(name, input);
+    this.fireOnValueChanged();
   }
 }
