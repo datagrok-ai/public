@@ -13,6 +13,7 @@
 * core#3506: Query builder: Fixed a date "between" condition losing its inputs, and its dates turning into text, when it is loaded from a saved search, the history or a link
 * core#3506: Query builder: Fixed `invalid` and `validationError` following only the condition edited last: a query with an empty condition counted as valid, and one switched to a boolean field stayed invalid
 * core#3506: Query builder: Fixed a nested group staying, empty, after its last condition is deleted: the query could not be converted
+* core#3506: Query builder: Made a structure condition invalid until a structure is drawn, and a similarity one without a threshold
 
 ## 4.8.2 (2026-12-09)
 

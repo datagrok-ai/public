@@ -188,7 +188,8 @@ export class MoleculeConditionEditor extends BaseConditionEditor<string> {
                 this.condition.value = '';
         }
         const input = ui.input.molecule('', {
-            value: this.condition.value,
+            nullable: false,
+            value: this.condition.value ?? '',
             onValueChanged: () => {
                 this.condition.value = input.value;
                 this.onChanged.next(this.condition);
@@ -212,14 +213,17 @@ export class MoleculeSimilarityConditionEditor extends BaseConditionEditor<Molec
         if (!this.condition.value || typeof this.condition.value === 'string') {
             this.condition.value = {molecule: this.condition.value ?? '', threshold: 0.7};
         }
+        this.condition.value.threshold ??= 0.7;
         const moleculeInput = ui.input.molecule('', {
-            value: this.condition.value.molecule,
+            nullable: false,
+            value: this.condition.value.molecule ?? '',
             onValueChanged: () => {
                 this.condition.value.molecule = moleculeInput.value;
                 this.onChanged.next(this.condition);
             }
         });
         const tresholdInput = ui.input.float('', {
+            nullable: false,
             value: this.condition.value.threshold,
             min: 0,
             max: 1,
