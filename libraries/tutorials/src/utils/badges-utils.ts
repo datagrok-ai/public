@@ -44,9 +44,8 @@ export function awardBadge(badgeName: string): AchievementBadge | null {
   const storedBadge: AchievementBadge = JSON.parse(raw);
   if (storedBadge.unlocked) return storedBadge;
   storedBadge.unlocked = true;
-  all[badgeName] = JSON.stringify(storedBadge);
 
-  grok.userSettings.put(STORAGE_NAME, all);
+  grok.userSettings.add(STORAGE_NAME, badgeName, JSON.stringify(storedBadge));
   fireAwardAssignedEvent(storedBadge.icon);
   return storedBadge;
 }
