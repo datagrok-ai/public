@@ -3,7 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import { before, category, test, assure, expect, waitUntil } from '@datagrok-libraries/test/src/test';
 import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import { Track } from '@datagrok-libraries/tutorials/src/track';
-import { TutorialRunner } from '../tutorial-runner';
+import { TutorialRunner, TutorialSubstitute } from '../tutorial-runner';
 import { chem } from '../tracks/chem';
 import { _package } from '../package';
 
@@ -94,6 +94,13 @@ class OneStepTutorial extends Tutorial {
   protected async _run(): Promise<void> {
     await this.action('The only step', this.waits ? new Promise<void>(() => {}) : Promise.resolve());
   }
+}
+
+/** What the app keeps in a track for a tutorial of another package. */
+function substituteFor(tutorial: Tutorial): TutorialSubstitute {
+  const name = `test${tutorial.name.replace(/\W/g, '')}`;
+  grok.functions.register({signature: `object ${name}()`, isAsync: true, run: async () => tutorial});
+  return new TutorialSubstitute(tutorial.name, '', '', DG.Func.find({name})[0]);
 }
 
 const bar = () => document.querySelector<HTMLElement>('.tutorials-bar');
@@ -226,5 +233,18 @@ category('Tutorials', () => {
     };
     await TutorialRunner.run(t, new Track('Test track', [t], ''));
     expect(Array.from(grok.shell.tables).some((df) => df.dart === t.t!.dart), false);
+  });
+
+  test('A finished tutorial of another package can be closed', async () => {
+    const t = new OneStepTutorial('Test: other package');
+    const substitute = substituteFor(t);
+    try {
+      await TutorialRunner.run(substitute, new Track('Test track', [substitute], ''));
+      bar()!.querySelector<HTMLElement>('button .fa-times-circle')!.closest('button')!.click();
+      expect(bar() == null, true);
+    } finally {
+      bar()?.remove();
+      forget(t);
+    }
   });
 });

@@ -152,10 +152,8 @@ export abstract class Tutorial extends DG.Widget {
   protected abstract _run(): Promise<void>;
 
   updateProgress(track: any) {
-    const tutorials = this.track?.tutorials!;
-    const id = tutorials.indexOf(this);
     const trackRoot = $(Tutorial.views().map((v) => v.root)).find(`.tutorials-track[data-name ='${track?.name}']`);
-    const root = trackRoot.find(`.tutorials-card[data-name='${track.tutorials[id].name}']`);
+    const root = trackRoot.find(`.tutorials-card[data-name='${this.name}']`);
     root.find('.tutorials-card-status').show();
     root.attr('data-status', 'done');
     root.find('.tutorials-card-title').css('color', 'var(--grey-4)');
@@ -226,7 +224,8 @@ export abstract class Tutorial extends DG.Widget {
       }
     }
 
-    const id = tutorials.indexOf(this);
+    // a tutorial of another package is in the track as its substitute
+    const id = tutorials.findIndex((t) => t.name === this.name);
     try {
       const required = Object.keys(Tutorial.SERVICES)
         .filter((s) => this.prerequisites[s as keyof TutorialPrerequisites] === true);

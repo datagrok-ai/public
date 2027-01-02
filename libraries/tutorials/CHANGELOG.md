@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Tutorial: Close, Start, Cancel and Complete work after a tutorial of another package
 * core#3504: Tutorial: An error in `cleanup()` is logged and no longer fails a finished tutorial
 * core#3504: Tutorial: A table or service list that fails to load is reported; a tutorial closed while loading leaves no table
 * core#3504: Tutorial: A failed step shows its message and Restart in the steps pane, and the bar stays
