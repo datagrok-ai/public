@@ -3,7 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 
-import {filter, map} from 'rxjs/operators';
+import {filter, map, startWith} from 'rxjs/operators';
 import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
 import {fromEvent} from 'rxjs';
 import {getElement, getView, closeWindows, PAUSE, getLegendDiv, getBallFlightModelLegend, inputRootByCaption,
@@ -217,7 +217,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     const samplesInputRoot = input('Samples');
     const samplesInputEditor = samplesInputRoot.querySelector('input.ui-input-editor') as HTMLInputElement;
-    const samplesSource = fromEvent(samplesInputEditor, 'input').pipe(map((_) => samplesInputEditor.value), filter((val) => val === '100'));
+    const samplesSource = fromEvent(samplesInputEditor, 'input').pipe(startWith(null), map((_) => samplesInputEditor.value), filter((val) => val === '100'));
 
     this.describe(`${ui.link('Monte Carlo', LINK.MONTE_CARLO).outerHTML} is the default method, and the <b>Samples</b> value defines the number of model evaluations.`);
 
@@ -318,7 +318,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     const methodInputRoot = input('Method');
     const methodChoiceRoot = methodInputRoot.querySelector('select.ui-input-editor') as HTMLSelectElement;
-    const methodSource = fromEvent(methodChoiceRoot, 'input').pipe(map((_) => methodChoiceRoot.value), filter((val) => val === 'Sobol'));
+    const methodSource = fromEvent(methodChoiceRoot, 'input').pipe(startWith(null), map((_) => methodChoiceRoot.value), filter((val) => val === 'Sobol'));
 
     await this.action(
       'Set "Method" to "Sobol"',

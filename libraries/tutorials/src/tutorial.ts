@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
 import {from, fromEvent, interval, merge, Observable, Subject, Subscription, timer} from 'rxjs';
-import {filter, first, map, switchMap} from 'rxjs/operators';
+import {filter, first, map, startWith, switchMap} from 'rxjs/operators';
 import {Track} from './track';
 import {awardBadge} from './utils/badges-utils';
 import {Shortcuts} from './shortcuts';
@@ -912,7 +912,8 @@ export abstract class Tutorial extends DG.Widget {
       return;
     }
     const input = this.getElement(inputRoot, 'input.ui-input-editor') as HTMLInputElement;
-    const source = fromEvent(input, 'input').pipe(map((_) => input.value), filter((val) => val === value));
+    const source = fromEvent(input, 'input').pipe(startWith(null), map((_) => input.value),
+      filter((val) => val === value));
     await this.action(instructions, source, inputRoot, description, () => Tutorial.setInputValue(input, value));
   }
 

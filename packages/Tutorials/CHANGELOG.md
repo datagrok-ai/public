@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Sensitivity Analysis: Samples and Method set before their steps complete them
 * core#3504: CANCEL in the dialogs of R-Groups Analysis, Activity Cliffs, Substructure Search, Peptides SAR, Multivariate Analysis, Sticky Meta, Data Connectors and Dashboards offers Restart instead of a step that never ends
 * core#3504: A tutorial of another package (Holo) started from "Next" runs, instead of being recorded as completed at once
 * core#2657: Calculated Columns: no longer stops with "Cannot set properties of undefined (setting 'expanded')" when the Formula pane comes in after the column header click
