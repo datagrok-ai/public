@@ -2,6 +2,12 @@
 
 ## v.next
 
+* core#3510: Compute functions: `calculateCellValues` passes a `list<string>` query the molecules as a flat list, not a list inside a list, so its columns get values
+* core#3510: Compute functions: `calculateColumns` writes each result to the row of its molecule: rows added, removed or edited while the functions run no longer get another molecule's value or stop the write
+* core#3510: Compute functions: A query that finds nothing clears its columns instead of leaving the previous run's values; a first run that finds nothing adds an empty column
+* core#3510: Compute functions: Every row of a repeated molecule gets the query's values, not only the first
+* core#3510: Compute functions: A column whose results change type keeps its PC plot and trellis settings, and its tags (colour coding, format; not a formula)
+* core#3510: Compute functions: A re-run fills "X", not an older "X (2)" copy left by versions before 1.12.17
 * core#3223: Compute functions dialog: picking a function in single-select mode (MPO calculator) no longer throws "Cannot fire new event" or leaves no function selected
 * Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
