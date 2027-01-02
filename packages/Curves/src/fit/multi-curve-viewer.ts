@@ -8,6 +8,7 @@ import {FitChartData, fitChartDataProperties, IFitChartData, IFitChartOptions, I
 import {debounce, tap} from 'rxjs/operators';
 import {interval, merge, Observable, Subject} from 'rxjs';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
+import {Viewport} from '@datagrok-libraries/utils/src/transform';
 import {FitChartCellRenderer} from './fit-renderer';
 import {chartTooltip} from './fit-interaction';
 import {drawnLegend, LEGEND_CORNERS} from './fit-legend';
@@ -36,6 +37,7 @@ export class MultiCurveViewer extends DG.JsViewer {
   rows: number[] = [];
   data: IFitChartData = new FitChartData();
   fitIdentities: (string | undefined)[] = [];
+  private drawnViewport?: Viewport;
   logX?: boolean;
   logY?: boolean;
   allowXZeroes?: boolean;
@@ -79,7 +81,8 @@ export class MultiCurveViewer extends DG.JsViewer {
     // the grid routes these to the cell renderer; here the viewer owns the canvas and does it itself
     this.canvas.addEventListener('mousemove', (e: MouseEvent) => {
       if ((this.data.series?.length ?? 0) > 0 &&
-        !chartTooltip(this.data, this.chartBounds(), e, {x: e.offsetX, y: e.offsetY}))
+        !chartTooltip(this.data, this.chartBounds(), e, {x: e.offsetX, y: e.offsetY}, new FitChartCellRenderer(),
+          undefined, this.drawnViewport, this.fitIdentities))
         ui.tooltip.hide();
     });
     this.canvas.addEventListener('mouseleave', () => ui.tooltip.hide());
@@ -274,7 +277,7 @@ export class MultiCurveViewer extends DG.JsViewer {
     else {
       // drawn from this very object rather than through a serialized cell, so that hovering can find the
       // legend the render laid out
-      new FitChartCellRenderer().renderCurves(g, this.chartBounds(), this.data, undefined, this.fitIdentities);
+      this.drawnViewport = new FitChartCellRenderer().renderCurves(g, this.chartBounds(), this.data, undefined, this.fitIdentities);
     }
     this.rendered.next();
   }

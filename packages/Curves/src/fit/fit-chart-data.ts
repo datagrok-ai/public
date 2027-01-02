@@ -13,6 +13,7 @@ import {createDefaultChartData, getChartBounds} from '@datagrok-libraries/statis
 import {Fit, FitFunction, fitSeries, fitSeriesProperties} from '@datagrok-libraries/statistics/src/fit/fit-engine';
 import {getDataPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
+import {Viewport} from '@datagrok-libraries/utils/src/transform';
 import {parseCellValue} from './curve-converter';
 
 /** Chart data assembly and the fit caches. A leaf, so the renderer and the statistics do not import
@@ -21,6 +22,8 @@ import {parseCellValue} from './curve-converter';
 export const fittedCurves: DG.LruCache<string, FitCurve> = new DG.LruCache<string, FitCurve>(1000);
 export const parsedCurves: DG.LruCache<string, IFitChartData> = new DG.LruCache<string, IFitChartData>(1000);
 export const curvesDataPoints: DG.LruCache<string, {x: number[], y: number[]}> = new DG.LruCache<string, {x: number[], y: number[]}>(2000);
+/** The viewport each grid cell was last drawn in, at which screen bounds: clicks and tooltips hit-test against it. */
+export const drawnViewports = new DG.LruCache<string, {screen: DG.Rect, viewport: Viewport}>(1000);
 
 /** Copies the {@link properties} that {@link target} does not define yet from {@link source}. */
 export function mergeProperties(properties: DG.Property[], source: any, target: any): void {
@@ -157,6 +160,15 @@ export function mergeSeries(series: IFitSeries[]): IFitSeries | null {
   for (const s of series)
     mergedSeries.points = [...mergedSeries.points, ...s.points];
   return mergedSeries;
+}
+
+/** The chart as the renderer draws it: a merged series goes on a copy, since the parsed data is cached and shared. */
+export function toDrawnChartData(data: IFitChartData): IFitChartData {
+  return data.chartOptions?.mergeSeries ? {...data, series: [mergeSeries(data.series!)!]} : data;
+}
+
+export function drawnViewportKey(cell: DG.Cell): string {
+  return parsedChartDataKey(cell.column, cell.rowIndex);
 }
 
 function parsedChartDataKey(column: DG.Column, rowIdx: number): string {
@@ -296,7 +308,7 @@ export function getColumnChartOptions(column: DG.Column): IFitChartData {
 }
 
 /** Substitutes x zeroes and turns off a log axis the data cannot take; returns the bounds it judged by.
- * The renderer, the Fit panel and the statistics all go through it, so a value does not depend on whether its cell was drawn. */
+ * Whatever reads a chart goes through it, so a statistic does not depend on whether its cell was drawn. */
 export function applyUsableLogAxes(data: IFitChartData): DG.Rect {
   if (data.chartOptions?.allowXZeroes && data.chartOptions?.logX &&
     data.series?.some((series) => series.points.some((p) => p.x === 0)))

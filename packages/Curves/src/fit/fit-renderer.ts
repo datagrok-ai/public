@@ -24,7 +24,7 @@ import {isLegendVisible, renderLegend} from './fit-legend';
 import {getChartDataAggrStats} from './fit-statistics';
 import {
   fittedCurves, parsedCurves, curvesDataPoints, getOrCreateParsedChartData, getOrCreateCachedFitCurve,
-  getOrCreateCachedCurvesDataPoints, mergeSeries, applyUsableLogAxes
+  getOrCreateCachedCurvesDataPoints, applyUsableLogAxes, toDrawnChartData, drawnViewports, drawnViewportKey,
 } from './fit-chart-data';
 import {
   areAxesLabelsShown, areAxesShown, areDroplineLabelsShown, areDroplinesShown, inflateScreenBounds, isTitleShown,
@@ -119,7 +119,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
   }
 
   onClick(gridCell: DG.GridCell, e: MouseEvent): void {
-    handleClick(gridCell, e);
+    handleClick(gridCell, e, this);
   }
 
   onDoubleClick(gridCell: DG.GridCell, _e: MouseEvent): void {
@@ -192,7 +192,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
 
   /** [fitIdentities] key the fits for a caller with no grid cell; only here are the log options final. */
   renderCurves(g: CanvasRenderingContext2D, screenBounds: DG.Rect, data: IFitChartData, gridCell?: DG.GridCell,
-    fitIdentities?: (string | undefined)[]): void {
+    fitIdentities?: (string | undefined)[]): Viewport {
     g.save();
     g.beginPath();
     g.rect(screenBounds.x, screenBounds.y, screenBounds.width, screenBounds.height);
@@ -285,6 +285,7 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
       renderLegend(g, data, dataBox, ratio, drawnAt);
 
     g.restore();
+    return viewport;
   }
 
   // TODO: Curves: make less margins in the right, also in the left
@@ -310,11 +311,11 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
 
     if (gridCell.cell.column?.name)
       data.series?.forEach((series) => series.columnName = gridCell.cell.column.name);
-    // on a copy: this chart data is cached and shared with the statistics
-    if (data.chartOptions?.mergeSeries)
-      data = {...data, series: [mergeSeries(data.series!)!]};
+    data = toDrawnChartData(data);
 
     g.clearRect(screenBounds.x, screenBounds.y, screenBounds.width, screenBounds.height);
-    this.renderCurves(g, screenBounds, data, gridCell);
+    const viewport = this.renderCurves(g, screenBounds, data, gridCell);
+    if (isRenderedOnGrid)
+      drawnViewports.set(drawnViewportKey(gridCell.cell), {screen: screenBounds, viewport});
   }
 }
