@@ -190,7 +190,10 @@ export default class BitArray {
     return value ? this._core.trueCount : this._core.falseCount;
   }
 
+  /** An empty array has no bits in common with any other. */
   andWithCountBits(second: BitArray, value: boolean): number {
+    if (this._length === 0 || second._length === 0)
+      return value ? 0 : this._length;
     return this._core.andWithCountBits(second._core, value);
   }
 
