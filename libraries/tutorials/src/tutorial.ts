@@ -248,7 +248,7 @@ export abstract class Tutorial extends DG.Widget {
       }
 
       await this._run();
-      await this.cleanup();
+      await this._cleanup();
     } catch (error) {
       // a closed tutorial ends here: its steps throw TutorialClosedError
       if (!this.closed) {
@@ -738,8 +738,17 @@ export abstract class Tutorial extends DG.Widget {
 
   /** Closes all visual components that were added when working on tutorial, e.g., table views. */
   _closeAll(): void {
-    this.cleanup();
+    this._cleanup();
     this._closeTable();
+  }
+
+  /** What is left on the server is no reason to fail the tutorial. */
+  private async _cleanup(): Promise<void> {
+    try {
+      await this.cleanup();
+    } catch (e) {
+      console.error('Tutorial cleanup failed', this.name, e);
+    }
   }
 
   private _closeTable(): void {
