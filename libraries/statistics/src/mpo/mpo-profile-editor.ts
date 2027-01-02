@@ -636,7 +636,8 @@ export class MpoProfileEditor {
 
   private buildComputeIcon(prop: PropertyDesirability): HTMLElement {
     return ui.iconFA('calculator', async () => {
-      const computeFunctions = discoverComputeFunctions('HitTriageFunction');
+      // a TemplateFunction is {package, name}: a script or a query chosen here would be dropped
+      const computeFunctions = {...discoverComputeFunctions('HitTriageFunction'), scripts: [], queries: []};
       const template = {
         compute: {
           descriptors: {enabled: false, args: []},
