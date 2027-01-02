@@ -382,9 +382,12 @@ export class GroupAnalysisViewer extends DG.JsViewer {
     const df = this.extractGroupAndAnalyzedColFromInitialDf(colToAnalyzeName);
     const currentGroup = [];
     const otherGroup = [];
-    const rawData = df.col(colToAnalyzeName)!.getRawData();
+    const col = df.col(colToAnalyzeName)!;
+    const rawData = col.getRawData();
     const rowCount = df.rowCount;
     for (let i = 0; i < rowCount; i++) {
+      if (col.isNone(i))
+        continue;
       let otherGroupFound = false;
       for (const group of this.groupByColumnNames) {
         if (df.get(group, i) !== this.grouppedDf!.get(group, idx!))
