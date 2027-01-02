@@ -10,6 +10,9 @@ import {FitChartCellRenderer} from '../fit/fit-renderer';
 import {IFitChartData} from '@datagrok-libraries/statistics/src/fit/fit-curve';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
 import {getChartBounds} from '@datagrok-libraries/statistics/src/fit/fit-data';
+import {drawnViewportKey, drawnViewports} from '../fit/fit-chart-data';
+import {handleClick} from '../fit/fit-interaction';
+import {inflateScreenBounds} from '../fit/fit-layout';
 
 
 export function createIFitChartData(seriesLength: number): IFitChartData {
@@ -126,6 +129,38 @@ category('rendering', () => {
     console.log(`curves rendering took ${time} ms`);
     return time;
   }, {benchmark: true});
+});
+
+category('rendering: hit test', () => {
+  test('a click toggles the point it lands on when the curve runs past the points', async () => {
+    // the plot widens to keep this curve in view, so the points sit elsewhere than their own bounds put them
+    const points = [1e-9, 1e-8, 1e-7, 1e-6].map((x) => ({x, y: 5 + 95 / (1 + Math.pow(10, Math.log10(x) + 6.5))}));
+    const col = DG.Column.fromStrings('curve', [JSON.stringify({chartOptions: {logX: true}, series: [{fitFunction: 'sigmoid',
+      clickToToggle: true, showPoints: 'points', points, parameters: [180, 1, Math.pow(10, -6.5), -60]}]})]);
+    col.semType = FitConstants.FIT_SEM_TYPE;
+    const df = DG.DataFrame.fromColumns([col]);
+    // parsed charts are cached by table name and column, so a test table of its own
+    df.name = 'hit test';
+    const grid = DG.Viewer.grid(df);
+    grid.root.style.cssText = 'width:600px;height:400px';
+    document.body.append(grid.root);
+    try {
+      grid.props.rowHeight = 220;
+      grid.col('curve')!.width = 320;
+      const gridCell = grid.cell('curve', 0);
+      const b = gridCell.bounds;
+      const renderer = new FitChartCellRenderer();
+      renderer.render(grid.canvas.getContext('2d')!, b.x, b.y, b.width, b.height, gridCell, null as any);
+      const viewport = drawnViewports.get(drawnViewportKey(gridCell.cell))!.viewport;
+      expect(inflateScreenBounds(b).toString(), drawnViewports.get(drawnViewportKey(gridCell.cell))!.screen.toString());
+      handleClick(gridCell, {offsetX: viewport.xToScreen(points[1].x), offsetY: viewport.yToScreen(points[1].y)} as MouseEvent, renderer);
+      const outliers = JSON.parse(col.get(0)).series[0].points.map((p: {outlier?: boolean}) => p.outlier ? 1 : 0).join('');
+      expect(outliers, '0100');
+    }
+    finally {
+      grid.root.remove();
+    }
+  });
 });
 
 /** The pixels [renderer] inks drawing [chartData] as a cell outside any grid, as a plugin draws a curve. */

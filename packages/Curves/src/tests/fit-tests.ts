@@ -8,7 +8,7 @@ import {
   getSeriesFit,
   toDataSpace,
 } from '@datagrok-libraries/statistics/src/fit/fit-data';
-import {getDataPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
+import {getDataPoints, getMedianPoints} from '@datagrok-libraries/statistics/src/fit/fit-points';
 import {
   fitSeries,
   fitFunctions,
@@ -273,6 +273,13 @@ category('fit', () => {
     expect(explicitFit.rSquared, defaultFit.rSquared);
     expect(explicitFit.auc, defaultFit.auc);
     expect(logFit.rSquared === defaultFit.rSquared, false);
+  });
+
+  test('getMedianPoints groups replicates that are not next to each other', async () => {
+    // a PZFX import lists the replicates subcolumn by subcolumn
+    const medians = getMedianPoints({x: [1, 2, 3, 1, 2, 3, 1, 2, 3], y: [10, 20, 30, 12, 22, 32, 11, 21, 31]});
+    expectArray(medians.x, [1, 2, 3]);
+    expectArray(medians.y, [11, 21, 31]);
   });
 
   test('statisticsProperties', async () => {
