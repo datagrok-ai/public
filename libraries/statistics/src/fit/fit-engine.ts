@@ -873,6 +873,17 @@ export function isFit<K extends keyof FitTypeMap>(fit: Fit, name: K): fit is Fit
   return fit.name === name;
 }
 
+// the fallback keeps what the old notation also took: statements after the arrow without braces
+function compileArrow(source: string): Function {
+  try {
+    return new Function(`return (${source});`)();
+  }
+  catch (_) {
+    const arrow = source.indexOf('=>');
+    return new Function(source.slice(0, arrow).trim().slice(1, -1), source.slice(arrow + 2));
+  }
+}
+
 export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescription): FitFunction<Fit> {
   // a series reaches here without one whenever the option was cleared, and the panel and the renderer
   // both ask before anything fills the default in - naming none is naming the default
@@ -883,12 +894,8 @@ export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescr
   else if (!fitFunctions[seriesFitFunc.name]) {
     const name = seriesFitFunc.name;
     const paramNames = seriesFitFunc.parameterNames;
-    const fitFunctionParts = seriesFitFunc.function.split('=>').map((elem) => elem.trim());
-    const getInitParamsParts = seriesFitFunc.getInitialParameters.split('=>').map((elem) => elem.trim());
-    const fitFunction = new Function(fitFunctionParts[0].slice(1, fitFunctionParts[0].length - 1),
-      `${fitFunctionParts[1].includes(';') ? '' : 'return '}${fitFunctionParts[1]}`);
-    const getInitParamsFunc = new Function(getInitParamsParts[0].slice(1, getInitParamsParts[0].length - 1),
-      `return ${getInitParamsParts[1]}`);
+    const fitFunction = compileArrow(seriesFitFunc.function);
+    const getInitParamsFunc = compileArrow(seriesFitFunc.getInitialParameters);
     const fitFunc = new JsFunction(name, (fitFunction as (params: Float32Array, x: number) => number),
       (getInitParamsFunc as (x: number[], y: number[]) => Float32Array), paramNames);
     fitFunctions[name] = fitFunc;
