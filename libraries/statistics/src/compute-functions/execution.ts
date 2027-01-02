@@ -246,8 +246,10 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
       continue;
     }
     const added = DG.Column.fromType(col.type, name, dataFrame.rowCount);
-    for (const [tag, value] of col.tags)
-      added.setTag(tag, value);
+    for (const [tag, value] of [...target?.tags ?? [], ...col.tags]) {
+      if (!formulaTags.has(tag))
+        added.setTag(tag, value);
+    }
     added.init((i) => sourceRow[i] < 0 || col.isNone(sourceRow[i]) ? null : col.get(sourceRow[i]));
     if (!target) {
       dataFrame.columns.add(added);
@@ -261,6 +263,9 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   }
   dataFrame.fireValuesChanged();
 }
+
+const formulaTags = new Set([DG.Tags.Formula, DG.Tags.FormulaColumnIsVectorFunc, DG.Tags.IgnoreFormulaColumnRecalculation,
+  DG.Tags.FormulaErrorBehavior, DG.Tags.FormulaErrorColumn]);
 
 /** The row of the calculated copy for each row the table has now, -1 for none: rows may be added, removed or edited meanwhile. */
 function sourceRows(before: any[], now: any[]): number[] {
