@@ -1015,6 +1015,8 @@ function objectiveFactory(targetFunc: (params: Float32Array, x: number) => numbe
   const pred = new Array<number>(n).fill(0);
   const residuals = new Array<number>(n).fill(0);
   const squares = new Array<number>(n).fill(0);
+  const scaled = new Array<number>(n).fill(0);
+  const scale = errorScale(data.y);
   const proportional = errorModel === FitErrorModel.PROPORTIONAL;
   return (params: Float32Array) => {
     let sum = 0;
@@ -1022,16 +1024,17 @@ function objectiveFactory(targetFunc: (params: Float32Array, x: number) => numbe
       pred[i] = targetFunc(params, data.x[i]);
       residuals[i] = data.y[i] - pred[i];
       squares[i] = residuals[i] * residuals[i];
-      sum += proportional ? squares[i] / (pred[i] * pred[i]) : squares[i];
+      scaled[i] = scale(pred[i]);
+      sum += proportional ? squares[i] / (scaled[i] * scaled[i]) : squares[i];
     }
     let sigmaA = proportional ? 0 : Math.sqrt(sum / n);
     let sigmaB = proportional ? Math.sqrt(sum / n) : 0;
     if (errorModel === FitErrorModel.COMBINED)
-      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, squares, pred));
+      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, squares, scaled));
 
     let likelihood = 0;
     for (let i = 0; i < n; i++) {
-      const variance = Math.pow(sigmaA + sigmaB * pred[i], 2);
+      const variance = Math.pow(sigmaA + sigmaB * scaled[i], 2);
       likelihood += squares[i] / variance + Math.log(2 * Math.PI * variance);
     }
     return {likelihood, residuals};
@@ -1039,21 +1042,35 @@ function objectiveFactory(targetFunc: (params: Float32Array, x: number) => numbe
 }
 
 
+/** The magnitude the proportional error scales with: at least 1% of the y range, or a reading of 0 has no variance
+ * and pulls the curve through it. */
+function errorScale(y: number[]): (pred: number) => number {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of y) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  const floor = (max - min) / 100;
+  return (pred) => Math.max(Math.abs(pred), floor);
+}
+
 function getSigma(targetFunc: (params: Float32Array, x: number) => number,
   data: {y: number[], x: number[]}, errorModel: FitErrorModelType, params: Float32Array): {sigmaA: number, sigmaB: number} {
   let sigmaA = 0;
   let sigmaB = 0;
 
   const obs = data.y;
-  const pred = data.x.map((x) => targetFunc(params, x));
-  const residuals = obs.map((obs, i) => obs - pred[i]);
+  const scale = errorScale(obs);
+  const pred = data.x.map((x) => scale(targetFunc(params, x)));
+  const residuals = obs.map((obs, i) => obs - targetFunc(params, data.x[i]));
   const residuesSquares = residuals.map((res) => Math.pow(res, 2));
 
   for (let i = 0; i < residuesSquares.length; i++) {
     if ([FitErrorModel.CONSTANT, FitErrorModel.COMBINED].includes(errorModel))
       sigmaA += residuesSquares[i];
     else if (errorModel === FitErrorModel.PROPORTIONAL)
-      sigmaB += Math.pow(residuals[i] / Math.abs(pred[i]), 2);
+      sigmaB += Math.pow(residuals[i] / pred[i], 2);
   }
   sigmaA = Math.sqrt(sigmaA / residuesSquares.length);
   sigmaB = Math.sqrt(sigmaB / residuesSquares.length);
