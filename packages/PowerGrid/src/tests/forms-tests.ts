@@ -66,4 +66,18 @@ category('Forms viewer', () => {
       grok.shell.closeAll();
     }
   });
+
+  test('An edited cell shows its new value on the card', async () => {
+    const view = await formsView();
+    try {
+      const forms = await formsViewer(view);
+      await waitUntil(() => !forms.isRenderPending, 'the cards did not settle', 5000);
+      view.grid.cell('subj', PINNED_ROW).setValue(999999);
+      const shown = () => forms.getWidgetStatus().values!['subj of pinned card 1'];
+      await waitUntil(() => shown() === '999999', 'the card kept the old value', 5000);
+    }
+    finally {
+      grok.shell.closeAll();
+    }
+  });
 });

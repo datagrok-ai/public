@@ -256,6 +256,7 @@ export class FormsViewer extends DG.JsViewer {
     sub(this.dataFrame.selection.onChanged, () => this.render());
     sub(this.dataFrame.filter.onChanged, () => this.render());
     sub(this.dataFrame.onMetadataChanged, () => this.render());
+    sub(this.dataFrame.onValuesChanged.pipe(filter((e) => this.isColumnUsed(e?.args?.column))), () => this.render());
 
     const gridSubTimer = setTimeout(() => {
       this._timers.delete(gridSubTimer);
@@ -556,6 +557,13 @@ export class FormsViewer extends DG.JsViewer {
       return grid.sortTypes;
     else
       return [];
+  }
+
+  /** Whether the cards show, sort by or take colors from [col]; a change of no particular column may be of any. */
+  private isColumnUsed(col?: DG.Column): boolean {
+    return !col || this.getSortByColumns().includes(col.name) ||
+      this.fieldsColumnNames.some((name) => name === col.name ||
+        this.dataFrame.col(name)?.getTag(DG.Tags.ColorCodingLinkedColumnName) === col.name);
   }
 
   render() {
