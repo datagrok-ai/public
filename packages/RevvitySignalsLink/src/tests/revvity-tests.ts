@@ -114,11 +114,26 @@ category('revvity signals filters', () => {
   const match = (...conditions: (SimpleCondition | ComplexCondition)[]): ComplexCondition =>
     ({logicalOperator: Operators.Logical.and, conditions});
   const toQuery = (condition: ComplexCondition) => JSON.stringify(convertComplexConditionToSignalsSearchQuery(condition).query);
+  const fill = (qb: QueryBuilder, index: number, text: string) => {
+    const input = qb.root.querySelectorAll<HTMLInputElement>('.query-builder-filter-value input')[index];
+    input.value = text;
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  };
 
   test('loaded dates', async () => {
     const saved = match({field: 'createdAt', operator: Operators.BETWEEN, value: [dayjs('2026-01-02'), dayjs('2026-02-03')]});
     const qb = new QueryBuilder(getDefaultProperties());
     qb.loadCondition(saved);
     expect(toQuery(qb.condition), toQuery(saved));
+  });
+
+  test('no search while a filter is empty', async () => {
+    const greater: SimpleCondition = {field: 'mw', operator: Operators.GT, value: undefined};
+    const qb = new QueryBuilder([mw], match({...greater}, {...greater}));
+    await waitUntil(() => qb.invalid, 'Empty filters are valid');
+    fill(qb, 1, '5');
+    expect(qb.invalid, true);
+    fill(qb, 0, '5');
+    expect(qb.invalid, false);
   });
 });

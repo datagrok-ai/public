@@ -11,6 +11,7 @@
 * color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * core#3506: Query builder: Fixed a date "between" condition losing its inputs, and its dates turning into text, when it is loaded from a saved search, the history or a link
+* core#3506: Query builder: Fixed `invalid` and `validationError` following only the condition edited last: a query with an empty condition counted as valid, and one switched to a boolean field stayed invalid
 
 ## 4.8.2 (2026-12-09)
 

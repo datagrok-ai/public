@@ -67,7 +67,7 @@ export class BaseConditionEditor<T = any> {
         const inputs = this.initializeEditor(prop).then((inputs) => {
             inputs.forEach((input) => {
                 input.onChanged.subscribe(() => {
-                    this.onValidationError.next(!input.validate());
+                    this.onValidationError.next(inputs.some((it) => !it.validate()));
                 });
             });
             if(inputs.some((it) => !it.validate()))
@@ -454,6 +454,7 @@ export class QueryBuilder {
     private _historyCacheKey: string;
     private historyIcon: HTMLElement | null = null;
     private historyIconOnTop = false;
+    private invalidEditors: Set<HTMLElement> = new Set();
 
     constructor(properties: DG.Property[], initialCondition?: ComplexCondition, layout: QueryBuilderLayout = QueryBuilderLayout.Standard,
         historyCacheKey: string = '', historyIconOnTop = false) {
@@ -623,8 +624,10 @@ export class QueryBuilder {
     ): HTMLElement {
 
         //reset validation status
-        this.invalid = false;
-        this.validationError.next(false);
+        if (nestingLevel === 0) {
+            this.invalidEditors.clear();
+            this.updateValidity();
+        }
 
         if (!condition) {
             condition = {
@@ -677,14 +680,19 @@ export class QueryBuilder {
 
             const createEditor = (property: DG.Property, operator: string, condition: SimpleCondition) => {
                 ui.empty(criteriaDiv);
+                this.invalidEditors.delete(criteriaDiv);
+                this.updateValidity();
                 const registry = ConditionRegistry.getInstance();
                 const editor = registry.getConditionEditor(property, operator, condition);
                 editor.onChanged.subscribe(() => {
                     this.filterValueChanged.next(editor.condition);
                 });
                 editor.onValidationError.subscribe((error) => {
-                    this.invalid = error;
-                    this.validationError.next(error);
+                    //an editor that is replaced while it initializes can still report
+                    if (!this.root.contains(editor.root))
+                        return;
+                    error ? this.invalidEditors.add(criteriaDiv) : this.invalidEditors.delete(criteriaDiv);
+                    this.updateValidity();
                 });
                 criteriaDiv.append(editor.root);
             }
@@ -817,6 +825,11 @@ export class QueryBuilder {
             container.classList.add('property-query-builder-multipe-filelds');
 
         return container;
+    }
+
+    private updateValidity(): void {
+        this.invalid = this.invalidEditors.size > 0;
+        this.validationError.next(this.invalid);
     }
 
     generateNestingColor(level: number): string {
