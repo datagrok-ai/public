@@ -1,5 +1,10 @@
+import {Readable} from 'stream';
 import {describe, it, expect, afterEach, beforeEach, vi} from 'vitest';
-import {NodeApiClient} from '../utils/node-dapi';
+// @ts-ignore
+import nodeFetch from 'node-fetch';
+import {NodeApiClient, NodeDapi} from '../utils/node-dapi';
+
+vi.mock('node-fetch', () => ({default: vi.fn()}));
 
 const URL = 'http://stand/api';
 const ok = (body: any) => new Response(JSON.stringify(body), {status: 200, headers: {'content-type': 'application/json'}});
@@ -74,6 +79,16 @@ describe('fetchOrRetry', () => {
     expect(client.token).toBe('fresh');
   });
 
+  it.each([['getBytes'], ['putBytes'], ['postForBytes']] as const)('takes a new session once for %s too', async (method) => {
+    const denied = () => new Response('{"message":"Invalid session"}', {status: 401});
+    const spy = stub(denied, () => ok({token: 'fresh'}), () => new Response('data'));
+    expect(String(await new NodeApiClient(URL, 'stale', 'dev-key')[method]('/x', Buffer.from('b')))).toBe('data');
+    expect(spy).toHaveBeenCalledTimes(3);
+    const refused = stub(denied, () => ok({token: 'fresh'}), denied);
+    await expect(new NodeApiClient(URL, 'stale', 'dev-key')[method]('/x', Buffer.from('b'))).rejects.toThrow('Invalid session');
+    expect(refused).toHaveBeenCalledTimes(3);
+  });
+
   it('gives up when it has no key to re-authenticate with', async () => {
     stub(() => new Response('{"message":"Invalid session"}', {status: 401, headers: {'content-type': 'application/json'}}));
     const client = new NodeApiClient(URL, 'stale');
@@ -100,5 +115,33 @@ describe('fetchOrRetry', () => {
     stub(() => { throw Object.assign(new Error('timed out'), {name: 'TimeoutError'}); });
     const client = new NodeApiClient(URL, 'token');
     await expect(client.get('/projects/x')).rejects.toThrow('GET http://stand/api/projects/x: no answer in');
+  });
+
+  it('waits an hour for calls and batches, without the 300 s header limit of fetch, unless GROK_HTTP_TIMEOUT is set', async () => {
+    const deadline = vi.spyOn(AbortSignal, 'timeout');
+    const spy = stub(() => ok(1));
+    vi.mocked(nodeFetch).mockImplementation(async () => ok(1));
+    const dapi = new NodeDapi(new NodeApiClient(URL, 'token'));
+    try {
+      await dapi.functions.run('Pkg:slow');
+      await dapi.packages.install('Chem');
+      await dapi.batch({operations: []});
+      expect(nodeFetch).toHaveBeenCalledTimes(3);
+      await dapi.client.get('/projects/x');
+      vi.stubEnv('GROK_HTTP_TIMEOUT', '5000');
+      await dapi.functions.run('Pkg:slow');
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(deadline.mock.calls.flat()).toEqual([3600000, 3600000, 3600000, 60000, 5000]);
+    }
+    finally {
+      vi.unstubAllEnvs();
+      deadline.mockRestore();
+    }
+  });
+
+  it('a long call that answers with no content returns null', async () => {
+    const {Response: NodeFetchResponse} = await vi.importActual<any>('node-fetch');
+    vi.mocked(nodeFetch).mockImplementation(async () => new NodeFetchResponse(Readable.from([]), {status: 204}));
+    expect(await new NodeDapi(new NodeApiClient(URL, 'token')).functions.run('Pkg:silent')).toBeNull();
   });
 });

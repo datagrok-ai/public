@@ -47,6 +47,8 @@ export interface NodeApiError {
   body?: any;
 }
 
+// @ts-ignore
+import nodeFetch from 'node-fetch';
 import {keyLogin, keypairFor} from './keypair';
 
 const setting = (name: string, fallback: number): number => {
@@ -56,6 +58,12 @@ const setting = (name: string, fallback: number): number => {
 
 const BYTES_TIMEOUT_MS = setting('BYTES_TIMEOUT', 600000);
 
+/** A function call, a package install or a batch answers only when its work is done. */
+const callTimeout = (): number => setting('TIMEOUT', 3600000);
+
+/** Node's own fetch gives up after this long without response headers, whatever its signal; node-fetch waits. */
+const FETCH_HEADERS_TIMEOUT_MS = 300000;
+
 /** Load shedding, not a verdict on the request: the same call succeeds once the queue drains. */
 const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
 
@@ -64,7 +72,7 @@ const RETRIABLE_STATUS = new Set([429, 502, 503, 504]);
  * never consumed leaks a connection. Enough of them exhaust the pool, and the requests that
  * follow queue forever — before the request starts, so no deadline ever fires.
  */
-const discard = (res: Response): Promise<void> => res.body?.cancel() ?? Promise.resolve();
+const discard = (res: Response): Promise<unknown> => res.arrayBuffer(); // a node-fetch body has no cancel()
 
 /**
  * Without a deadline one unresponsive entity stalls a whole pull — `GET /projects/{id}` on a
@@ -74,19 +82,19 @@ const discard = (res: Response): Promise<void> => res.body?.cancel() ?? Promise.
  * by nature rather than stuck (`.d42` table data) asks for a longer one.
  */
 async function fetchOrRetry(url: string, opts: RequestInit, retriable: boolean,
-                            timeoutMs: number = setting('TIMEOUT', 60000)): Promise<Response> {
+                            timeoutMs: number = setting('TIMEOUT', 60000), send: typeof fetch = fetch): Promise<Response> {
   const retries = setting('RETRIES', 5);
   for (let attempt = 0; ; attempt++) {
     const last = !retriable || attempt >= retries;
     try {
-      const res = await fetch(url, {...opts, signal: AbortSignal.timeout(timeoutMs)});
+      const res = await send(url, {...opts, signal: AbortSignal.timeout(timeoutMs)});
       if (last || !RETRIABLE_STATUS.has(res.status))
         return res;
       await res.body?.cancel();
     } catch (err: any) {
       if (last)
         throw new Error(`${opts.method ?? 'GET'} ${url}: ` +
-          (err?.name === 'TimeoutError' ? `no answer in ${timeoutMs}ms` : err?.message ?? err));
+          (err?.name === 'TimeoutError' || err?.name === 'AbortError' ? `no answer in ${timeoutMs}ms` : err?.message ?? err));
     }
     // Capped: uncapped doubling turns a long retry budget into minutes asleep on one request.
     const backoff = Math.min(setting('BACKOFF', 1000) * Math.pow(2, attempt), setting('BACKOFF_MAX', 15000));
@@ -159,30 +167,26 @@ export class NodeApiClient {
     return true;
   }
 
-  async request(method: string, path: string, body?: any, headers?: Record<string, string>,
-                reauthed: boolean = false, timeoutMs?: number): Promise<any> {
-    const url = `${this.baseUrl}${path}`;
-    const opts: RequestInit = {
-      method,
-      headers: {
-        'Authorization': this.token,
-        'Content-Type': 'application/json',
-        ...this.logHeaders,
-        ...headers,
-      },
-    };
+  /** Sends one request of the session; a rejected session is renewed once and the request sent again. */
+  private async send(path: string, opts: RequestInit, retriable: boolean, timeoutMs?: number,
+                     fetcher?: typeof fetch): Promise<Response> {
+    const attempt = () => fetchOrRetry(`${this.baseUrl}${path}`,
+      {...opts, headers: {'Authorization': this.token, ...this.logHeaders, ...opts.headers as Record<string, string>}},
+      retriable, timeoutMs, fetcher);
+    const res = await attempt();
+    if (res.status !== 401)
+      return res;
+    const refusal = await res.text(); // before the login: the deadline of this request also ends reading its answer
+    return await this.reauthenticate() ? attempt() : new Response(refusal, {status: res.status, headers: [...res.headers]});
+  }
+
+  async request(method: string, path: string, body?: any, headers?: Record<string, string>, timeoutMs?: number): Promise<any> {
+    const opts: RequestInit = {method, headers: {'Content-Type': 'application/json', ...headers}};
     if (body !== undefined)
       opts.body = JSON.stringify(body);
 
-    const res = await fetchOrRetry(url, opts, method === 'GET', timeoutMs);
-
-    if (res.status === 401 && !reauthed) {
-      const refusal = await res.text();
-      if (await this.reauthenticate())
-        return this.request(method, path, body, headers, true, timeoutMs);
-      const error = refusal || `HTTP ${res.status}`;
-      throw Object.assign(new Error(error), {apiError: {error, source: 'Server', errorCode: 401}});
-    }
+    const res = await this.send(path, opts, method === 'GET', timeoutMs,
+      (timeoutMs ?? 0) > FETCH_HEADERS_TIMEOUT_MS ? nodeFetch : undefined);
     if (!res.ok)
       await throwHttpError(res);
 
@@ -197,7 +201,7 @@ export class NodeApiClient {
 
   get(path: string): Promise<any> { return this.request('GET', path); }
   post(path: string, body?: any, timeoutMs?: number): Promise<any> {
-    return this.request('POST', path, body, undefined, false, timeoutMs);
+    return this.request('POST', path, body, undefined, timeoutMs);
   }
   del(path: string): Promise<any> { return this.request('DELETE', path); }
 
@@ -208,15 +212,8 @@ export class NodeApiClient {
    */
   async putBytes(path: string, bytes: Uint8Array | Buffer,
                  contentType: string = 'application/octet-stream'): Promise<any> {
-    const res = await fetchOrRetry(`${this.baseUrl}${path}`, {
-      method: 'POST',
-      headers: {
-        'Authorization': this.token,
-        'Content-Type': contentType,
-        ...this.logHeaders,
-      },
-      body: bytes as any,
-    }, false, BYTES_TIMEOUT_MS);
+    const res = await this.send(path, {method: 'POST', headers: {'Content-Type': contentType}, body: bytes as any},
+      false, BYTES_TIMEOUT_MS);
     if (!res.ok)
       await throwHttpError(res);
     const ct = res.headers.get('content-type') ?? '';
@@ -225,12 +222,8 @@ export class NodeApiClient {
 
   /** POST a JSON body and read the response as raw bytes (d42 query results). */
   async postForBytes(path: string, body: any): Promise<Buffer> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      method: 'POST',
-      headers: {'Authorization': this.token, 'Content-Type': 'application/json', ...this.logHeaders},
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(BYTES_TIMEOUT_MS),
-    });
+    const res = await this.send(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)},
+      false, BYTES_TIMEOUT_MS);
     if (!res.ok)
       await throwHttpError(res);
     return Buffer.from(await res.arrayBuffer());
@@ -238,7 +231,7 @@ export class NodeApiClient {
 
   /** GET raw bytes — d42 table data, file content, model blobs. */
   async getBytes(path: string): Promise<Buffer> {
-    const res = await fetchOrRetry(`${this.baseUrl}${path}`, {headers: {'Authorization': this.token, ...this.logHeaders}}, true, BYTES_TIMEOUT_MS);
+    const res = await this.send(path, {}, true, BYTES_TIMEOUT_MS);
     if (!res.ok)
       await throwHttpError(res);
     const bytes = Buffer.from(await res.arrayBuffer());
@@ -246,7 +239,7 @@ export class NodeApiClient {
     // Writing that into the bundle ships an error message as a table and only fails on the far
     // stand at push time; d42 never starts with `{`, so an envelope here is an error, not data.
     if (bytes[0] === 0x7B)
-      throwIfApiError(bytes.toString('utf8'));
+      throwIfApiError(bytes.toString('utf8'), res.headers);
     return bytes;
   }
 }
@@ -635,7 +628,7 @@ export class NodeFuncsDataSource extends NodeHttpDataSource {
   async run(name: string, params?: Record<string, any>, debug: boolean = false): Promise<any> {
     const normalizedName = name.replace(':', '.');
     return this.client.post(`/public/v1/functions/${encodeURIComponent(normalizedName)}/call${debug ? '?debug=true' : ''}`,
-      params ?? {});
+      params ?? {}, callTimeout());
   }
 
   /** The public API has no DELETE for functions; scripts and queries go to their own routers. */
@@ -784,14 +777,14 @@ export class NodeFilesDataSource {
    * The connector can contain colons (the namespace separator); the file path
    * starts after the first `/`. Colons in the connector segment are converted
    * to `.` so it forms a single URL path segment (the Dart server reverses
-   * this with `replaceAll('.', ':')`).
+   * this with `replaceAll('.', ':')`). The path comes back escaped for a URL.
    */
   private splitPath(filePath: string): {connector: string; path: string} {
     const slashIdx = filePath.indexOf('/');
     if (slashIdx === -1)
       return {connector: filePath.replace(/:/g, '.'), path: ''};
     const connector = filePath.slice(0, slashIdx).replace(/:/g, '.');
-    const path = filePath.slice(slashIdx + 1);
+    const path = filePath.slice(slashIdx + 1).replace(/[%?#]/g, encodeURIComponent);
     return {connector, path};
   }
 
@@ -1119,7 +1112,7 @@ export class NodeDapi {
   }
 
   async batch(request: BatchRequest): Promise<BatchResponse> {
-    return this.client.post('/public/v1/batch', request);
+    return this.client.post('/public/v1/batch', request, callTimeout());
   }
 
   /**

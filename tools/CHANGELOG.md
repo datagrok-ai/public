@@ -5,6 +5,12 @@
 * core#2851: `grok stresstest`: Added `--duration` (seconds to hold each thread level) and `--tokens-file` (one session token per line: the runner's worker processes act as different users)
 * core#2389: `grok testall`: Fails with the error when the platform's Dart tests fail to load, instead of running without the Core tests
 * core#3381: `grok s`, `grok publish`: Show why the server refused a request instead of "Operation caused an exception"
+* core#3480: `grok s files`, `grok s pull`, `grok s push`: Fixed file names with `#`, `?` or `%`: `files delete` of `dir/#x.csv` deleted the whole folder, `files put` could overwrite another file
+* core#3480: `grok s files get`: Writes the exact bytes of the file, whatever `--output` says; binary files were damaged and a JSON file was printed as a table
+* core#3480: `grok s functions run`, `grok s batch`, `grok s packages install`: Wait for the answer for up to an hour instead of a minute (`GROK_HTTP_TIMEOUT` still overrides it)
+* core#3480: `grok s functions run`: A comma inside quotes stays in the argument, and an object that does not parse is an error instead of a call without arguments
+* core#3480: `grok s pull`, `grok s push`, `grok s files`, `grok s tables upload`: A session rejected in the middle of a run is renewed for file and table data too
+* core#3480: `grok s <entity> list --offset`: Fixed an offset that is not a multiple of `--limit` being rounded down to a page
 
 ## 6.7.13 (2026-12-09)
 

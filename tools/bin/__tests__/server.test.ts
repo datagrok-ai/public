@@ -1,8 +1,36 @@
-import {describe, it, expect, beforeEach, afterEach} from 'vitest';
+import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import * as os from 'os';
 import * as fs from 'fs';
 import * as path from 'path';
-import {parseFuncCall, buildInlineManifest, resolveManifestSources} from '../commands/server';
+import {server, parseFuncCall, buildInlineManifest, resolveManifestSources} from '../commands/server';
+import {createClient} from '../utils/server-client';
+
+vi.mock('../utils/server-client', async (original) => ({...await original<object>(), createClient: vi.fn()}));
+
+describe('server', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('files get writes the exact bytes', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0xff, 0xfe, 0x00]);
+    vi.mocked(createClient).mockResolvedValue({getBytes: async () => bytes, get: async () => bytes.toString()} as any);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    await server({_: ['s', 'files', 'get', 'System:DemoFiles/a.png']});
+    expect(write.mock.calls).toEqual([[bytes]]);
+  });
+
+  it.each(['users', 'scripts'])('%s list --offset between two pages returns the asked rows', async (entity) => {
+    const get = async (url: string) => {
+      const query = new URLSearchParams(url.split('?')[1]);
+      const limit = Number(query.get('limit'));
+      return [0, 1, 2, 3, 4, 5, 6].slice((Number(query.get('page')) - 1) * limit).slice(0, limit);
+    };
+    vi.mocked(createClient).mockResolvedValue({get, request: (_: string, url: string) => get(url)} as any);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await server({_: ['s', entity, 'list'], limit: 3, offset: 2, output: 'json'});
+    expect(JSON.parse(log.mock.calls[0][0])).toEqual([2, 3, 4]);
+  });
+});
 
 describe('parseFuncCall', () => {
   it('parses a single string argument', () => {
@@ -31,6 +59,16 @@ describe('parseFuncCall', () => {
       name: 'Pkg:fn',
       params: {'0': 1, '1': 'hello', '2': 3.14},
     });
+  });
+
+  it('keeps a comma inside quotes, and a quote or a backslash inside an argument', () => {
+    expect(parseFuncCall(`fn("2,4-dinitrophenol", 'a, b', 5'-ACGT, "C/C=C\\C", 3)`).params)
+      .toEqual({'0': '2,4-dinitrophenol', '1': 'a, b', '2': '5\'-ACGT', '3': 'C/C=C\\C', '4': 3});
+  });
+
+  it('leaves the strings of an object as they are, and refuses one that does not parse', () => {
+    expect(parseFuncCall('fn({s: "a, b: 1"})').params).toEqual({s: 'a, b: 1'});
+    expect(() => parseFuncCall(`fn({s: 'x'})`)).toThrow('Cannot parse the arguments');
   });
 
   it('parses an object argument with quoted keys', () => {

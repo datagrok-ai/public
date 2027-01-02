@@ -237,6 +237,13 @@ The server binds arguments by parameter name, so positional values are mapped on
 function's inputs in declared order (one extra lookup of the function); more values than inputs
 is an error. Named arguments are sent as they are.
 
+Quote a positional argument that contains a comma: `'Pkg:fn("2,4-dinitrophenol", 3)'`. A backslash
+in it is an ordinary character. Named arguments are JSON with optional quotes around the names, so
+strings need double quotes; an object that does not parse is an error.
+
+A function call, a batch and a package install wait for the answer for up to an hour, other JSON
+requests for a minute. `GROK_HTTP_TIMEOUT` (milliseconds) replaces both.
+
 ## Listing functions with filters
 
 `grok s functions list` composes a smart filter from flags so you don't have to hand-roll
@@ -272,7 +279,7 @@ contain colons (the namespace separator).
 grok s files list "System:AppData" -r                          # recursive
 grok s files list "System:AppData/MyPlugin"                    # path, kind (file|dir), size, updatedOn
 grok s files list "System:DemoFiles" --output quiet            # paths only, pipe-friendly
-grok s files get  "System:AppData/MyPlugin/config.json"
+grok s files get  "System:AppData/MyPlugin/logo.png" > logo.png  # the exact bytes, whatever --output says
 grok s files put  ./smiles.csv "System:DemoFiles/smiles.csv"   # upload local file
 grok s files delete "System:AppData/MyPlugin/old.csv"
 ```
@@ -339,7 +346,7 @@ Semantics worth knowing:
   which pins the concrete latest version) stays put until you change it.
 - **Install is synchronous** — the call returns once the version is downloaded,
   published, and made current. A heavy first-time install (e.g. Chem) can take
-  minutes; if the HTTP call times out, just re-run it — install is idempotent, and
+  minutes; if the HTTP call times out (after an hour), just re-run it — install is idempotent, and
   a version that finished installing server-side is activated instantly on retry.
 - Multi-package `install`/`update` runs sequentially and prints a per-package
   status table (`installed` / `noop` / `error`); a partial failure sets exit code 1.
