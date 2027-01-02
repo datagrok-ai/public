@@ -62,6 +62,9 @@ function getInitialParams(
           optParams[i][j] = restrictionsBottom[j];
         else if (optParams[i][j] > restrictionsTop[j])
           optParams[i][j] = restrictionsTop[j];
+        // a start on a bound steps inwards, or the simplex is flat along this parameter
+        if (optParams[i][j] === paramsInitial[j])
+          optParams[i][j] = Math.min(Math.max(paramsInitial[j] - initScale * paramsInitial[j], restrictionsBottom[j]), restrictionsTop[j]);
       }
     }
     pointObjectives[i] = objectiveFunc(optParams[i]).likelihood;

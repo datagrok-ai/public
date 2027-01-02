@@ -87,6 +87,17 @@ export abstract class FitFunction<T = Fit> {
   inverse(_params: Float32Array, _fraction: number): number | undefined {
     return undefined;
   }
+
+  /** The form this function takes when x is log10 of the concentration. */
+  onLogX(): FitFunction<T> {
+    return this;
+  }
+
+  /** How far around each parameter the restarts look. */
+  searchRadius(params: Float32Array, scale: number, _x: number[]): number[] {
+    return Array.from(params, (p) => Math.abs(p * scale));
+  }
+
   abstract fillParams(fitCurve: FitCurve, data: IFitSeries, dataPoints?: {x: number[], y: number[]}, logOptions?: LogOptions): T;
   abstract y(params: Float32Array, x: number): number;
   abstract getInitialParameters(x: number[], y: number[]): Float32Array;
@@ -427,6 +438,24 @@ export class LinearFunction extends FitFunction<LinearFit> {
   }
 }
 
+function fallsWithX(x: number[], y: number[]): boolean {
+  let lowest = 0;
+  let highest = 0;
+  for (let i = 1; i < x.length; i++) {
+    if (x[i] < x[lowest])
+      lowest = i;
+    if (x[i] > x[highest])
+      highest = i;
+  }
+  return y[lowest] > y[highest];
+}
+
+// relative to itself, an inflection near 0 on its axis (1 uM on a log one) is never moved
+function inflectionSearchRadius(radius: number[], x: number[]): number[] {
+  radius[2] = Math.max(radius[2], (Math.max(...x) - Math.min(...x)) / 4);
+  return radius;
+}
+
 /** Class that implements the sigmoid function */
 export class SigmoidFunction extends FitFunction<SigmoidFit> {
   get name(): string {
@@ -465,6 +494,10 @@ export class SigmoidFunction extends FitFunction<SigmoidFit> {
     return sigmoid(params, x);
   }
 
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
+  }
+
   /** @param {Float32Array} params - [top, slope, ic50, bottom].
    * @param {number} fraction - the travelled fraction.
    * @return {number} the x at that fraction. */
@@ -487,7 +520,7 @@ export class SigmoidFunction extends FitFunction<SigmoidFit> {
       }
     }
     const xAtMedY = x[nearestXIndex];
-    const slope = y[0] > y[y.length - 1] ? 1 : -1;
+    const slope = fallsWithX(x, y) ? 1 : -1;
 
     // params are: [max, tan, IC50, min]
     const params = new Float32Array(4);
@@ -630,11 +663,32 @@ export class FourPLRegressionFunction extends FitFunction<FourPLRegressionFit> {
       }
     }
     const ec50 = x[nearestXIndex];
-    const slope = y[0] > y[y.length - 1]? -10 : 10;
+    const slope = fallsWithX(x, y) ? 1 : -1;
     params.set([top, slope, ec50, bottom]);
     return params;
   }
+
+  override onLogX(): FitFunction<FourPLRegressionFit> {
+    return fourPLRegressionLogX;
+  }
 }
+
+/** The regression with x and EC50 in log10, where (x / EC50)^slope is 10^((x - EC50) * slope). */
+class FourPLRegressionLogXFunction extends FourPLRegressionFunction {
+  override y(params: Float32Array, x: number): number {
+    return sigmoid(params, x);
+  }
+
+  override inverse(params: Float32Array, fraction: number): number {
+    return params[2] + Math.log10(fraction / (1 - fraction)) / Math.abs(params[1]);
+  }
+
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
+  }
+}
+
+const fourPLRegressionLogX = new FourPLRegressionLogXFunction();
 
 export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
   override get name(): string {
@@ -662,21 +716,19 @@ export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
     return fourPLDoseResponse(params, x);
   }
 
-  /** The regression's start with a Hill slope of 1 per decade, falling where y falls from the lowest x to the
-   * highest. At 10, a curve sampled at dilution steps is a step between two concentrations and the fit stayed
-   * where it started; the regression reads the direction from the first and last points, the wrong one for a
-   * series listed from the highest concentration down. */
+  /** Already in log10 of the concentration. */
+  override onLogX(): FitFunction<FourPLRegressionFit> {
+    return this;
+  }
+
+  override searchRadius(params: Float32Array, scale: number, x: number[]): number[] {
+    return inflectionSearchRadius(super.searchRadius(params, scale, x), x);
+  }
+
+  /** The regression's start with the Hill slope's sign the other way round: here a falling curve has a negative one. */
   override getInitialParameters(x: number[], y: number[]): Float32Array {
     const params = super.getInitialParameters(x, y);
-    let lowest = 0;
-    let highest = 0;
-    for (let i = 1; i < x.length; i++) {
-      if (x[i] < x[lowest])
-        lowest = i;
-      if (x[i] > x[highest])
-        highest = i;
-    }
-    params[1] = y[lowest] > y[highest] ? -1 : 1;
+    params[1] = -params[1];
     return params;
   }
 
@@ -821,6 +873,17 @@ export function isFit<K extends keyof FitTypeMap>(fit: Fit, name: K): fit is Fit
   return fit.name === name;
 }
 
+// the fallback keeps what the old notation also took: statements after the arrow without braces
+function compileArrow(source: string): Function {
+  try {
+    return new Function(`return (${source});`)();
+  }
+  catch (_) {
+    const arrow = source.indexOf('=>');
+    return new Function(source.slice(0, arrow).trim().slice(1, -1), source.slice(arrow + 2));
+  }
+}
+
 export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescription): FitFunction<Fit> {
   // a series reaches here without one whenever the option was cleared, and the panel and the renderer
   // both ask before anything fills the default in - naming none is naming the default
@@ -831,12 +894,8 @@ export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescr
   else if (!fitFunctions[seriesFitFunc.name]) {
     const name = seriesFitFunc.name;
     const paramNames = seriesFitFunc.parameterNames;
-    const fitFunctionParts = seriesFitFunc.function.split('=>').map((elem) => elem.trim());
-    const getInitParamsParts = seriesFitFunc.getInitialParameters.split('=>').map((elem) => elem.trim());
-    const fitFunction = new Function(fitFunctionParts[0].slice(1, fitFunctionParts[0].length - 1),
-      `${fitFunctionParts[1].includes(';') ? '' : 'return '}${fitFunctionParts[1]}`);
-    const getInitParamsFunc = new Function(getInitParamsParts[0].slice(1, getInitParamsParts[0].length - 1),
-      `return ${getInitParamsParts[1]}`);
+    const fitFunction = compileArrow(seriesFitFunc.function);
+    const getInitParamsFunc = compileArrow(seriesFitFunc.getInitialParameters);
     const fitFunc = new JsFunction(name, (fitFunction as (params: Float32Array, x: number) => number),
       (getInitParamsFunc as (x: number[], y: number[]) => Float32Array), paramNames);
     fitFunctions[name] = fitFunc;
@@ -850,10 +909,13 @@ export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescr
 export function fitSeries(series: IFitSeries, fitFunc: FitFunction, dataPoints?: {x: number[], y: number[]},
   logOptions?: LogOptions): FitCurve {
   dataPoints ??= getDataPoints(series, logOptions, false);
-  if (series.parameterBounds && logOptions?.logX)
-    series.parameterBounds[2] = logIC50ParameterBounds(series.parameterBounds[2]);
+  if (logOptions?.logX)
+    fitFunc = fitFunc.onLogX();
+  // the series keeps its bounds in data space: the fit works on a copy
+  const bounds = series.parameterBounds?.map((b, i) => logOptions?.logX &&
+    ['ic50', 'ec50'].includes(fitFunc.statisticFields[i]) ? logIC50ParameterBounds({...b}) : b);
   return fitData(getMedianPoints(dataPoints), fitFunc, series.errorModel ?? FitErrorModel.CONSTANT as FitErrorModelType,
-    series.parameterBounds);
+    bounds);
 }
 
 export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFunction<Fit>, errorModel?: FitErrorModelType,
@@ -863,25 +925,21 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
   let paramValues = fitFunction.getInitialParameters(data.x, data.y);
 
   const of = objectiveFactory(curveFunction, data, errorModel);
-  const bottomParamBounds = new Float32Array(fitFunction.parameterNames.length);
-  const topParamBounds = new Float32Array(fitFunction.parameterNames.length);
-  for (let i = 0; i < fitFunction.parameterNames.length; i++) {
-    bottomParamBounds[i] = paramValues[i] === 0 ? -1 : paramValues[i] - Math.abs(paramValues[i] * 0.5);
-    topParamBounds[i] = paramValues[i] === 0 ? 1 : paramValues[i] + Math.abs(paramValues[i] * 0.5);
-  }
-  const parameterBoundsBitset: DG.BitSet = DG.BitSet.create(fitFunction.parameterNames.length * 2);
-  if (parameterBounds && parameterBounds.length !== 0) {
-    for (let i = 0; i < parameterBounds.length; i++) {
-      if (parameterBounds[i].min !== undefined && parameterBounds[i].min !== null) {
-        bottomParamBounds[i] = parameterBounds[i].min!;
-        parameterBoundsBitset.set(i * 2, true);
-      }
-      if (parameterBounds[i].max !== undefined && parameterBounds[i].max !== null) {
-        topParamBounds[i] = parameterBounds[i].max!;
-        parameterBoundsBitset.set(i * 2 + 1, true);
-      }
+  const n = fitFunction.parameterNames.length;
+  const lower = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.min ?? -Infinity);
+  const upper = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.max ?? Infinity);
+  paramValues = Float32Array.from(paramValues, (p, i) => i < n ? Math.min(Math.max(p, lower[i]), upper[i]) : p);
+  const bottomParamBounds = new Float32Array(n);
+  const topParamBounds = new Float32Array(n);
+  const setSearchRange = (scale: number, ofZero: number) => {
+    const radius = fitFunction.searchRadius(paramValues, scale, data.x);
+    for (let i = 0; i < n; i++) {
+      const r = paramValues[i] === 0 ? Math.max(ofZero, radius[i]) : radius[i];
+      bottomParamBounds[i] = isFinite(lower[i]) ? lower[i] : paramValues[i] - r;
+      topParamBounds[i] = isFinite(upper[i]) ? upper[i] : paramValues[i] + r;
     }
-  }
+  };
+  setSearchRange(0.5, 1);
   const getConsistency = (extremum: Extremum) => {
     const residuals = of(extremum.point).residuals;
     let q1q4 = 0;
@@ -912,7 +970,7 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
       scaleReflection: NELDER_MEAD_DEFAULTS.SCALE_REFLECTION,
       scaleExpansion: NELDER_MEAD_DEFAULTS.SCALE_EXPANSION,
       scaleContraction: NELDER_MEAD_DEFAULTS.SCALE_CONTRACTION,
-    }, 10, paramValues);
+    }, 10, paramValues, true, lower, upper);
 
     minIdx = 0;
     for (let i = 1; i < optimization.extremums.length; i++) {
@@ -935,12 +993,7 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
     if (iter > 40 || continueOptimization === 3)
       break;
 
-    for (let i = 0; i < fitFunction.parameterNames.length; i++) {
-      if (!parameterBoundsBitset.get(i * 2))
-        bottomParamBounds[i] = paramValues[i] - Math.abs(paramValues[i] * (continueOptimization + 0.5));
-      if (!parameterBoundsBitset.get(i * 2 + 1))
-        topParamBounds[i] = paramValues[i] + Math.abs(paramValues[i] * (continueOptimization + 0.5));
-    }
+    setSearchRange(continueOptimization + 0.5, 0);
 
     iter++;
   } while (true);
@@ -957,38 +1010,50 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
 function objectiveFactory(targetFunc: (params: Float32Array, x: number) => number,
   data: {y: number[], x: number[]}, errorModel: FitErrorModelType):
     (params: Float32Array) => {likelihood: number, residuals: number[]} {
+  const n = data.x.length;
+  // one set of buffers for the whole fit: the optimizer calls this thousands of times
+  const pred = new Array<number>(n).fill(0);
+  const residuals = new Array<number>(n).fill(0);
+  const squares = new Array<number>(n).fill(0);
+  const scaled = new Array<number>(n).fill(0);
+  const scale = errorScale(data.y);
+  const proportional = errorModel === FitErrorModel.PROPORTIONAL;
   return (params: Float32Array) => {
-    let likelihood = 0;
-    let sigmaA = 0;
-    let sigmaB = 0;
-
-    const obs = data.y;
-    const pred = data.x.map((x) => targetFunc(params, x));
-    const residuals = obs.map((obs, i) => obs - pred[i]);
-    const residuesSquares = residuals.map((res) => Math.pow(res, 2));
-
-    for (let i = 0; i < residuesSquares.length; i++) {
-      if ([FitErrorModel.CONSTANT, FitErrorModel.COMBINED].includes(errorModel))
-        sigmaA += residuesSquares[i];
-      else if (errorModel === FitErrorModel.PROPORTIONAL)
-        sigmaB += residuesSquares[i] / (pred[i] * pred[i]);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      pred[i] = targetFunc(params, data.x[i]);
+      residuals[i] = data.y[i] - pred[i];
+      squares[i] = residuals[i] * residuals[i];
+      scaled[i] = scale(pred[i]);
+      sum += proportional ? squares[i] / (scaled[i] * scaled[i]) : squares[i];
     }
-    sigmaA = Math.sqrt(sigmaA / residuesSquares.length);
-    sigmaB = Math.sqrt(sigmaB / residuesSquares.length);
-
+    let sigmaA = proportional ? 0 : Math.sqrt(sum / n);
+    let sigmaB = proportional ? Math.sqrt(sum / n) : 0;
     if (errorModel === FitErrorModel.COMBINED)
-      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, residuesSquares, pred));
+      ({sigmaA, sigmaB} = getSigmasForCombinedErrorModel(sigmaA, sigmaB, squares, scaled));
 
-    const sigmaSqI: number[] = [];
-    for (let i = 0; i < residuesSquares.length; i++) {
-      sigmaSqI[i] = Math.pow(sigmaA + sigmaB * pred[i], 2);
-      likelihood += residuesSquares[i] / sigmaSqI[i] + Math.log(2 * Math.PI * sigmaSqI[i]);
+    let likelihood = 0;
+    for (let i = 0; i < n; i++) {
+      const variance = Math.pow(sigmaA + sigmaB * scaled[i], 2);
+      likelihood += squares[i] / variance + Math.log(2 * Math.PI * variance);
     }
-
     return {likelihood, residuals};
   };
 }
 
+
+/** The magnitude the proportional error scales with: at least 1% of the y range, or a reading of 0 has no variance
+ * and pulls the curve through it. */
+function errorScale(y: number[]): (pred: number) => number {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of y) {
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  const floor = (max - min) / 100;
+  return (pred) => Math.max(Math.abs(pred), floor);
+}
 
 function getSigma(targetFunc: (params: Float32Array, x: number) => number,
   data: {y: number[], x: number[]}, errorModel: FitErrorModelType, params: Float32Array): {sigmaA: number, sigmaB: number} {
@@ -996,15 +1061,16 @@ function getSigma(targetFunc: (params: Float32Array, x: number) => number,
   let sigmaB = 0;
 
   const obs = data.y;
-  const pred = data.x.map((x) => targetFunc(params, x));
-  const residuals = obs.map((obs, i) => obs - pred[i]);
+  const scale = errorScale(obs);
+  const pred = data.x.map((x) => scale(targetFunc(params, x)));
+  const residuals = obs.map((obs, i) => obs - targetFunc(params, data.x[i]));
   const residuesSquares = residuals.map((res) => Math.pow(res, 2));
 
   for (let i = 0; i < residuesSquares.length; i++) {
     if ([FitErrorModel.CONSTANT, FitErrorModel.COMBINED].includes(errorModel))
       sigmaA += residuesSquares[i];
     else if (errorModel === FitErrorModel.PROPORTIONAL)
-      sigmaB += Math.pow(residuals[i] / Math.abs(pred[i]), 2);
+      sigmaB += Math.pow(residuals[i] / pred[i], 2);
   }
   sigmaA = Math.sqrt(sigmaA / residuesSquares.length);
   sigmaB = Math.sqrt(sigmaB / residuesSquares.length);
@@ -1019,11 +1085,14 @@ function getSigmasForCombinedErrorModel(sigmaA: number, sigmaB: number, residues
   {sigmaA: number, sigmaB: number} {
   let likelihoodCombined = Number.MAX_VALUE;
   let finalProportion = 0;
+  // sigmaA is in units of y; the proportional part needs it relative to the size of y
+  const meanPred = pred.reduce((sum, p) => sum + p, 0) / pred.length;
+  const relative = meanPred === 0 ? 0 : sigmaA / meanPred;
   for (let i = 0; i <= 10; i++) {
     let likelihoodCombinedLocal = 0;
     const proportion = i / 10;
     const sigmaACombined = sigmaA * proportion;
-    const sigmaBCombined = sigmaA * (1 - proportion);
+    const sigmaBCombined = relative * (1 - proportion);
     const sigmaSqICombined: number[] = [];
     for (let j = 0; j < residuesSquares.length; j++) {
       sigmaSqICombined[j] = Math.pow(sigmaACombined + sigmaBCombined * pred[j], 2);
@@ -1034,7 +1103,7 @@ function getSigmasForCombinedErrorModel(sigmaA: number, sigmaB: number, residues
       finalProportion = proportion;
     }
   }
-  sigmaB = sigmaA * (1 - finalProportion);
+  sigmaB = relative * (1 - finalProportion);
   sigmaA = sigmaA * finalProportion;
 
   return {sigmaA, sigmaB};
@@ -1045,16 +1114,17 @@ export function getCurveConfidenceIntervals(data: {x: number[], y: number[]}, pa
   curveFunction: (params: Float32Array, x: number) => number, confidenceLevel: number = 0.05, errorModel: FitErrorModelType):
   FitConfidenceIntervals {
   const error = getSigma(curveFunction, data, errorModel, paramValues);
+  const scale = errorScale(data.y);
   const quantile = jStat.normal.inv(1 - confidenceLevel/2, 0, 1);
 
   const top = (x: number) => {
     const value = curveFunction(paramValues, x);
-    return value + quantile * (error.sigmaA + Math.abs(value) * error.sigmaB);
+    return value + quantile * (error.sigmaA + scale(value) * error.sigmaB);
   };
 
   const bottom = (x: number) => {
     const value = curveFunction(paramValues, x);
-    return value - quantile * (error.sigmaA + Math.abs(value) * error.sigmaB);
+    return value - quantile * (error.sigmaA + scale(value) * error.sigmaB);
   };
 
   return {confidenceTop: top, confidenceBottom: bottom};

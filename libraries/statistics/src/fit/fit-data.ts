@@ -140,7 +140,9 @@ export function getCurve(series: IFitSeries, fitFunc: FitFunction): (x: number) 
 export function getSeriesConfidenceInterval(series: IFitSeries, fitFunc: FitFunction, userParamsFlag: boolean,
   dataPoints?: {x: number[], y: number[]}, logOptions?: LogOptions): FitConfidenceIntervals {
   dataPoints ??= getDataPoints(series, logOptions, userParamsFlag);
-  const source = series.parameters ?? fitSeries(series, fitFunc, dataPoints).parameters;
+  const source = series.parameters ?? fitSeries(series, fitFunc, dataPoints, logOptions).parameters;
+  if (logOptions?.logX)
+    fitFunc = fitFunc.onLogX();
   const params = new Float32Array(source.length);
   params.set(source);
   return getCurveConfidenceIntervals(dataPoints, params, fitFunc.y, 0.05,
@@ -152,7 +154,9 @@ export function getSeriesFit<T extends Fit>(series: IFitSeries, fitFunc: FitFunc
   dataPoints?: {x: number[], y: number[]}, logOptions?: LogOptions): T {
   dataPoints ??= getDataPoints(series, logOptions, false);
   // never written back: they are in fit space, and the series contract is data space
-  const source = series.parameters ?? fitSeries(series, fitFunc, dataPoints).parameters;
+  const source = series.parameters ?? fitSeries(series, fitFunc, dataPoints, logOptions).parameters;
+  if (logOptions?.logX)
+    fitFunc = fitFunc.onLogX();
   const params = new Float32Array(source.length);
   params.set(source);
   return fitFunc.fillParams({fittedCurve: getFittedCurve(fitFunc.y, params), parameters: params},

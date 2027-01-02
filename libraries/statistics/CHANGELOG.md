@@ -2,6 +2,13 @@
 
 ## v.next
 
+* core#3511: Fit: `4pl-regression` on a log x axis fits 10^((x - EC50) * slope) instead of dividing logarithms: Hill slopes were 16 to 48 where 1.1 to 3.7 is right, and curves around 1 uM did not fit. New `FitFunction.onLogX()`. Saved Hill slopes change when recalculated
+* core#3511: Fit: Restarts search around an IC50 or EC50 near 0 on its axis (about 1 uM on a log one) instead of staying at the start
+* core#3511: Fit: Sigmoid and `4pl-regression` read a curve's direction from the lowest and highest x, so a series listed from the highest concentration down (Prism import) fits the right way
+* core#3511: Fit: `parameterBounds` hold for every start and are no longer rewritten by the fit on a log axis; a list shorter than the parameters no longer throws
+* core#3511: Fit: A custom fit function may use a second arrow or a block body
+* core#3511: Fit: The proportional and combined error models fit readings that reach 0 (the error scales with at least 1% of the y range), and the combined one no longer depends on the units of y
+* core#3511: Fit: The objective reuses its buffers: fits take about a third of the time
 * core#3223: Compute functions dialog: picking a function in single-select mode (MPO calculator) no longer throws "Cannot fire new event" or leaves no function selected
 * Fit: `getChartBounds` takes a value without `chartOptions` (optional in the curve JSON) as the default options: drawing such a value outside a grid, where no column options fill them in, threw "Cannot read properties of undefined (reading 'logX')"
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
