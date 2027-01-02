@@ -133,7 +133,7 @@ async function createDummyPlates() {
 
   const getDemoValue = (dbProperty: PlateProperty) => {
     const property = {...dbProperty, ...demoPropertyMeta.get(dbProperty.name)};
-    return property.choices ? DG.Utils.random(typeof property.choices == 'string' ? JSON.parse(property.choices) : property.choices) :
+    return property.choices ? DG.Utils.random(property.choices) :
       property.type === DG.COLUMN_TYPE.BOOL ? Math.random() > 0.5 :
         property.min != null && property.max != null ?
           property.type === DG.COLUMN_TYPE.INT ?

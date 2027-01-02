@@ -41,18 +41,9 @@ export class TemplatePanel {
 
   private createPropertyInput(prop: any, currentValue: any, isRequired: boolean): DG.InputBase {
     if (prop.choices) {
-      let choices = prop.choices;
-      if (typeof choices === 'string') {
-        try {
-          choices = JSON.parse(choices);
-        } catch (e) {
-          console.warn('Failed to parse choices:', choices);
-          choices = [];
-        }
-      }
       return ui.input.choice(prop.name || '', {
-        value: currentValue || (Array.isArray(choices) ? choices[0] : null),
-        items: Array.isArray(choices) ? choices : [choices],
+        value: currentValue || prop.choices[0],
+        items: prop.choices,
       });
     }
 

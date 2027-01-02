@@ -2,7 +2,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
-import {createPlateTemplate, initPlates, PlateTemplate} from '../plates-crud';
+import {createPlateTemplate, initPlates, PlateProperty, PlateTemplate} from '../plates-crud';
 import {SchemaEditor} from '@datagrok-libraries/utils/src/schema-editor';
 import {merge} from 'rxjs';
 
@@ -12,8 +12,13 @@ export function propertySchemaView(template: PlateTemplate): DG.View {
   view.name = 'Templates / ' + template.name;
 
   const extraPropertiesDiv = ui.div([]);
-  const platePropEditor = new SchemaEditor({properties: template.plateProperties, extraPropertiesDiv: extraPropertiesDiv});
-  const wellPropEditor = new SchemaEditor({properties: template.wellProperties, extraPropertiesDiv: extraPropertiesDiv});
+  const createEditor = (properties: Partial<PlateProperty>[]) => new SchemaEditor({
+    properties: properties.map((p) => ({...p})),
+    extraPropertiesDiv: extraPropertiesDiv,
+    extraProperties: ['min', 'max', 'choices'],
+  });
+  const platePropEditor = createEditor(template.plateProperties);
+  const wellPropEditor = createEditor(template.wellProperties);
   const nameEditor = ui.input.string('Name', {value: template.name});
   const descriptionEditor = ui.input.string('Description', {value: template.description});
 

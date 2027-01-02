@@ -123,13 +123,26 @@ async function queryAll<T>(page: (limit: number, offset: number) => PromiseLike<
   }
 }
 
+function parseChoices(text?: string): string[] | undefined {
+  if (!text)
+    return undefined;
+  try {
+    const choices = JSON.parse(text);
+    // a renamed copy of a property was stored with its choices stringified twice
+    return Array.isArray(choices) ? choices : typeof choices === 'string' ? parseChoices(choices) : [text];
+  } catch {
+    return [text];
+  }
+}
+
 let _initialized = false;
 export async function initPlates(force: boolean = false) {
   if (_initialized && !force)
     return;
 
-  allProperties = await queryAll((limit, offset) => pltsDb.properties.query()
-    .orderBy('created_on').orderBy('id').top(limit).skip(offset)) as unknown as PlateProperty[];
+  allProperties = (await queryAll((limit, offset) => pltsDb.properties.query()
+    .orderBy('created_on').orderBy('id').top(limit).skip(offset)))
+    .map((p) => ({...p, choices: parseChoices(p.choices)})) as unknown as PlateProperty[];
   plateTypes = (await queryAll((limit, offset) => pltsDb.plateTypes.query()
     .orderBy('created_on').orderBy('id').top(limit).skip(offset)))
     .map((pt) => ({id: pt.id, name: pt.name, rows: pt.rows, cols: pt.cols, maxVolume: pt.max_volume}));

@@ -29,4 +29,22 @@ category('Utils: Editors', () => {
     expect(editor.properties.length, 1);
     expect(editor.root.querySelectorAll('tr').length, 1);
   });
+
+  test('SchemaEditor: settings follow the type', async () => {
+    const editor = new SchemaEditor({
+      properties: [{name: 'x', type: DG.TYPE.STRING}],
+      extraProperties: ['min', 'choices'],
+    });
+    const getSettings = () =>
+      Array.from(editor.extraPropertiesDiv.querySelectorAll('label'), (it) => it.textContent).join();
+    editor.root.querySelector('input')!.click();
+    expect(getSettings(), 'Choices');
+    type(editor.extraPropertiesDiv.querySelector('input')!, 'a, b, ');
+    expect(editor.properties[0].choices?.join('|'), 'a|b');
+    const typeInput = editor.root.querySelector('select')!;
+    typeInput.value = DG.TYPE.FLOAT;
+    typeInput.dispatchEvent(new Event('input', {bubbles: true}));
+    expect(getSettings(), 'Min');
+    expect('choices' in editor.properties[0], false);
+  });
 });

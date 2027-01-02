@@ -8,6 +8,19 @@ function isNumeric(type: string) {
   return type == DG.TYPE.INT || type == DG.TYPE.FLOAT || type == DG.TYPE.BIG_INT || type == DG.TYPE.QNUM;
 }
 
+function isApplicable(setting: DG.IProperty & {applicableTo?: string}, type: string): boolean {
+  return setting.applicableTo == null || setting.applicableTo == type ||
+    (setting.applicableTo == DG.TYPE.NUMERICAL && isNumeric(type));
+}
+
+/** Setter of a list setting: without blank items, and none instead of an empty list. */
+function storeFilled(name: string): DG.PropertySetter {
+  return (item: any, values: string[] | null) => {
+    const filled = (values ?? []).map((it) => it.trim()).filter((it) => it);
+    item[name] = filled.length > 0 ? filled : undefined;
+  };
+}
+
 export class SchemaEditor extends DG.Widget {
   get type(): string {
     return 'SchemaEditor';
@@ -42,7 +55,10 @@ export class SchemaEditor extends DG.Widget {
       allowRemove: options.allowRemove ?? true,
     });
 
-    this.table.onSelected.subscribe((item) => {
+    let selected: DG.IProperty | null = null;
+    let panel: HTMLElement | null = null;
+    const showExtraProperties = (item: DG.IProperty) => {
+      selected = item;
       ui.empty(this.extraPropertiesDiv);
       const excludedKeys = ['type', 'name', 'defaultValue', 'valueValidators'];
       const propKeys = this.extraProperties.length > 0 ?
@@ -51,14 +67,28 @@ export class SchemaEditor extends DG.Widget {
 
       const extraProperties = propKeys
         .map((k) => DG.Property.propertyOptions[k as keyof typeof DG.Property.propertyOptions]!)
-        .filter((p) => p.applicableTo == null || (p.applicableTo == DG.TYPE.NUMERICAL && (isNumeric(p.type!))))
-        .map((p) => DG.Property.fromOptions(p));
+        .filter((p) => isApplicable(p, item.type!))
+        .map((p) => DG.Property.fromOptions(p.type === DG.TYPE.STRING_LIST ? {...p, set: storeFilled(p.name!)} : p));
       const form = ui.input.form(item, extraProperties);
 
-      this.extraPropertiesDiv.appendChild(ui.divV([
+      panel = ui.divV([
         ui.h2(item.name!),
         form
-      ]));
+      ]);
+      this.extraPropertiesDiv.appendChild(panel);
+    };
+    this.table.onSelected.subscribe(showExtraProperties);
+    const types = new Map(this.properties.map((p) => [p, p.type]));
+    this.table.onItemChanged.subscribe((item) => {
+      if (item.type === types.get(item))
+        return;
+      types.set(item, item.type);
+      for (const p of Object.values(DG.Property.propertyOptions)) {
+        if (!isApplicable(p!, item.type!))
+          delete item[p!.name as keyof DG.IProperty];
+      }
+      if (item === selected && this.extraPropertiesDiv.contains(panel))
+        showExtraProperties(item);
     });
 
     this.root.appendChild(this.table.root);

@@ -19,6 +19,7 @@
 * core#3506: Query builder: Fixed the history showing `[object Object]` instead of the structure and threshold of a similarity condition
 * core#3506: FuncCallParamsEditor: Fixed the funccall getting the value an input had before the last key: OK by Enter ran the function without it
 * core#3506: SchemaEditor, PropertyTable: Added the Add icon to an empty list: there was no way to add the first item
+* core#3506: SchemaEditor: Fixed the settings of a property not following its type: choices were missing for a string, the slider options for a number. A change of the type drops the settings that do not apply to the new one, and blank items of a list are not stored
 
 ## 4.8.2 (2026-12-09)
 
