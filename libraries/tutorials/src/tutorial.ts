@@ -736,10 +736,8 @@ export abstract class Tutorial extends DG.Widget {
   _closeAll(): void {
     this.cleanup();
     // TODO: Take into account dialogs and other views
-    if (this.t?.name) {
-      grok.shell.tableView(this.t.name)?.close();
+    if (this.t)
       grok.shell.closeTable(this.t);
-    }
   }
 
   _onClose: Subject<void> = new Subject();

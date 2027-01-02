@@ -176,4 +176,24 @@ category('Tutorials', () => {
       expect(shown, true);
     }
   });
+
+  test('Closing a tutorial leaves the table of the same name that the user opened', async () => {
+    const t = new OneStepTutorial('Test: own table', 'demog.csv');
+    t.waits = true;
+    const run = TutorialRunner.run(t, new Track('Test track', [t], ''));
+    await atStep('The only step');
+    const name = t.t!.name;
+    grok.shell.closeTable(t.t!);
+    const own = await grok.data.getDemoTable('demog.csv');
+    const view = grok.shell.addTableView(own);
+    try {
+      expect(own.name, name);
+      t.close();
+      await run;
+      expect(Array.from(grok.shell.tableViews).some((v) => v.dataFrame.dart === own.dart), true);
+    } finally {
+      t.close();
+      view.close();
+    }
+  });
 });

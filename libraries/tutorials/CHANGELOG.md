@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Tutorial: Closing a tutorial no longer closes the user's own table that has the same name
 * core#3504: Tutorial: Closing a completed tutorial midway no longer records it as not completed
 * core#3504: Tutorial: The introduction is shown again after Restart
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
