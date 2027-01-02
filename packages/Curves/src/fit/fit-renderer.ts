@@ -170,7 +170,8 @@ export class FitChartCellRenderer extends DG.GridCellRenderer {
         continue;
       }
       series.points.sort((a, b) => a.x - b.x);
-      const fitFunc = getSeriesFitFunction(series);
+      // curve, droplines and statistics all read x in the axis' own space
+      const fitFunc = chartLogOptions.logX ? getSeriesFitFunction(series).onLogX() : getSeriesFitFunction(series);
       let curve: ((x: number) => number) | null = null;
       // everything downstream needs fit-space parameters; the cached series keeps its data-space ones
       let fitSpaceSeries = series;

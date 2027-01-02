@@ -87,6 +87,12 @@ export abstract class FitFunction<T = Fit> {
   inverse(_params: Float32Array, _fraction: number): number | undefined {
     return undefined;
   }
+
+  /** The form this function takes when x is log10 of the concentration. */
+  onLogX(): FitFunction<T> {
+    return this;
+  }
+
   abstract fillParams(fitCurve: FitCurve, data: IFitSeries, dataPoints?: {x: number[], y: number[]}, logOptions?: LogOptions): T;
   abstract y(params: Float32Array, x: number): number;
   abstract getInitialParameters(x: number[], y: number[]): Float32Array;
@@ -646,7 +652,24 @@ export class FourPLRegressionFunction extends FitFunction<FourPLRegressionFit> {
     params.set([top, slope, ec50, bottom]);
     return params;
   }
+
+  override onLogX(): FitFunction<FourPLRegressionFit> {
+    return fourPLRegressionLogX;
+  }
 }
+
+/** The regression with x and EC50 in log10, where (x / EC50)^slope is 10^((x - EC50) * slope). */
+class FourPLRegressionLogXFunction extends FourPLRegressionFunction {
+  override y(params: Float32Array, x: number): number {
+    return sigmoid(params, x);
+  }
+
+  override inverse(params: Float32Array, fraction: number): number {
+    return params[2] + Math.log10(fraction / (1 - fraction)) / Math.abs(params[1]);
+  }
+}
+
+const fourPLRegressionLogX = new FourPLRegressionLogXFunction();
 
 export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
   override get name(): string {
@@ -672,6 +695,11 @@ export class FourPLDoseResponseFunction extends FourPLRegressionFunction {
 
   override y(params: Float32Array, x: number): number {
     return fourPLDoseResponse(params, x);
+  }
+
+  /** Already in log10 of the concentration. */
+  override onLogX(): FitFunction<FourPLRegressionFit> {
+    return this;
   }
 
   /** The regression's start with the Hill slope's sign the other way round: here a falling curve has a negative one. */
@@ -851,6 +879,8 @@ export function getOrCreateFitFunction(seriesFitFunc: string | IFitFunctionDescr
 export function fitSeries(series: IFitSeries, fitFunc: FitFunction, dataPoints?: {x: number[], y: number[]},
   logOptions?: LogOptions): FitCurve {
   dataPoints ??= getDataPoints(series, logOptions, false);
+  if (logOptions?.logX)
+    fitFunc = fitFunc.onLogX();
   if (series.parameterBounds && logOptions?.logX)
     series.parameterBounds[2] = logIC50ParameterBounds(series.parameterBounds[2]);
   return fitData(getMedianPoints(dataPoints), fitFunc, series.errorModel ?? FitErrorModel.CONSTANT as FitErrorModelType,
