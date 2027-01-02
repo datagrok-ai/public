@@ -59,7 +59,8 @@ export class ScatterPlotLinesRenderer {
    * curve's midpoint. Recorded where the stroke happens rather than recomputed, because whether a
    * line reaches the canvas depends on its length on screen as well as on the filter. */
   private _drawn: number[] = [];
-  /** Screen position and marker radius of the rows the last frame's lines join, null for a row that is not shown.
+  /** Screen position and marker radius of the rows the last frame's lines join, null for a row
+   * hidden by the filter or an empty value.
    * The hit test reads them, so it finds lines where they are on the canvas. */
   private _points = new Map<number, {point: DG.Point, radius: number} | null>();
 
@@ -128,7 +129,15 @@ export class ScatterPlotLinesRenderer {
   }
 
   private locatePoints(): void {
-    const filter = this.sp.dataFrame.filter;
+    const {dataFrame, filter, props} = this.sp;
+    // an empty text or an empty part of a date is a category, and the plot shows its rows
+    const required = [[props.xColumnName, props.xMap], [props.yColumnName, props.yMap]]
+      .map(([name, map]) => ({col: dataFrame.col(name)!, map}))
+      .filter(({col, map}) => col.type !== DG.TYPE.STRING && !(map && col.type === DG.TYPE.DATE_TIME))
+      .map(({col}) => col);
+    const sizeCol = dataFrame.col(props.sizeColumnName);
+    if (sizeCol && !props.showMarkersWithEmptySize && props.markerType !== DG.MARKER_TYPE.DOT)
+      required.push(sizeCol);
     this._points.clear();
     for (let i = 0; i < this.lines.from.length; i++) {
       if (!this.visibility.getBit(i))
@@ -136,7 +145,7 @@ export class ScatterPlotLinesRenderer {
       for (const row of [this.lines.from[i], this.lines.to[i]]) {
         if (this._points.has(row))
           continue;
-        this._points.set(row, filter.get(row) ?
+        this._points.set(row, filter.get(row) && !required.some((col) => col.isNone(row)) ?
           {point: this.sp.pointToScreen(row), radius: this.sp.getMarkerSize(row) / 2} : null);
       }
     }
