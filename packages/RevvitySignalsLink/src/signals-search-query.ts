@@ -414,7 +414,7 @@ export function convertSimpleConditionToQueryOperator(condition: SimpleCondition
       result = {
         field: field,
         from: convertDateValue(value[0]),
-        to: convertDateValue(value[1]),
+        to: convertDateValue(value[1]) ?? undefined,
         as: getAsType(value[0]) // Use the first value to determine type
       };
       break;
