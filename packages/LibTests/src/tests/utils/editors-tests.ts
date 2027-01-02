@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {FuncCallParamsEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
+import {SchemaEditor} from '@datagrok-libraries/utils/src/schema-editor';
 
 function type(input: HTMLInputElement, text: string) {
   input.value = text;
@@ -20,5 +21,12 @@ category('Utils: Editors', () => {
     });
     type(input.input as HTMLInputElement, '5');
     expect(call.inputs.x, 5);
+  });
+
+  test('SchemaEditor: a property is added to an empty schema', async () => {
+    const editor = new SchemaEditor({properties: []});
+    editor.root.querySelector<HTMLElement>('.grok-icon')!.click();
+    expect(editor.properties.length, 1);
+    expect(editor.root.querySelectorAll('tr').length, 1);
   });
 });

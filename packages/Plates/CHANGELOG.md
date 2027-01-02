@@ -13,3 +13,4 @@
 * Plates: Fixed a crash loading the package's test suite in DevTools Test Manager.
 * GROK-20854: Plates: Fixed the context panel intermittently showing the previous row's plate when clicking plate cells
 * GROK-20853: Plates: Fixed unhandled grid errors while the app loads
+* core#3506: Templates: Fixed no way to add plate properties to a new template, whose list starts empty

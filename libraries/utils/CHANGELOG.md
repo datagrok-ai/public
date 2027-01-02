@@ -18,6 +18,7 @@
 * core#3506: Query builder: Fixed the suggestions menu opening again after a pick, and with the suggestions for an earlier text
 * core#3506: Query builder: Fixed the history showing `[object Object]` instead of the structure and threshold of a similarity condition
 * core#3506: FuncCallParamsEditor: Fixed the funccall getting the value an input had before the last key: OK by Enter ran the function without it
+* core#3506: SchemaEditor, PropertyTable: Added the Add icon to an empty list: there was no way to add the first item
 
 ## 4.8.2 (2026-12-09)
 

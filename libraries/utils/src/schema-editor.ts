@@ -97,6 +97,13 @@ export class PropertyTable<T = any> extends DG.Widget {
   }
 
   refresh() {
+    const createAddIcon = (previous?: T) => ui.iconFAB('plus', () => {
+      const newItem = this.data.createNew ? this.data.createNew() : {};
+      this.data.items.splice(this.data.items.indexOf(previous) + 1, 0, newItem);
+      this.refresh();
+      this.onItemAdded.next(newItem);
+    }, 'Add');
+
     const createRow = (item: T, i: number) => {
       const elements = this.data.mainProperties
         .map((p) => {
@@ -108,14 +115,8 @@ export class PropertyTable<T = any> extends DG.Widget {
           return input.input;
         });
 
-      if (this.data.allowAdd ?? false) {
-        elements.push(ui.iconFAB('plus', () => {
-          const newItem = this.data.createNew ? this.data.createNew() : {};
-          this.data.items.splice(this.data.items.indexOf(item) + 1, 0, newItem);
-          this.refresh();
-          this.onItemAdded.next(newItem);
-        }, 'Add'));
-      }
+      if (this.data.allowAdd ?? false)
+        elements.push(createAddIcon(item));
       if (this.data.allowRemove ?? false) {
         elements.push(ui.iconFAB('times', () => {
           this.data.items.splice(this.data.items.indexOf(item), 1);
@@ -129,6 +130,8 @@ export class PropertyTable<T = any> extends DG.Widget {
     this.table = ui.table(this.data.items, createRow);
     ui.empty(this.root);
     this.root.appendChild(this.table);
+    if (this.data.allowAdd && this.data.items.length === 0)
+      this.root.appendChild(createAddIcon());
   }
 }
 
