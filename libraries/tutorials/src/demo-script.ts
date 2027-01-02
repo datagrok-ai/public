@@ -54,7 +54,8 @@ export class DemoScript {
   private _progressSteps: HTMLDivElement = ui.divText('');
 
   private _node?: DG.DockNode;
-  private _closeBtn: HTMLButtonElement = ui.button(ui.iconFA('chevron-left'), () => this._closeDock(), 'Back to demo');
+  private _closeBtn: HTMLButtonElement = ui.button(ui.iconFA('chevron-left'),
+    () => this.cancelScript(), 'Back to demo');
 
   private _path?: string;
   private readonly _stepViews = new Set<DG.ViewBase>();
@@ -374,15 +375,11 @@ export class DemoScript {
     this._nextStepBtn.classList.remove('disabled');
   }
 
-  /** Closes demo script dock */
-  private _closeDock(): void {
-    grok.shell.dockManager.close(this._node!);
-    this.cancelScript();
-  }
-
-  /** Cancels the script */
+  /** Cancels the script and closes its panel */
   cancelScript(): void {
     this._isCancelled = true;
+    if (this._node)
+      grok.shell.dockManager.close(this._node);
     DemoScript.currentObject = null;
   }
 

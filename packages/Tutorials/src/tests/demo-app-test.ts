@@ -68,10 +68,24 @@ category('Demo App', () => {
       expect(own.name, name);
     } finally {
       script.cancelScript();
-      document.querySelector('.demo-app-script')?.remove();
       opened?.close();
       current.close();
       own.close();
+    }
+  });
+
+  test('A cancelled demo script closes its panel', async () => {
+    const script = new DemoScript('Test script', '').step('Nothing', async () => {});
+    const showToolbox = grok.shell.windows.showToolbox;
+    // clients without core#3512 leave the content of the closed one of three tabs on the screen
+    grok.shell.windows.showToolbox = false;
+    try {
+      await script.start();
+      expect(rootOf(script).isConnected, true);
+      script.cancelScript();
+      expect(rootOf(script).isConnected, false);
+    } finally {
+      grok.shell.windows.showToolbox = showToolbox;
     }
   });
 });
