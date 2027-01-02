@@ -355,6 +355,8 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   close(): void {
+    if (this.completed)
+      this.updateProgress(this.track);
     this._exitBarMode();
     this.clearRoot();
     this.closed = true;
@@ -405,11 +407,7 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private _closeButton(): HTMLButtonElement {
-    return ui.button(ui.iconFA('times-circle'), () => {
-      if (this.completed)
-        this.updateProgress(this.track);
-      this.close();
-    }, 'Close');
+    return ui.button(ui.iconFA('times-circle'), () => this.close(), 'Close');
   }
 
   private _copyLink(): void {

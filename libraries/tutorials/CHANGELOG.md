@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: Tutorial: The card of a finished tutorial is marked done also when another card is clicked
 * core#3504: Tutorial: A tutorial docked without the bar closes its panel
 * core#3504: Tutorial: Starting a tutorial closes the running one, also when they are of different packages
 * core#3504: Tutorial: Close, Start, Cancel and Complete work after a tutorial of another package
