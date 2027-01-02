@@ -528,7 +528,7 @@ export class RadarViewer extends EChartViewer {
       label: {
         show: this.showValues,
         formatter: function(params: any) {
-          return StringUtils.formatNumber(params.value) as string;
+          return params.value == null ? '' : StringUtils.formatNumber(params.value) as string;
         },
       },
     });
