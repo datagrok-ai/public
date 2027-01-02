@@ -711,15 +711,17 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
           if (value.beforeStatus) {
               // the first line of the reason: the stack trace stays in the category's `before` row
               const reason = value.beforeStatus.split('\n')[0].trim();
-              res = Array.from(t.map((testElem) => {
+              const toRun = t.filter((e) => !options.test || options.test.toLowerCase() === e.name.toLowerCase());
+              res = Array.from(toRun.map((testElem) => {
+                  const skipReason = testElem.options?.skipReason;
                   return {
                       date: new Date().toISOString(),
                       category: key,
                       name: testElem.name,
-                      success: false,
-                      result: reason ? `before() failed: ${reason}` : 'before() failed',
+                      success: !!skipReason,
+                      result: skipReason || (reason ? `before() failed: ${reason}` : 'before() failed'),
                       ms: 0,
-                      skipped: false,
+                      skipped: !!skipReason,
                       logs: '',
                       owner: packageOwner,
                       package: package_.name,
