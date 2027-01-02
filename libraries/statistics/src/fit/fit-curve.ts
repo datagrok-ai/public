@@ -321,12 +321,17 @@ export function fourPLDoseResponse(params: Float32Array, x: number): number {
 }
 
 export function getAuc(fittedCurve: (x: number) => number, data: {x: number[], y: number[]}): number {
-  let auc = 0;
   const min = Math.min(...data.x);
   const max = Math.max(...data.x);
-  const integrationStep = (max - min) / 1000;
-  for (let x = min; x < max; x+= integrationStep)
-    auc += integrationStep * fittedCurve(x);
+  if (!(max > min))
+    return 0;
+  // the trapezoid rule over a whole number of steps
+  const steps = 1000;
+  const h = (max - min) / steps;
+  let auc = (fittedCurve(min) + fittedCurve(max)) / 2;
+  for (let i = 1; i < steps; i++)
+    auc += fittedCurve(min + i * h);
+  auc *= h;
 
   return auc;
 }

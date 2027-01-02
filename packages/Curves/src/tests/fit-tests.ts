@@ -196,8 +196,9 @@ category('fit', () => {
     // TODO: statistics tests on linear, log linear and exponential series
     const polynomialSeriesStatistics = getSeriesStatistics(polynomialSeries, polynomialFitFunc);
 
-    expect(sigmoidSeriesStatistics.auc, 9.335422628533761);
-    expect(polynomialSeriesStatistics.auc, 36.525538394763096);
+    // independent values: Simpson's rule at 200000 intervals, and the cubic's exact integral
+    expectFloat(sigmoidSeriesStatistics.auc, 9.32871375727808, 1e-4);
+    expectFloat(polynomialSeriesStatistics.auc, 36.51049168411386, 1e-4);
     expect(sigmoidSeriesStatistics.rSquared, 0.9781915962461156);
     expect(polynomialSeriesStatistics.rSquared, 0.846055768956569);
   });
