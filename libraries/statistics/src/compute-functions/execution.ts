@@ -91,9 +91,8 @@ export async function calculateCellValues(
           .filter((s) => s.type === funcTypeNames.query && s.id === query.id)[0];
         if (queryFunc) {
           const listPropName = queryFunc.inputs[0].name;
-          const valueList = [canonicalSmiles];
-          const qRes = await queryFunc.apply({...props, [listPropName]: valueList});
-          if (!qRes || qRes.rowCount === 0) {
+          const qRes = await queryFunc.apply({...props, [listPropName]: canonicalSmiles});
+          if (!qRes) {
             resolve();
             return;
           }
@@ -124,14 +123,21 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   if (!molCol)
     throw new Error('There is no molecule column in dataframe');
 
+  const molecules = molCol.toList();
   const molSmilesCol = DG.Column.fromList(DG.COLUMN_TYPE.STRING, molColName,
-    molCol.toList().map((value, i) => molCol.isNone(i) || !value ? null : convertToSmiles(value)));
+    molecules.map((value, i) => molCol.isNone(i) || !value ? null : convertToSmiles(value)));
   molSmilesCol.semType = DG.SEMTYPE.MOLECULE;
   const table = DG.DataFrame.fromColumns([molSmilesCol, ...dataFrame.columns.toList()
     .filter((c) => c.name && !c.name.startsWith('~') && c.name !== molColName).map((c) => c.clone())]);
   const given = new Map(table.columns.toList().map((c) => [c.name, {dart: c.dart, version: c.version}]));
   // run again, a function names its column anew beside the one it made before: "Acceptor (Molecule) (2)" fills "Acceptor (Molecule)"
-  const renamed = new Map([...given.keys()].filter((n) => n !== molColName).map((n) => [table.columns.getUnusedName(n), n]));
+  // "X" and an older "X (2)" copy both map to "X (3)": "X" wins, wherever it stands
+  const renamed = new Map<string, string>();
+  for (const n of given.keys()) {
+    const key = table.columns.getUnusedName(n);
+    if (n !== molColName && (!renamed.has(key) || !/ \(\d+\)$/.test(n)))
+      renamed.set(key, n);
+  }
   const promises: Promise<void>[] = [];
   promises.push(new Promise(async (resolve) => {
     try {
@@ -227,6 +233,7 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   };
   await Promise.all(promises);
   pg.close();
+  const sourceRow = sourceRows(molecules, dataFrame.col(molColName)?.toList() ?? new Array(dataFrame.rowCount).fill(null));
   for (const col of table.columns.toList()) {
     const was = given.get(col.name);
     if (col.name === molColName || (was !== undefined && was.dart === col.dart && was.version === col.version))
@@ -235,14 +242,21 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
     const target = dataFrame.col(name);
     // a number column takes counts in place: replacing it would take what is bound to it (a filter) away
     if (target?.type === col.type || (target?.type === DG.COLUMN_TYPE.FLOAT && col.type === DG.COLUMN_TYPE.INT)) {
-      for (let i = 0; i < col.length; i++)
-        target.set(i, col.isNone(i) ? null : col.get(i), false);
+      // a row whose molecule was edited meanwhile keeps its value: the edit calculates it anew
+      for (let i = 0; i < sourceRow.length; i++) {
+        if (sourceRow[i] >= 0)
+          target.set(i, col.isNone(sourceRow[i]) ? null : col.get(sourceRow[i]), false);
+      }
       if (col.semType)
         target.semType = col.semType;
       continue;
     }
-    const added = col.clone();
-    added.name = name;
+    const added = DG.Column.fromType(col.type, name, dataFrame.rowCount);
+    for (const [tag, value] of [...target?.tags ?? [], ...col.tags]) {
+      if (!formulaTags.has(tag))
+        added.setTag(tag, value);
+    }
+    added.init((i) => sourceRow[i] < 0 || col.isNone(sourceRow[i]) ? null : col.get(sourceRow[i]));
     if (!target) {
       dataFrame.columns.add(added);
       continue;
@@ -256,6 +270,15 @@ export async function calculateColumns(resultMap: IComputeDialogResult, dataFram
   dataFrame.fireValuesChanged();
 }
 
+const formulaTags = new Set([DG.Tags.Formula, DG.Tags.FormulaColumnIsVectorFunc, DG.Tags.IgnoreFormulaColumnRecalculation,
+  DG.Tags.FormulaErrorBehavior, DG.Tags.FormulaErrorColumn]);
+
+/** The row of the calculated copy for each row the table has now, -1 for none: rows may be added, removed or edited meanwhile. */
+function sourceRows(before: any[], now: any[]): number[] {
+  const byMolecule = new Map(before.map((m, i) => [m, i]));
+  return now.map((m, i) => i < before.length && before[i] === m ? i : m ? byMolecule.get(m) ?? -1 : -1);
+}
+
 // a Filters viewer takes its `filters` as the whole list, so the list is kept whole
 function settingsNaming(dataFrame: DG.DataFrame, name: string): [DG.Viewer, {[key: string]: unknown}][] {
   const found: [DG.Viewer, {[key: string]: unknown}][] = [];
@@ -263,13 +286,19 @@ function settingsNaming(dataFrame: DG.DataFrame, name: string): [DG.Viewer, {[ke
     if (view.dataFrame?.dart !== dataFrame.dart)
       continue;
     for (const viewer of view.viewers) {
-      const settings = Object.fromEntries(Object.entries(viewer.getOptions(true).look ?? {}).filter(([key, value]) =>
-        key.endsWith('ColumnName') ? value === name :
-          key.endsWith('ColumnNames') ? Array.isArray(value) && value.includes(name) :
-            key === 'filters' && Array.isArray(value) && value.some((f) => f?.column === name)));
+      const settings = lookNaming(viewer.getOptions(true).look ?? {}, name);
       if (Object.keys(settings).length > 0)
         found.push([viewer, settings]);
     }
   }
   return found;
+}
+
+// a trellis keeps its inner viewer's settings under `innerViewerLook`; a PC plot names its list `columnNames`
+function lookNaming(look: {[key: string]: any}, name: string): {[key: string]: unknown} {
+  return Object.fromEntries(Object.entries(look).filter(([key, value]) =>
+    /columnName$/i.test(key) ? value === name :
+      /columnNames$/i.test(key) ? Array.isArray(value) && value.includes(name) :
+        key === 'innerViewerLook' ? Object.keys(lookNaming(value ?? {}, name)).length > 0 :
+          key === 'filters' && Array.isArray(value) && value.some((f) => f?.column === name)));
 }

@@ -96,8 +96,6 @@ export function getFuncPackageNameSafe(func: DG.Func): string | undefined {
 }
 
 export async function joinQueryResults(df: DG.DataFrame, molColName: string, qRes: DG.DataFrame) {
-  if (qRes.rowCount === 0)
-    return;
   const molCol = df.col(molColName);
   if (!molCol)
     throw new Error('There is no molecule column in dataframe');
@@ -105,6 +103,13 @@ export async function joinQueryResults(df: DG.DataFrame, molColName: string, qRe
   if (!resOriginalCol) {
     await qRes.meta.detectSemanticTypes();
     resOriginalCol = qRes.columns.bySemType(DG.SEMTYPE.MOLECULE);
+  }
+  if (!resOriginalCol && qRes.rowCount === 0) {
+    for (const name of qRes.columns.names()) {
+      if (name !== molColName)
+        df.col(name)?.init(() => null);
+    }
+    return;
   }
   if (!resOriginalCol)
     throw new Error('There is no original molecule column in query result dataframe');
@@ -115,7 +120,7 @@ export async function joinQueryResults(df: DG.DataFrame, molColName: string, qRe
   // type is dropped so the join below can recreate it with the correct type.
   const toOverwrite = resultColNames.filter((name) => {
     const existing = df.col(name);
-    return existing != null && existing.type === qRes.col(name)!.type;
+    return existing != null && (qRes.rowCount === 0 || existing.type === qRes.col(name)!.type);
   });
   for (const name of resultColNames) {
     if (!toOverwrite.includes(name) && df.col(name))
@@ -144,5 +149,5 @@ export async function joinQueryResults(df: DG.DataFrame, molColName: string, qRe
 
   const toJoin = resultColNames.filter((name) => !toOverwrite.includes(name));
   if (toJoin.length)
-    df.join(qRes, [molColName], [resOriginalCol.name], undefined, toJoin, undefined, true);
+    df.join(qRes, [molColName], [resOriginalCol.name], undefined, toJoin, DG.JOIN_TYPE.LEFT, true);
 }
