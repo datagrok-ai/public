@@ -103,7 +103,6 @@ export class Test {
     this.category = category;
     this.name = name;
     options ??= {};
-    options.timeout ??= STANDART_TIMEOUT;
     this.options = options;
     this.test = async (): Promise<any> => {
       return new Promise(async (resolve, reject) => {
@@ -578,7 +577,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         let testRun = await execTest(
             test,
             options?.test,
-            logs, DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? STANDART_TIMEOUT,
+            logs, DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? category.timeout,
             package_.name,
             options.verbose,
             reports
@@ -622,7 +621,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             test,
             options?.test,
             logs,
-            DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout,
+            DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? category.timeout,
             package_.name,
             options.verbose,
             reports
