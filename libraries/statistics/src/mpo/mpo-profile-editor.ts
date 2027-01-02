@@ -250,6 +250,8 @@ export class MpoProfileEditor {
       design: this.design,
       onChanged: () => this.emitChange(),
       onReplaced: (replacement) => {
+        if (!this.rowCtx.has(rowId))
+          return;
         const current = currentName();
         this.profile!.properties[current] = replacement;
         this.rebuildRow(current, rowId);
