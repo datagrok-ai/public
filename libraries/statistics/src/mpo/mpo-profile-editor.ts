@@ -5,7 +5,7 @@ import * as grok from 'datagrok-api/grok';
 import {Subject, Subscription} from 'rxjs';
 import {
   DEFAULT_AGGREGATION, WEIGHTED_AGGREGATIONS_LIST,
-  DesirabilityMode, DesirabilityProfile, PropertyDesirability, WeightedAggregation,
+  DesirabilityMode, DesirabilityProfile, NumericalDesirability, PropertyDesirability, WeightedAggregation,
   createDefaultCategorical, createDefaultNumerical, isMpoNumericColumn, isNumerical, migrateDesirability,
   rangeNumericalToColumn, applyDesirabilityPatch,
 } from './mpo';
@@ -235,7 +235,7 @@ export class MpoProfileEditor {
   ): HTMLElement {
     const col = this.resolveColumn(name);
     if (col) {
-      const corrected = this.correctPropertyType(prop, col);
+      const corrected = this.correctPropertyType(prop, col, true);
       if (corrected) {
         prop = corrected;
         this.profile!.properties[name] = prop;
@@ -478,7 +478,7 @@ export class MpoProfileEditor {
     return colName ? this.dataFrame.col(colName) ?? null : null;
   }
 
-  private correctPropertyType(prop: PropertyDesirability, col: DG.Column): PropertyDesirability | null {
+  private correctPropertyType(prop: PropertyDesirability, col: DG.Column, keepCurve = false): PropertyDesirability | null {
     if (isNumerical(prop) && col.isCategorical) {
       const categories = col.categories.map((c: string) => ({name: c, desirability: 1}));
       return createDefaultCategorical(prop.weight, categories);
@@ -487,13 +487,20 @@ export class MpoProfileEditor {
     if (!isNumerical(prop) && col.isNumerical)
       return createDefaultNumerical(prop.weight, col.min, col.max);
 
-    if (isNumerical(prop) && col.isNumerical && !prop.rangeUserSet && (prop.min !== col.min || prop.max !== col.max)) {
+    // on load, a curve that has a shape is the profile's own (a pMPO curve spans its significant range, not the column's)
+    if (isNumerical(prop) && col.isNumerical && !prop.rangeUserSet && (prop.min !== col.min || prop.max !== col.max) &&
+      !(keepCurve && MpoProfileEditor.hasShapedCurve(prop))) {
       const updated = {...prop};
       rangeNumericalToColumn(updated, col);
       return updated;
     }
 
     return null;
+  }
+
+  private static hasShapedCurve(p: NumericalDesirability): boolean {
+    return (p.mode ?? DesirabilityMode.Freeform) !== DesirabilityMode.Freeform || !!p.freeformLine ||
+      p.line.some((pt) => pt[1] !== 0.5);
   }
 
   private switchPropertyType(
