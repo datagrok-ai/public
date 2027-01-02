@@ -136,4 +136,11 @@ category('revvity signals filters', () => {
     fill(qb, 0, '5');
     expect(qb.invalid, false);
   });
+
+  test('empty group', async () => {
+    const filter: SimpleCondition = {field: 'mw', operator: Operators.GT, value: 5};
+    const qb = new QueryBuilder([mw]);
+    qb.loadCondition(match(filter, match(match())));
+    expect(toQuery(qb.condition), toQuery(match(filter)));
+  });
 });

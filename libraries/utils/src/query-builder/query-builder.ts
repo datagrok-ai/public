@@ -636,6 +636,9 @@ export class QueryBuilder {
             };
         }
 
+        if (nestingLevel === 0)
+            this.removeEmptyGroups(condition);
+
         const removeOrReplaceCondition = (condToRemove: Expression, condArray?: Expression[], replaceCond?: ComplexCondition) => {
             if (condArray) {
                 const condIdx = condArray.indexOf(condToRemove);
@@ -825,6 +828,12 @@ export class QueryBuilder {
             container.classList.add('property-query-builder-multipe-filelds');
 
         return container;
+    }
+
+    private removeEmptyGroups(condition: ComplexCondition): void {
+        const groups = condition.conditions.filter((it): it is ComplexCondition => !('field' in it));
+        groups.forEach((it) => this.removeEmptyGroups(it));
+        condition.conditions = condition.conditions.filter((it) => 'field' in it || it.conditions.length > 0);
     }
 
     private updateValidity(): void {
