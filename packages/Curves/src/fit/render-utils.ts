@@ -223,15 +223,15 @@ function drawCandles(g: CanvasRenderingContext2D, series: IFitSeries, options: F
   const ratio = options.ratio!;
   const viewport = options.viewport;
   const pointColor = getSeriesColor(series, options.seriesIdx!, ColorType.POINT);
-  for (let i = 0, candleStart = null; i < series.points.length!; i++) {
+  // the points are sorted by x: a candle gathers the replicates of one x that are not outliers
+  let values: number[] = [];
+  for (let i = 0; i < series.points.length; i++) {
     const p = series.points[i];
-    if (p.outlier)
+    if (!p.outlier)
+      values.push(p.y);
+    if (i + 1 < series.points.length && series.points[i + 1].x === p.x)
       continue;
-    const nextSame = i + 1 < series.points.length && series.points[i + 1].x === p.x;
-    if (!candleStart && nextSame) { candleStart = i; } else if (candleStart !== null && !nextSame) {
-      const values: number[] = [];
-      for (let j = candleStart, ind = 0; j <= i; j++, ind++)
-        values[ind] = series.points[j].y;
+    if (values.length > 1) {
       const boxPlotStats = calculateBoxPlotStatistics(values);
 
       g.beginPath();
@@ -246,9 +246,8 @@ function drawCandles(g: CanvasRenderingContext2D, series: IFitSeries, options: F
           }
         }
       }
-
-      candleStart = null;
     }
+    values = [];
   }
 }
 
