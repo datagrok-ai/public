@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#3504: DemoScript: A demo script names only the views its steps open; Restart no longer closes a table of the user
 * core#3468: Badges: A badge earned in one browser tab is no longer erased by a badge earned in another
 * core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
 

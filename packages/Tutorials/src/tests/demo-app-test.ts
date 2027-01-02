@@ -1,8 +1,20 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
-import {category, test, expect, before} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, before, waitUntil} from '@datagrok-libraries/test/src/test';
+import {DemoScript} from '@datagrok-libraries/tutorials/src/demo-script';
 import {DemoView} from '../demo-app/demo-app';
 import {_package} from '../package';
+
+const addView = () => grok.shell.addView(DG.View.create()) as DG.View;
+const rootOf = (script: DemoScript): HTMLElement => script['_root'];
+const marks = (script: DemoScript) => Array.from(rootOf(script).querySelectorAll('.grok-tutorial-entry > i'));
+/** Runs the next step of the demo script to its end. */
+async function runStep(script: DemoScript): Promise<void> {
+  const done = () => marks(script).filter((m) => m.matches('.fa-check, .fa-times')).length;
+  const before = done();
+  rootOf(script).querySelector<HTMLElement>('.grok-tutorial-entry > .fa-play')!.click();
+  await waitUntil(() => done() === before + 1, 'The step did not end', 10000);
+}
 
 category('Demo App', () => {
   before(async () => {
@@ -36,6 +48,30 @@ category('Demo App', () => {
       delete (grok.shell as any).v;
       if (Array.from(grok.shell.views).includes(prev))
         prev.close();
+    }
+  });
+
+  test('A demo script names the views it opens, not those of the user', async () => {
+    const own = addView();
+    const name = own.name;
+    const current = addView();
+    let opened!: DG.View;
+    const script = new DemoScript('Test script', '')
+      .step('Opens a view', async () => {opened = addView();})
+      .step('Opens nothing', async () => {});
+    try {
+      await script.start();
+      await runStep(script);
+      expect(opened.name, 'Test script');
+      grok.shell.v = own;
+      await runStep(script);
+      expect(own.name, name);
+    } finally {
+      script.cancelScript();
+      document.querySelector('.demo-app-script')?.remove();
+      opened?.close();
+      current.close();
+      own.close();
     }
   });
 });
