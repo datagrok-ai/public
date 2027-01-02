@@ -12,6 +12,7 @@
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * core#3505: Forms viewer: Fixed cards keeping the old value after a cell was edited or a calculated column recomputed
 * core#3505: Forms viewer: Fixed an empty viewer when a column name has a double quote or a line break, and the missing label of a name with a backslash
+* core#3505: Forms viewer: Fixed **Pin Row** and **Unpin Row** missing from the context menu after the view got another table
 
 ## 4.8.2 (2026-12-09)
 

@@ -622,6 +622,7 @@ export class FormsViewer extends DG.JsViewer {
       clearTimeout(timer);
     this._timers.clear();
     this._renderPending = 0;
+    this.contextMenuSubscribed = false;
     super.detach();
   }
 
