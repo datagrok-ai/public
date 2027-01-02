@@ -1,6 +1,8 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
+import {first} from 'rxjs/operators';
+import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
 
 // @ts-ignore
 import '../../../../css/tutorial.css';
@@ -20,6 +22,12 @@ export const PAUSE = 500;
 
 /** Editor delay */
 export const DELAY = 2000;
+
+/** Says why the tutorial cannot go on and ends it with its failure message */
+export function fail(reason: string): never {
+  grok.shell.warning(reason);
+  throw new Error(reason);
+}
 
 /** Wait for current view has element */
 export async function getViewWithElement(selector: string) {
@@ -103,8 +111,8 @@ export async function getView(name: string) {
   }
 }
 
-/** Describe viewers and return the Done button */
-export function describeElements(roots: HTMLElement[], description: string[]): HTMLButtonElement {
+/** Describe viewers and return the Done button; the description goes away with the tutorial */
+export function describeElements(roots: HTMLElement[], description: string[], tutorial: Tutorial): HTMLButtonElement {
   if (roots.length !== description.length)
     throw new Error('Non-equal size of viewer roots and descriptions');
 
@@ -150,7 +158,10 @@ export function describeElements(roots: HTMLElement[], description: string[]): H
     }
   };
 
-  step();
+  if (!tutorial.closed) {
+    step();
+    tutorial.onClose.pipe(first()).subscribe(() => popup.remove());
+  }
 
   return doneBtn;
 }

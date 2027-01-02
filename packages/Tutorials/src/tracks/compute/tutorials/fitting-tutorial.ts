@@ -6,7 +6,7 @@ import * as ui from 'datagrok-api/ui';
 import {filter, map} from 'rxjs/operators';
 import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
 import {fromEvent} from 'rxjs';
-import {getElement, getView, closeWindows, PAUSE, getBallFlightModelLegend, buildToggleOverlay, inputRootByCaption,
+import {fail, getElement, getView, closeWindows, PAUSE, getBallFlightModelLegend, buildToggleOverlay, inputRootByCaption,
   toggleSwitch} from './utils';
 import {runDescriber} from './ui-describer';
 
@@ -66,10 +66,8 @@ export class FittingTutorial extends Tutorial {
 
     const browsePanel = grok.shell.browsePanel;
     const appsGroupRoot = await getElement(browsePanel.root, 'div[name="tree-Apps"]');
-    if (appsGroupRoot === null) {
-      grok.shell.warning('Failed to open Apps');
-      return;
-    }
+    if (appsGroupRoot === null)
+      fail('Failed to open Apps');
 
     const appView = grok.shell.view('Apps');
     if ((appView !== null) && (appView !== undefined))
@@ -89,10 +87,8 @@ export class FittingTutorial extends Tutorial {
 
     // 2. Run Model catalog
     const galleryGrid = await getElement(document, 'div[class="grok-gallery-grid"]');
-    if (galleryGrid === null) {
-      grok.shell.warning('Failed to open apps');
-      return;
-    }
+    if (galleryGrid === null)
+      fail('Failed to open apps');
 
     browseIcon.click();
 
@@ -100,10 +96,8 @@ export class FittingTutorial extends Tutorial {
     const modelCatalogIcn = await getElement(galleryGrid, `div[name="div-${name}"]`);
     name = name.replace('-', ' ');
 
-    if (modelCatalogIcn === null) {
-      grok.shell.warning(`${name} not found: install the Compute2 package`);
-      return;
-    }
+    if (modelCatalogIcn === null)
+      fail(`${name} not found: install the Compute2 package`);
 
     await this.action(
       `Run ${name}`,
@@ -116,10 +110,8 @@ export class FittingTutorial extends Tutorial {
     // 3. Run model
     const rootDiv = document.querySelector('div[id="rootDiv"]') as HTMLElement;
     const modelIconRoot = await getElement(rootDiv, 'span.d4-link-label[name="span-ballFlight"]');
-    if (modelIconRoot === null) {
-      grok.shell.warning(`${name} run timeout exceeded`);
-      return;
-    }
+    if (modelIconRoot === null)
+      fail(`${name} run timeout exceeded`);
 
     await this.action('Run the "Ball flight" model',
       fromEvent(modelIconRoot, 'dblclick'),
@@ -130,16 +122,12 @@ export class FittingTutorial extends Tutorial {
 
     // 4. Play
     const modelView = await getView('Ball Flight Simulation');
-    if (modelView === null) {
-      grok.shell.warning('Model run timeout exceeded');
-      return;
-    }
+    if (modelView === null)
+      fail('Model run timeout exceeded');
 
     const modelRoot = await getElement(modelView.root, 'div.d4-line-chart');
-    if (modelRoot === null) {
-      grok.shell.warning('Fitting run timeout exceeded');
-      return;
-    }
+    if (modelRoot === null)
+      fail('Fitting run timeout exceeded');
 
     let btnToClick = runDescriber({
       pages: [{
@@ -149,7 +137,7 @@ export class FittingTutorial extends Tutorial {
         elements: {major: modelView.root},
       }],
       btnsText: {done: 'OK', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "OK"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -158,16 +146,12 @@ export class FittingTutorial extends Tutorial {
     this.describe('How should the ball be thrown to make it fly exactly 10 meters? Let\'s find the answer.');
 
     const ribbonPannels = modelView.getRibbonPanels();
-    if (ribbonPannels.length < 1) {
-      grok.shell.warning('Failed to run model analysis features');
-      return;
-    }
+    if (ribbonPannels.length < 1)
+      fail('Failed to run model analysis features');
 
     const rightPanel = ribbonPannels[0];
-    if (rightPanel.length < 2) {
-      grok.shell.warning('Failed to load model analysis features');
-      return;
-    }
+    if (rightPanel.length < 2)
+      fail('Failed to load model analysis features');
 
     const fitIcnRoot = rightPanel[1];
 
@@ -181,10 +165,8 @@ export class FittingTutorial extends Tutorial {
 
     // 6. Switch Velocity
     const fittingView = await getView('ballFlight - fitting') as DG.TableView;
-    if (fittingView === null) {
-      grok.shell.warning('Fitting run timeout exceeded');
-      return;
-    }
+    if (fittingView === null)
+      fail('Fitting run timeout exceeded');
 
     const fitFormRoot = await getElement(fittingView.root, 'div.ui-form');
     // by caption, from the model's own parameter declarations - see DiffStudio ballFlight
@@ -256,10 +238,8 @@ export class FittingTutorial extends Tutorial {
 
     // 10. Explore
     const barChartRoot = await getElement(fittingView.root, 'div.d4-bar-chart');
-    if (barChartRoot === null) {
-      grok.shell.warning('Parameter optimization run timeout exceeded');
-      return;
-    }
+    if (barChartRoot === null)
+      fail('Parameter optimization run timeout exceeded');
 
     this.describe(`To fit <b>Velocity</b> and <b>Angle</b>, Datagrok iteratively minimizes the ${ui.link('loss function', 'https://en.wikipedia.org/wiki/Loss_function').outerHTML}.`);
 
@@ -283,7 +263,7 @@ export class FittingTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore results', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -364,7 +344,7 @@ export class FittingTutorial extends Tutorial {
         elements: {major: grid.cell('[Height]', 0).element},
       }],
       btnsText: {done: 'clear', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Explore the fitted trajectory', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 

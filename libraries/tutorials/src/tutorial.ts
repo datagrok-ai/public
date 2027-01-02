@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
 import {from, fromEvent, interval, merge, Observable, Subject, Subscription, timer} from 'rxjs';
-import {filter, first, map, switchMap} from 'rxjs/operators';
+import {filter, first, map, startWith, switchMap} from 'rxjs/operators';
 import {Track} from './track';
 import {awardBadge} from './utils/badges-utils';
 import {Shortcuts} from './shortcuts';
@@ -890,9 +890,11 @@ export abstract class Tutorial extends DG.Widget {
     await this.action(instructions,
       new Observable((subscriber: any) => {
         if (inp.stringValue === value) subscriber.next(inp.stringValue);
-        inp.onChanged.subscribe(() => {
+        const sub = inp.onChanged.subscribe(() => {
           if (inp.stringValue === value) subscriber.next(inp.stringValue);
         });
+        sub.add(dlg.onClose.subscribe(() => subscriber.error(new Error(`Dialog "${dlg.title}" was closed too early`))));
+        return sub;
       }),
       historyHint ? this.getElement(dlg.root, 'i.fa-history.d4-command-bar-icon') : inp.root,
       description,
@@ -910,7 +912,8 @@ export abstract class Tutorial extends DG.Widget {
       return;
     }
     const input = this.getElement(inputRoot, 'input.ui-input-editor') as HTMLInputElement;
-    const source = fromEvent(input, 'input').pipe(map((_) => input.value), filter((val) => val === value));
+    const source = fromEvent(input, 'input').pipe(startWith(null), map((_) => input.value),
+      filter((val) => val === value));
     await this.action(instructions, source, inputRoot, description, () => Tutorial.setInputValue(input, value));
   }
 
@@ -972,9 +975,22 @@ export abstract class Tutorial extends DG.Widget {
     await this.action(instructions, source, btn, description, () => btn.click());
   };
 
+  /** Emits when the dialog closes after OK; fails when it is closed any other way: the next steps need its result. */
+  protected static dialogConfirmed(dialog: DG.Dialog): Observable<void> {
+    return new Observable<void>((subscriber) => {
+      let confirmed = false;
+      const sub = dialog.onBeforeOK.subscribe(() => confirmed = true);
+      // still open after that: the dialog did not accept it
+      sub.add(dialog.onAfterOK.subscribe(() => setTimeout(() => confirmed = false)));
+      sub.add(dialog.onClose.subscribe(() => confirmed ? subscriber.next() :
+        subscriber.error(new Error(`Dialog "${dialog.title}" was closed without OK`))));
+      return sub;
+    });
+  }
+
   protected async dialogOkAction(dialog: DG.Dialog, instructions: string = 'Click "OK"',
     description: string = ''): Promise<void> {
-    await this.action(instructions, dialog.onClose, dialog.getButton('OK'), description,
+    await this.action(instructions, Tutorial.dialogConfirmed(dialog), dialog.getButton('OK'), description,
       () => dialog.getButton('OK').click());
   }
 
@@ -989,6 +1005,8 @@ export abstract class Tutorial extends DG.Widget {
       if (v.type === type)
         view = v;
     }
+    if (grok.shell.v?.type === type)
+      view = grok.shell.v as DG.View;
 
     await this.action(instructions, view! == null ?
       grok.events.onViewAdded.pipe(filter((v) => {
@@ -997,10 +1015,15 @@ export abstract class Tutorial extends DG.Widget {
           return true;
         }
         return false;
-      })) : grok.shell.v.type === view.type ?
+      })) : grok.shell.v?.type === type ?
         new Promise<void>((resolve, _) => resolve()) :
-        grok.events.onCurrentViewChanged.pipe(filter((_) => grok.shell.v.type === view.type)),
-    hint, description, view! == null ? skip ?? null : () => {grok.shell.v = view;});
+        grok.events.onCurrentViewChanged.pipe(filter((_) => {
+          if (grok.shell.v?.type !== type)
+            return false;
+          view = grok.shell.v as DG.View;
+          return true;
+        })),
+    hint, description, skip ?? (view! == null ? null : () => {grok.shell.v = view;}));
 
     return view!;
   }

@@ -4,6 +4,7 @@ import { before, category, test, assure, expect, waitUntil } from '@datagrok-lib
 import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import { Track } from '@datagrok-libraries/tutorials/src/track';
 import { TutorialRunner, TutorialSubstitute } from '../tutorial-runner';
+import { describeElements } from '../tracks/compute/tutorials/utils';
 import { chem } from '../tracks/chem';
 import { _package } from '../package';
 
@@ -95,6 +96,8 @@ class OneStepTutorial extends Tutorial {
     await this.action('The only step', this.waits ? new Promise<void>(() => {}) : Promise.resolve());
   }
 }
+
+const failure = (t: Tutorial) => t.root.querySelector('.tutorials-failure');
 
 /** What the app keeps in a track for a tutorial of another package. */
 function substituteFor(tutorial: Tutorial, loading?: Promise<void>): TutorialSubstitute {
@@ -312,5 +315,85 @@ category('Tutorials', () => {
       forget(first, second);
     }
     expect(second.root.isConnected, false);
+  });
+
+  test('CANCEL in a dialog is not taken for OK', async () => {
+    let dialog!: DG.Dialog;
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        dialog = DG.Dialog.create('Test: cancelled').onOK(() => {}).show();
+        await this.dialogOkAction(dialog, 'Confirm');
+      }
+    }('Test: cancel');
+    new Track('Test track', [t], '');
+    const run = TutorialRunner.run(t);
+    try {
+      await atStep('Confirm');
+      const cancelled = dialog;
+      cancelled.getButton('CANCEL').click();
+      await run;
+      expect(failure(t) != null, true);
+      expect(isCompleted(t), false);
+      failure(t)!.querySelector('button')!.click();
+      await waitUntil(() => dialog !== cancelled, 'Restart did not run the tutorial', 10000);
+      await atStep('Confirm');
+      dialog.getButton('OK').click();
+      await waitUntil(() => isCompleted(t), 'OK did not complete the step', 10000);
+    } finally {
+      dialog?.close();
+      t.close();
+      forget(t);
+    }
+  });
+
+  test('A step that opens a view returns the one the learner opened', async () => {
+    const earlier = grok.shell.addTableView(DG.DataFrame.fromCsv('a\n1'));
+    const other = grok.shell.addView(DG.View.create());
+    let returned: DG.View | null = null;
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        returned = await this.openViewByType('Open a table', DG.VIEW_TYPE.TABLE_VIEW);
+      }
+    }('Test: view');
+    new Track('Test track', [t], '');
+    const run = TutorialRunner.run(t);
+    let opened: DG.TableView | null = null;
+    try {
+      await atStep('Open a table');
+      opened = grok.shell.addTableView(DG.DataFrame.fromCsv('b\n1'));
+      await run;
+      expect(returned!.root === opened.root, true);
+    } finally {
+      t.close();
+      forget(t);
+      opened?.close();
+      other.close();
+      earlier.close();
+    }
+  });
+
+  test('Closing a tutorial removes the tour of its elements', async () => {
+    const view = grok.shell.addView(DG.View.create());
+    const t = new class extends OneStepTutorial {
+      protected async _run(): Promise<void> {
+        describeElements([view.root], ['Test: tour'], this);
+        await super._run();
+      }
+    }('Test: tour');
+    t.waits = true;
+    new Track('Test track', [t], '');
+    const popup = () => document.querySelector('.ui-hint-popup');
+    const run = TutorialRunner.run(t);
+    try {
+      await atStep('The only step');
+      expect(popup() != null, true);
+      t.close();
+      await run;
+      expect(popup() == null, true);
+    } finally {
+      t.close();
+      popup()?.remove();
+      view.close();
+    }
   });
 });

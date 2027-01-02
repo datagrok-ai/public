@@ -3,10 +3,10 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 
-import {filter, map} from 'rxjs/operators';
+import {filter, map, startWith} from 'rxjs/operators';
 import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
 import {fromEvent} from 'rxjs';
-import {getElement, getView, closeWindows, PAUSE, getLegendDiv, getBallFlightModelLegend, inputRootByCaption,
+import {fail, getElement, getView, closeWindows, PAUSE, getLegendDiv, getBallFlightModelLegend, inputRootByCaption,
   toggleSwitch} from './utils';
 import {runDescriber} from './ui-describer';
 import '../../../../css/ui-describer.css';
@@ -84,10 +84,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     const browsePanel = grok.shell.browsePanel;
     const appsGroupRoot = await getElement(browsePanel.root, 'div[name="tree-Apps"]');
-    if (appsGroupRoot === null) {
-      grok.shell.warning('Failed to open Apps');
-      return;
-    }
+    if (appsGroupRoot === null)
+      fail('Failed to open Apps');
 
     const appView = grok.shell.view('Apps');
     if ((appView !== null) && (appView !== undefined))
@@ -107,10 +105,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     // 2. Run Model catalog
     const galleryGrid = await getElement(document, 'div[class="grok-gallery-grid"]');
-    if (galleryGrid === null) {
-      grok.shell.warning('Failed to open apps');
-      return;
-    }
+    if (galleryGrid === null)
+      fail('Failed to open apps');
 
     browseIcon.click();
 
@@ -118,10 +114,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
     const modelCatalogIcn = await getElement(galleryGrid, `div[name="div-${name}"]`);
     name = name.replace('-', ' ');
 
-    if (modelCatalogIcn === null) {
-      grok.shell.warning(`${name} not found: install the Compute2 package`);
-      return;
-    }
+    if (modelCatalogIcn === null)
+      fail(`${name} not found: install the Compute2 package`);
 
     await this.action(
       `Run ${name}`,
@@ -134,10 +128,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
     // 3. Run model
     const rootDiv = document.querySelector('div[id="rootDiv"]') as HTMLElement;
     const modelIconRoot = await getElement(rootDiv, 'span.d4-link-label[name="span-ballFlight"]');
-    if (modelIconRoot === null) {
-      grok.shell.warning(`${name} run timeout exceeded`);
-      return;
-    }
+    if (modelIconRoot === null)
+      fail(`${name} run timeout exceeded`);
 
     await this.action(
       'Run the "Ball flight" model',
@@ -149,16 +141,12 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     // 4. Play
     const modelView = await getView('Ball Flight Simulation');
-    if (modelView === null) {
-      grok.shell.warning('Model run timeout exceeded');
-      return;
-    }
+    if (modelView === null)
+      fail('Model run timeout exceeded');
 
     const modelRoot = await getElement(modelView.root, 'div.d4-line-chart');
-    if (modelRoot === null) {
-      grok.shell.warning('Sensitivity analysis run timeout exceeded');
-      return;
-    }
+    if (modelRoot === null)
+      fail('Sensitivity analysis run timeout exceeded');
 
     let btnToClick = runDescriber({
       pages: [{
@@ -168,7 +156,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: modelView.root},
       }],
       btnsText: {done: 'OK', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "OK"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -177,16 +165,12 @@ export class SensitivityAnalysisTutorial extends Tutorial {
     this.describe('How does Angle affect the flight trajectory? Let\'s answer this question.');
 
     const ribbonPannels = modelView.getRibbonPanels();
-    if (ribbonPannels.length < 1) {
-      grok.shell.warning('Failed to run model analysis features');
-      return;
-    }
+    if (ribbonPannels.length < 1)
+      fail('Failed to run model analysis features');
 
     const rightPanel = ribbonPannels[0];
-    if (rightPanel.length < 3) {
-      grok.shell.warning('Failed to load model analysis features');
-      return;
-    }
+    if (rightPanel.length < 3)
+      fail('Failed to load model analysis features');
 
     const senAnIcnRoot = rightPanel[2];
 
@@ -200,10 +184,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     // 6. Set samples
     const sensAnView = await getView('ballFlight - comparison') as DG.TableView;
-    if (sensAnView === null) {
-      grok.shell.warning('Sensitivity analysis run timeout exceeded');
-      return;
-    }
+    if (sensAnView === null)
+      fail('Sensitivity analysis run timeout exceeded');
 
     const sensAnFormRoot = await getElement(sensAnView.root, 'div.ui-div.ui-form');
     const children = sensAnFormRoot!.children;
@@ -217,7 +199,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     const samplesInputRoot = input('Samples');
     const samplesInputEditor = samplesInputRoot.querySelector('input.ui-input-editor') as HTMLInputElement;
-    const samplesSource = fromEvent(samplesInputEditor, 'input').pipe(map((_) => samplesInputEditor.value), filter((val) => val === '100'));
+    const samplesSource = fromEvent(samplesInputEditor, 'input').pipe(startWith(null), map((_) => samplesInputEditor.value), filter((val) => val === '100'));
 
     this.describe(`${ui.link('Monte Carlo', LINK.MONTE_CARLO).outerHTML} is the default method, and the <b>Samples</b> value defines the number of model evaluations.`);
 
@@ -259,10 +241,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     // Wait for computations complete
     const pcPlotRoot = await getElement(sensAnView.root, 'div.d4-pc-plot');
-    if (pcPlotRoot === null) {
-      grok.shell.warning('Sensitivity analysis run timeout exceeded');
-      return;
-    }
+    if (pcPlotRoot === null)
+      fail('Sensitivity analysis run timeout exceeded');
 
     let viewerRoots = [...sensAnView.viewers].map((v) => v.root);
     btnToClick = runDescriber({
@@ -274,7 +254,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore each viewer', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -303,7 +283,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: sensAnView.grid.root},
       }],
       btnsText: {done: 'ok', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Explore the solution', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -318,7 +298,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
     const methodInputRoot = input('Method');
     const methodChoiceRoot = methodInputRoot.querySelector('select.ui-input-editor') as HTMLSelectElement;
-    const methodSource = fromEvent(methodChoiceRoot, 'input').pipe(map((_) => methodChoiceRoot.value), filter((val) => val === 'Sobol'));
+    const methodSource = fromEvent(methodChoiceRoot, 'input').pipe(startWith(null), map((_) => methodChoiceRoot.value), filter((val) => val === 'Sobol'));
 
     await this.action(
       'Set "Method" to "Sobol"',
@@ -352,10 +332,8 @@ export class SensitivityAnalysisTutorial extends Tutorial {
     // 15. Explore viewers
     // Wait for computations complete
     const barChartRoot = await getElement(sensAnView.root, 'div.d4-bar-chart');
-    if (barChartRoot === null) {
-      grok.shell.warning('Sensitivity analysis run timeout exceeded');
-      return;
-    }
+    if (barChartRoot === null)
+      fail('Sensitivity analysis run timeout exceeded');
 
     viewerRoots = [...sensAnView.viewers].map((v) => v.root).slice(3);
     btnToClick = runDescriber({
@@ -367,7 +345,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
           elements: {major: root},
         };
       }),
-    });
+    }, this);
 
     await this.action('Explore each viewer', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
@@ -384,7 +362,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
         elements: {major: methodLabelRoot},
       }],
       btnsText: {done: 'clear', next: '', prev: ''},
-    });
+    }, this);
 
     await this.action('Click "Clear"', fromEvent(btnToClick, 'click'), null, '', () => btnToClick.click());
 
