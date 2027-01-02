@@ -133,7 +133,7 @@ export class FormsViewer extends DG.JsViewer {
     this.font = this.string('font', 'normal normal 13px "Roboto"', {editor: 'font', description: 'Font for labels and values'});
     this.numberFormat = this.string('numberFormat', SAME_AS_GRID, {choices: [SAME_AS_GRID, ...Object.keys(numberFormats)], description: 'Number format applied to numeric fields'});
     this.pinnedRowColumnNames = this.stringList('pinnedRowColumnNames', [], {userEditable: false});
-    this.pinnedRowValues = this.stringList('pinnedRowValues', [], {userEditable: false});
+    this.pinnedRowValues = this.stringList('pinnedRowValues', [], {userEditable: false, category: 'Data'});
 
     //fields
     this.indexes = [];
@@ -310,7 +310,9 @@ export class FormsViewer extends DG.JsViewer {
     if ((property.name === 'showCurrentRow' || property.name === 'showMouseOverRow' ||
       property.name === 'showSelectedRows' && property.get(this) === true) && this.showFixedRows)
       grok.shell.warning(`Cannot set ${property.name} to true since fixed rows are set`);
-    if (property.name === 'pinnedRowColumnNames' || property.name === 'pinnedRowValues')
+    // new names come before their values: matching them with the old values would drop every pin
+    if (property.name === 'pinnedRowValues' ||
+      property.name === 'pinnedRowColumnNames' && this.pinnedRowIndexes.length === 0)
       this.resolvePinnedRows();
     this.render();
   }
@@ -638,18 +640,24 @@ export class FormsViewer extends DG.JsViewer {
     const value = String(col.get(row));
     if (this.findRowByValue(col, value) !== row)
       grok.shell.warning('You have pinned a non-unique value. It won\'t be applied from the layout.');
-    this.pinnedRowIndexes.push(row);
-    this.pinnedRowColumnNames.push(col.name);
-    this.pinnedRowValues.push(value);
+    this.addPin(row, col.name, value);
+  }
+
+  /** Makes new lists: **Pick Up / Apply** hands the same ones to several viewers. */
+  private addPin(row: number, columnName: string, value: string) {
+    this.pinnedRowIndexes = [...this.pinnedRowIndexes, row];
+    this.pinnedRowColumnNames = [...this.pinnedRowColumnNames, columnName];
+    this.pinnedRowValues = [...this.pinnedRowValues, value];
   }
 
   unpinRow(row: number) {
     const pos = this.pinnedRowIndexes.indexOf(row);
     if (pos === -1)
       return;
-    this.pinnedRowIndexes.splice(pos, 1);
-    this.pinnedRowColumnNames.splice(pos, 1);
-    this.pinnedRowValues.splice(pos, 1);
+    const isKept = (_: unknown, i: number) => i !== pos;
+    this.pinnedRowIndexes = this.pinnedRowIndexes.filter(isKept);
+    this.pinnedRowColumnNames = this.pinnedRowColumnNames.filter(isKept);
+    this.pinnedRowValues = this.pinnedRowValues.filter(isKept);
   }
 
   /** Maps the persisted (column, value) pairs back to row indexes, dropping the stale ones. */
@@ -658,16 +666,15 @@ export class FormsViewer extends DG.JsViewer {
     if (this.dataFrame == null || this.pinnedRowColumnNames == null || this.pinnedRowValues == null ||
       this.pinnedRowColumnNames.length !== this.pinnedRowValues.length)
       return;
-    for (let i = 0; i < this.pinnedRowColumnNames.length;) {
-      const col = this.dataFrame.col(this.pinnedRowColumnNames[i]);
-      const idx = col ? this.findRowByValue(col, this.pinnedRowValues[i]) : -1;
-      if (idx !== -1 && !this.pinnedRowIndexes.includes(idx)) {
-        this.pinnedRowIndexes.push(idx);
-        i++;
-        continue;
-      }
-      this.pinnedRowColumnNames.splice(i, 1);
-      this.pinnedRowValues.splice(i, 1);
+    const names = this.pinnedRowColumnNames;
+    const values = this.pinnedRowValues;
+    this.pinnedRowColumnNames = [];
+    this.pinnedRowValues = [];
+    for (let i = 0; i < names.length; i++) {
+      const col = this.dataFrame.col(names[i]);
+      const idx = col ? this.findRowByValue(col, values[i]) : -1;
+      if (idx !== -1 && !this.pinnedRowIndexes.includes(idx))
+        this.addPin(idx, names[i], values[i]);
     }
   }
 
