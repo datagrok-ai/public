@@ -42,10 +42,7 @@ export class DemoScript {
     async () => await this._changeStopState(), 'Play / pause');
   private _restartBtn: HTMLButtonElement = ui.button(ui.iconFA('redo'),
     async () => await this._restartScript(), 'Restart');
-  private _nextStepBtn: HTMLButtonElement = ui.button(ui.iconFA('play'), async () => {
-    if (!this._isStepProcessed)
-      await this._nextStep();
-  }, 'Next step');
+  private _nextStepBtn: HTMLButtonElement = ui.button(ui.iconFA('play'), () => this._nextStep(), 'Next step');
 
   private _activity: HTMLDivElement = ui.panel([], 'tutorials-root-description');
 
@@ -194,6 +191,8 @@ export class DemoScript {
 
   /** Processes next step */
   private async _nextStep(): Promise<void> {
+    if (this._isStepProcessed)
+      return;
     this._isStepProcessed = true;
     if (!this._isAutomatic) {
       this._nextStepBtn.classList.add('disabled');
