@@ -518,17 +518,15 @@ export class FormsViewer extends DG.JsViewer {
     };
     form.onclick = (event: MouseEvent) => {
       const control = event.ctrlKey || event.metaKey;
-      if (control && event.shiftKey) {
-        for (let i = 0; i <= row; i++)
-          this.dataFrame.selection.set(i, false);
-      } else {
+      if (control && event.shiftKey)
+        this.dataFrame.selection.and(DG.BitSet.create(this.dataFrame.rowCount, (i) => i > row));
+      else {
         if (control) {
           const currentSelection = this.dataFrame.selection.get(row);
           this.dataFrame.selection.set(row, !currentSelection);
-        } else if (event.shiftKey) {
-          for (let i = 0; i <= this.dataFrame.rowCount; i++)
-            this.dataFrame.selection.set(i, i <= row);
-        } else {
+        } else if (event.shiftKey)
+          this.dataFrame.selection.init((i) => i <= row);
+        else {
           if (!this.showCurrentRow || savedIdx !== this.currentRowPos)
             this.dataFrame.currentRowIdx = row;
         }

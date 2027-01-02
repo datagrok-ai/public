@@ -14,6 +14,7 @@
 * core#3505: Forms viewer: Fixed an empty viewer when a column name has a double quote or a line break, and the missing label of a name with a backslash
 * core#3505: Forms viewer: Fixed **Pin Row** and **Unpin Row** missing from the context menu after the view got another table
 * core#3505: Forms viewer: Fixed a memory leak: the fields of datetime columns, and with them closed viewers, were never released
+* core#3505: Forms viewer: Shift-click and Ctrl+Shift-click on a card change the selection at once, with one event: on 100,000 rows it took half a minute
 
 ## 4.8.2 (2026-12-09)
 
