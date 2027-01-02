@@ -204,8 +204,8 @@ function dataframeChecker(actual: DG.DataFrame, expected: DG.DataFrame,
       continue;
     }
     for (let i = 0; i < expected.rowCount; i++) {
-      const actualValue = actualColumn.get(i);
-      const expectedValue = column.get(i);
+      const actualValue = actualColumn.isNone(i) ? null : actualColumn.get(i);
+      const expectedValue = column.isNone(i) ? null : column.get(i);
       checkDeep([column.name, String(i)], actualValue, expectedValue);
     }
   }

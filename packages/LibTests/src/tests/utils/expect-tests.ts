@@ -356,6 +356,15 @@ category('Utils: expectDeepEqual', async () => {
       });
   });
 
+  test('dataframe empty number is not zero', async () => {
+    const df1 = DG.DataFrame.fromColumns([DG.Column.fromList('double', 'c1', [1.5, null])]);
+    const df2 = DG.DataFrame.fromColumns([DG.Column.fromList('double', 'c1', [1.5, 0])]);
+    throwTester(
+      () => {
+        expectDeepEqual(df1, df2);
+      }, `['c1'].['1']: Type mismatch or no checker defined: expected 0, got null`);
+  });
+
   test('dataframe allow additional columns', async () => {
     const c1 = [true, false];
     const c2 = [1, 2];
