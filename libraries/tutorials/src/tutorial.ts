@@ -183,7 +183,7 @@ export abstract class Tutorial extends DG.Widget {
 
   static closeActive(): void {
     const t = Tutorial.active;
-    if (t != null && (t.appPane != null || (t.currentRun != null && !t.closed)))
+    if (t != null && (t.appPane != null || t.root.isConnected || (t.currentRun != null && !t.closed)))
       t.close();
   }
 
@@ -444,8 +444,8 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private _exitBarMode(): void {
-    if (this.allStepsShown)
-      grok.shell.dockManager.close(this.appPane!);
+    // without a bar the steps themselves may be docked
+    grok.shell.dockManager.close(this.appPane ?? this.root);
     this._leaveBar();
   }
 

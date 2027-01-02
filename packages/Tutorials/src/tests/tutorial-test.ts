@@ -295,4 +295,22 @@ category('Tutorials', () => {
       await run;
     }
   });
+
+  test('A finished tutorial docked without the bar makes room for the next one', async () => {
+    const [first, second] = ['Test: docked', 'Test: docked next'].map((name) => new OneStepTutorial(name));
+    new Track('Test track', [first, second], '');
+    try {
+      for (const t of [first, second]) {
+        grok.shell.dockManager.dock(t.root, DG.DOCK_TYPE.LEFT, null, t.name, 0.25);
+        await t.start();
+      }
+      expect(first.root.isConnected, false);
+      expect(second.root.isConnected, true);
+    } finally {
+      first.close();
+      second.close();
+      forget(first, second);
+    }
+    expect(second.root.isConnected, false);
+  });
 });
