@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
-import {Observable, Subject} from 'rxjs';
+import {merge, Observable, Subject} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import {formsViewerStatus} from './forms-viewer-status';
 // @ts-ignore
@@ -40,6 +40,8 @@ export class FormsViewer extends DG.JsViewer {
   pinnedRowIndexes: number[] = [];
   pinnedRowColumnNames: string[];
   pinnedRowValues: string[];
+  /** The row count [pinnedRowIndexes] are valid for; -1 once a pin has to be looked up again. */
+  private pinnedRowCount = -1;
   contextMenuRowIdx = -1;
   contextMenuColName = '';
   contextMenuSubscribed = false;
@@ -257,6 +259,10 @@ export class FormsViewer extends DG.JsViewer {
     sub(this.dataFrame.filter.onChanged, () => this.render());
     sub(this.dataFrame.onMetadataChanged, () => this.render());
     sub(this.dataFrame.onValuesChanged.pipe(filter((e) => this.isColumnUsed(e?.args?.column))), () => this.render());
+    this.subs.push(this.dataFrame.onValuesChanged.subscribe(() => this.updatePinnedValues()));
+    this.subs.push(merge(this.dataFrame.onRowsAdded, this.dataFrame.onRowsRemoved)
+      .subscribe(() => this.pinnedRowCount = this.pinnedRowIndexes.every((row, i) =>
+        this.holdsValue(row, this.pinnedRowColumnNames[i], this.pinnedRowValues[i])) ? this.dataFrame.rowCount : -1));
 
     const gridSubTimer = setTimeout(() => {
       this._timers.delete(gridSubTimer);
@@ -667,17 +673,32 @@ export class FormsViewer extends DG.JsViewer {
     if (this.dataFrame == null || this.pinnedRowColumnNames == null || this.pinnedRowValues == null ||
       this.pinnedRowColumnNames.length !== this.pinnedRowValues.length)
       return;
+    this.pinnedRowCount = this.dataFrame.rowCount;
     const names = this.pinnedRowColumnNames;
     const values = this.pinnedRowValues;
     this.pinnedRowColumnNames = [];
     this.pinnedRowValues = [];
     for (let i = 0; i < names.length; i++) {
       const col = this.dataFrame.col(names[i]);
-      const holdsValue = col && lastRows[i] < col.length && String(col.get(lastRows[i])) === values[i];
-      const idx = holdsValue ? lastRows[i] : col ? this.findRowByValue(col, values[i]) : -1;
+      const idx = this.holdsValue(lastRows[i], names[i], values[i]) ? lastRows[i] :
+        col ? this.findRowByValue(col, values[i]) : -1;
       if (idx !== -1 && !this.pinnedRowIndexes.includes(idx))
         this.addPin(idx, names[i], values[i]);
     }
+  }
+
+  private holdsValue(row: number, columnName: string, value: string): boolean {
+    const col = this.dataFrame.col(columnName);
+    return col !== null && row < col.length && String(col.get(row)) === value;
+  }
+
+  private updatePinnedValues() {
+    if (this.pinnedRowIndexes.length === 0 || this.pinnedRowCount !== this.dataFrame.rowCount)
+      return;
+    this.pinnedRowValues = this.pinnedRowValues.map((value, i) => {
+      const col = this.dataFrame.col(this.pinnedRowColumnNames[i]);
+      return col ? String(col.get(this.pinnedRowIndexes[i])) : value;
+    });
   }
 
   /** Returns the row holding [value], or -1 when no row or more than one does. */

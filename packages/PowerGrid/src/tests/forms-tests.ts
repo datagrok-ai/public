@@ -86,7 +86,7 @@ category('Forms viewer', () => {
     }
   });
 
-  test('An edited cell shows its new value on the card', async () => {
+  test('An edited cell shows its new value on the card and stays pinned by it', async () => {
     const view = await formsView();
     try {
       const forms = await formsViewer(view);
@@ -94,6 +94,10 @@ category('Forms viewer', () => {
       view.grid.cell('subj', PINNED_ROW).setValue(999999);
       const shown = () => forms.getWidgetStatus().values!['subj of pinned card 1'];
       await waitUntil(() => shown() === '999999', 'the card kept the old value', 5000);
+      expect(forms.pinnedRowValues.join(), '999999');
+      view.dataFrame.rows.addNew();
+      await waitUntil(() => !forms.isRenderPending, 'the cards did not settle after the new row', 5000);
+      expect(forms.pinnedRowIndexes.join(), String(PINNED_ROW));
     }
     finally {
       grok.shell.closeAll();
