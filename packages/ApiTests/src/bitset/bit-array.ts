@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import {category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
+import BitArray from '@datagrok-libraries/utils/src/bit-array';
 
 category('BitArray', () => {
   const pattern = (n: number) => DG.BitArray.create(n, (i) => i % 3 === 0 || i % 7 === 0);
@@ -89,6 +90,13 @@ category('BitArray', () => {
     a.setLength(75);
     expect(a.trueCount, 70);
     expect(a.get(72), false);
+  });
+
+  test('utils BitArray: an empty array has no common bits', async () => {
+    const bits = new BitArray(40, true);
+    const empty = new BitArray(0);
+    expect(bits.andWithCountBits(empty, true), 0);
+    expect(empty.andWithCountBits(bits, true), 0);
   });
 
   test('findNext, findPrev', async () => {
