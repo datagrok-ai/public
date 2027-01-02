@@ -23,6 +23,12 @@ export const PAUSE = 500;
 /** Editor delay */
 export const DELAY = 2000;
 
+/** Says why the tutorial cannot go on and ends it with its failure message */
+export function fail(reason: string): never {
+  grok.shell.warning(reason);
+  throw new Error(reason);
+}
+
 /** Wait for current view has element */
 export async function getViewWithElement(selector: string) {
   let view: DG.ViewBase | null = null;

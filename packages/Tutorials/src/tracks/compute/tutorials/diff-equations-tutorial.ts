@@ -6,7 +6,7 @@ import * as ui from 'datagrok-api/ui';
 import {filter} from 'rxjs/operators';
 import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
 import {interval, fromEvent} from 'rxjs';
-import {closeWindows, getElement, getViewWithElement, PAUSE, getTextWithSlider, simulateMouseEventsWithMove,
+import {fail, closeWindows, getElement, getViewWithElement, PAUSE, getTextWithSlider, simulateMouseEventsWithMove,
   DELAY,
   getLegendDiv,
   waitForElement, toggleSwitch} from './utils';
@@ -104,10 +104,8 @@ export class DifferentialEquationsTutorial extends Tutorial {
     const browsePanel = grok.shell.browsePanel;
 
     const appsGroupRoot = await getElement(browsePanel.root, 'div[name="tree-Apps"]');
-    if (appsGroupRoot === null) {
-      grok.shell.warning('Failed to open Apps');
-      return;
-    }
+    if (appsGroupRoot === null)
+      fail('Failed to open Apps');
 
     const appView = grok.shell.view('Apps');
     if ((appView !== null) && (appView !== undefined))
@@ -127,18 +125,14 @@ export class DifferentialEquationsTutorial extends Tutorial {
 
     // 2. Run Diff Studio
     const galleryGrid = await getElement(document, 'div[class="grok-gallery-grid"]');
-    if (galleryGrid === null) {
-      grok.shell.warning('Failed to open apps');
-      return;
-    }
+    if (galleryGrid === null)
+      fail('Failed to open apps');
 
     browseIcon.click();
 
     const diffStudIcon = await getElement(galleryGrid, 'div[name="div-Diff-Studio"]');
-    if (diffStudIcon === null) {
-      grok.shell.warning('Diff Studio not found: install the Diff Studio package');
-      return;
-    }
+    if (diffStudIcon === null)
+      fail('Diff Studio not found: install the Diff Studio package');
 
     await this.action(
       'Run Diff Studio',
@@ -149,26 +143,20 @@ export class DifferentialEquationsTutorial extends Tutorial {
     );
 
     const diffStudioView = await getViewWithElement('div.ui-div.diff-studio-hub-grid');
-    if (diffStudioView === null) {
-      grok.shell.warning('Failed to run Diff Studio');
-      return;
-    }
+    if (diffStudioView === null)
+      fail('Failed to run Diff Studio');
 
     // 3. Open model
     const waitForElementResult = await waitForElement(diffStudioView.root, 'div.ui-div.diff-studio-hub-grid', 2);
-    if (!waitForElementResult) {
-      grok.shell.warning('Diff Studio runs incorrectly: model galleries not found');
-      return;
-    }
+    if (!waitForElementResult)
+      fail('Diff Studio runs incorrectly: model galleries not found');
     const galleries = diffStudioView.root.querySelectorAll('div.ui-div.diff-studio-hub-grid');
 
     const libraryElement = galleries[1];
     const modelElements = libraryElement.querySelectorAll('div[class="d4-flex-col ui-div diff-studio-hub-card"]');
 
-    if (modelElements.length < 3) {
-      grok.shell.warning('Diff Studio runs incorrectly: models not found');
-      return;
-    }
+    if (modelElements.length < 3)
+      fail('Diff Studio runs incorrectly: models not found');
 
     // by name: the library's order is not the tutorial's to rely on
     const lotkaVolterraElement = (Array.from(modelElements) as HTMLElement[])
@@ -184,10 +172,8 @@ export class DifferentialEquationsTutorial extends Tutorial {
 
     // 4. Explore elements
     const dsView = await getViewWithElement('div.ui-form') as DG.TableView | null;
-    if (dsView === null) {
-      grok.shell.warning('Failed to run the Lotka-Volterra model');
-      return;
-    }
+    if (dsView === null)
+      fail('Failed to run the Lotka-Volterra model');
 
     const dsViewRoot = dsView.root;
     const inputsPanel = dsViewRoot.querySelector('div[class="panel-base splitter-container-horizontal"]') as HTMLElement;
@@ -398,7 +384,7 @@ export class DifferentialEquationsTutorial extends Tutorial {
     // 12. Play with input
     uiFormRoot = await getElement(dsViewRoot, 'div.ui-form') as HTMLElement;
     if (uiFormRoot == null)
-      return;
+      fail('Failed to open the inputs of the model');
 
     inputRoots = uiFormRoot.querySelectorAll('div.ui-input.ui-input-root.ui-input-float');
     // found by caption, since the eta parameter the learner added shifts every input after Predator
