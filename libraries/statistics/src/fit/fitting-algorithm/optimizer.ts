@@ -13,6 +13,8 @@ export function performNelderMeadOptimization(
   samplesCount: number = 1,
   initialValues: Float32Array | null = null,
   infiniteFirst: boolean = true,
+  firstBottom: Float32Array = new Float32Array(paramsTop.length).fill(-Infinity),
+  firstTop: Float32Array = new Float32Array(paramsTop.length).fill(Infinity),
 ): OptimizationResult {
   const params = sampleParams(samplesCount, paramsTop, paramsBottom);
 
@@ -25,12 +27,9 @@ export function performNelderMeadOptimization(
 
   for (i = 0; i < samplesCount; ++i) {
     try {
-      if (i === 0 && infiniteFirst) {
-        const infCasePrms = initialValues === null ? params[i] : initialValues;
-        const paramsB = new Float32Array(initialValues!.length).map((_) => -Infinity);
-        const paramsT = new Float32Array(initialValues!.length).map((_) => +Infinity);
-        extremums.push(optimizeNM(objectiveFunc, infCasePrms, settings, paramsB, paramsT));
-      } else
+      if (i === 0 && infiniteFirst)
+        extremums.push(optimizeNM(objectiveFunc, initialValues ?? params[i], settings, firstBottom, firstTop));
+      else
         extremums.push(optimizeNM(objectiveFunc, params[i], settings, paramsBottom, paramsTop));
     } catch (e) {
       if (e instanceof InconsistentTables)

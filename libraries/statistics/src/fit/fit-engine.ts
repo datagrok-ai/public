@@ -881,10 +881,11 @@ export function fitSeries(series: IFitSeries, fitFunc: FitFunction, dataPoints?:
   dataPoints ??= getDataPoints(series, logOptions, false);
   if (logOptions?.logX)
     fitFunc = fitFunc.onLogX();
-  if (series.parameterBounds && logOptions?.logX)
-    series.parameterBounds[2] = logIC50ParameterBounds(series.parameterBounds[2]);
+  // the series keeps its bounds in data space: the fit works on a copy
+  const bounds = series.parameterBounds?.map((b, i) => logOptions?.logX &&
+    ['ic50', 'ec50'].includes(fitFunc.statisticFields[i]) ? logIC50ParameterBounds({...b}) : b);
   return fitData(getMedianPoints(dataPoints), fitFunc, series.errorModel ?? FitErrorModel.CONSTANT as FitErrorModelType,
-    series.parameterBounds);
+    bounds);
 }
 
 export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFunction<Fit>, errorModel?: FitErrorModelType,
@@ -894,25 +895,20 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
   let paramValues = fitFunction.getInitialParameters(data.x, data.y);
 
   const of = objectiveFactory(curveFunction, data, errorModel);
-  const bottomParamBounds = new Float32Array(fitFunction.parameterNames.length);
-  const topParamBounds = new Float32Array(fitFunction.parameterNames.length);
-  for (let i = 0; i < fitFunction.parameterNames.length; i++) {
-    bottomParamBounds[i] = paramValues[i] === 0 ? -1 : paramValues[i] - Math.abs(paramValues[i] * 0.5);
-    topParamBounds[i] = paramValues[i] === 0 ? 1 : paramValues[i] + Math.abs(paramValues[i] * 0.5);
-  }
-  const parameterBoundsBitset: DG.BitSet = DG.BitSet.create(fitFunction.parameterNames.length * 2);
-  if (parameterBounds && parameterBounds.length !== 0) {
-    for (let i = 0; i < parameterBounds.length; i++) {
-      if (parameterBounds[i].min !== undefined && parameterBounds[i].min !== null) {
-        bottomParamBounds[i] = parameterBounds[i].min!;
-        parameterBoundsBitset.set(i * 2, true);
-      }
-      if (parameterBounds[i].max !== undefined && parameterBounds[i].max !== null) {
-        topParamBounds[i] = parameterBounds[i].max!;
-        parameterBoundsBitset.set(i * 2 + 1, true);
-      }
+  const n = fitFunction.parameterNames.length;
+  const lower = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.min ?? -Infinity);
+  const upper = Float32Array.from({length: n}, (_, i) => parameterBounds?.[i]?.max ?? Infinity);
+  paramValues = Float32Array.from(paramValues, (p, i) => Math.min(Math.max(p, lower[i]), upper[i]));
+  const bottomParamBounds = new Float32Array(n);
+  const topParamBounds = new Float32Array(n);
+  const setSearchRange = (scale: number, ofZero: number) => {
+    for (let i = 0; i < n; i++) {
+      const r = paramValues[i] === 0 ? ofZero : Math.abs(paramValues[i] * scale);
+      bottomParamBounds[i] = isFinite(lower[i]) ? lower[i] : paramValues[i] - r;
+      topParamBounds[i] = isFinite(upper[i]) ? upper[i] : paramValues[i] + r;
     }
-  }
+  };
+  setSearchRange(0.5, 1);
   const getConsistency = (extremum: Extremum) => {
     const residuals = of(extremum.point).residuals;
     let q1q4 = 0;
@@ -943,7 +939,7 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
       scaleReflection: NELDER_MEAD_DEFAULTS.SCALE_REFLECTION,
       scaleExpansion: NELDER_MEAD_DEFAULTS.SCALE_EXPANSION,
       scaleContraction: NELDER_MEAD_DEFAULTS.SCALE_CONTRACTION,
-    }, 10, paramValues);
+    }, 10, paramValues, true, lower, upper);
 
     minIdx = 0;
     for (let i = 1; i < optimization.extremums.length; i++) {
@@ -966,12 +962,7 @@ export function fitData(data: {x: number[], y: number[]}, fitFunction: FitFuncti
     if (iter > 40 || continueOptimization === 3)
       break;
 
-    for (let i = 0; i < fitFunction.parameterNames.length; i++) {
-      if (!parameterBoundsBitset.get(i * 2))
-        bottomParamBounds[i] = paramValues[i] - Math.abs(paramValues[i] * (continueOptimization + 0.5));
-      if (!parameterBoundsBitset.get(i * 2 + 1))
-        topParamBounds[i] = paramValues[i] + Math.abs(paramValues[i] * (continueOptimization + 0.5));
-    }
+    setSearchRange(continueOptimization + 0.5, 0);
 
     iter++;
   } while (true);
