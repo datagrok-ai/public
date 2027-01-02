@@ -92,7 +92,7 @@ export async function calculateCellValues(
         if (queryFunc) {
           const listPropName = queryFunc.inputs[0].name;
           const qRes = await queryFunc.apply({...props, [listPropName]: canonicalSmiles});
-          if (!qRes || qRes.rowCount === 0) {
+          if (!qRes) {
             resolve();
             return;
           }
