@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {TestContext, runTests, tests, initAutoTests as initTests} from '@datagrok-libraries/test/src/test';
 
+import './tests/utils/editors-tests';
 import './tests/utils/expect-tests';
 import './tests/utils/json-serialization-tests';
 import './tests/utils/test-container-utils-tests';

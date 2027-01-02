@@ -17,6 +17,7 @@
 * core#3506: Query builder: Fixed blank items and text in a numeric "in" list becoming empty values: blanks are skipped, and text that is not a number (or not a whole one, for an integer) makes the condition invalid
 * core#3506: Query builder: Fixed the suggestions menu opening again after a pick, and with the suggestions for an earlier text
 * core#3506: Query builder: Fixed the history showing `[object Object]` instead of the structure and threshold of a similarity condition
+* core#3506: FuncCallParamsEditor: Fixed the funccall getting the value an input had before the last key: OK by Enter ran the function without it
 
 ## 4.8.2 (2026-12-09)
 

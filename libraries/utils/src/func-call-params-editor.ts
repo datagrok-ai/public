@@ -63,8 +63,8 @@ export class FuncCallParamsEditor<TParams> extends DG.FuncCallEditor {
     opts.onChanged?.subscribe(() => this.syncCall());
     opts.inner.onParamsChanged?.subscribe(() => this.syncCall());
     const domSync = () => this.syncCall();
-    editorEl.addEventListener('input', domSync, true);
-    editorEl.addEventListener('change', domSync, true);
+    editorEl.addEventListener('input', domSync);
+    editorEl.addEventListener('change', domSync);
     // click covers settings-gear toggles and checkboxes whose value lands after the event
     editorEl.addEventListener('click', () => setTimeout(domSync), true);
 
