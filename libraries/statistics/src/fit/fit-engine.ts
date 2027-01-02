@@ -1085,11 +1085,14 @@ function getSigmasForCombinedErrorModel(sigmaA: number, sigmaB: number, residues
   {sigmaA: number, sigmaB: number} {
   let likelihoodCombined = Number.MAX_VALUE;
   let finalProportion = 0;
+  // sigmaA is in units of y; the proportional part needs it relative to the size of y
+  const meanPred = pred.reduce((sum, p) => sum + p, 0) / pred.length;
+  const relative = meanPred === 0 ? 0 : sigmaA / meanPred;
   for (let i = 0; i <= 10; i++) {
     let likelihoodCombinedLocal = 0;
     const proportion = i / 10;
     const sigmaACombined = sigmaA * proportion;
-    const sigmaBCombined = sigmaA * (1 - proportion);
+    const sigmaBCombined = relative * (1 - proportion);
     const sigmaSqICombined: number[] = [];
     for (let j = 0; j < residuesSquares.length; j++) {
       sigmaSqICombined[j] = Math.pow(sigmaACombined + sigmaBCombined * pred[j], 2);
@@ -1100,7 +1103,7 @@ function getSigmasForCombinedErrorModel(sigmaA: number, sigmaB: number, residues
       finalProportion = proportion;
     }
   }
-  sigmaB = sigmaA * (1 - finalProportion);
+  sigmaB = relative * (1 - finalProportion);
   sigmaA = sigmaA * finalProportion;
 
   return {sigmaA, sigmaB};

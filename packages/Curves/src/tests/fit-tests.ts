@@ -563,6 +563,6 @@ category('fit', () => {
     const logOptions = {logX: true, logY: false};
     const fit = fitSeries(series as any, getSeriesFitFunction(series as any), undefined, logOptions);
     expectArray(Array.from(fit.parameters).map((p) => Number(p.toFixed(6))),
-      [100.771515, 0.984725, -6.517356, 5.065719]);
+      [100.900795, 0.969547, -6.517104, 4.788945]);
   });
 });
